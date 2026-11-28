@@ -426,7 +426,7 @@ function ItemAnswer(props: {
                     {option.label}
                     {item.recommended === option.id ? ` · ${words.recommended}` : ""}
                     {option.sentence ? (
-                      <span className="line-clamp-3 block font-normal text-xs opacity-80">
+                      <span className="line-clamp-3 font-normal text-xs opacity-80">
                         {option.sentence}
                       </span>
                     ) : null}
@@ -474,7 +474,7 @@ function ItemAnswer(props: {
                 <span className="min-w-0 text-left wrap-anywhere">
                   {option.label}
                   {option.sentence ? (
-                    <span className="line-clamp-3 block font-normal text-xs opacity-80">
+                    <span className="line-clamp-3 font-normal text-xs opacity-80">
                       {option.sentence}
                     </span>
                   ) : null}
