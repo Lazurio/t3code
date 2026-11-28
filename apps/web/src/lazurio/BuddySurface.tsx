@@ -43,7 +43,7 @@ import { applyThemePalette } from "~/themePalette";
 import { selectThreadRightPanelState } from "~/rightPanelStore";
 import { primaryServerConfigAtom } from "~/state/server";
 import { usePrimaryEnvironmentId } from "~/state/environments";
-import { ControlPlaneAnswers, ControlPlaneButton, useControlPlane } from "./LazurioControlPlane";
+import { ControlPlaneButton, useControlPlane } from "./LazurioControlPlane";
 import {
   knowBuddysThread,
   knownBuddysThread,
@@ -593,7 +593,7 @@ const BUDDY_THREAD_RETRY_MS = 5000;
 
 function BuddyHeader({ daySheet }: { readonly daySheet: DaySheet | null }) {
   const { framed, layout, requestLayout } = useBuddyFrame(true);
-  const { offered, wholeWindow } = useBuddyPanels();
+  const { offered } = useBuddyPanels();
   const czech = useCzech(true);
   const text = czech ? TEXT.cs : TEXT.en;
   const environmentId = usePrimaryEnvironmentId();
@@ -618,49 +618,41 @@ function BuddyHeader({ daySheet }: { readonly daySheet: DaySheet | null }) {
       : scopeThreadRef(environmentId, threadId as ThreadId);
   const controlPlane = useControlPlane(threadRef);
   return (
-    <>
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-        <img alt="" className="size-8 shrink-0 rounded-full bg-muted object-contain" src={AVATAR} />
-        <span className="min-w-0 flex-1 truncate font-medium text-sm">Buddy</span>
-        {daySheet === null ? null : <BuddyDaySheet {...daySheet} />}
-        {panelsKept ? null : (
-          <ControlPlaneButton
-            panelsOffered={offered}
-            requestFullscreen={() => requestLayout("fullscreen")}
-            snapshot={controlPlane}
-            threadRef={threadRef}
-          />
-        )}
-        {framed ? (
-          <>
-            <Button
-              aria-label={layout === "fullscreen" ? text.panel : text.fullscreen}
-              onClick={() => requestLayout(layout === "fullscreen" ? "panel" : "fullscreen")}
-              size="icon-sm"
-              title={layout === "fullscreen" ? text.panel : text.fullscreen}
-              variant="ghost"
-            >
-              {layout === "fullscreen" ? <Minimize2 /> : <Maximize2 />}
-            </Button>
-            <Button
-              aria-label={text.close}
-              onClick={() => requestLayout("closed")}
-              size="icon-sm"
-              title={text.close}
-              variant="ghost"
-            >
-              <X />
-            </Button>
-          </>
-        ) : null}
-      </header>
-      <ControlPlaneAnswers
-        czech={czech}
-        overWindow={wholeWindow}
-        snapshot={controlPlane}
-        threadRef={threadRef}
-      />
-    </>
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+      <img alt="" className="size-8 shrink-0 rounded-full bg-muted object-contain" src={AVATAR} />
+      <span className="min-w-0 flex-1 truncate font-medium text-sm">Buddy</span>
+      {daySheet === null ? null : <BuddyDaySheet {...daySheet} />}
+      {panelsKept ? null : (
+        <ControlPlaneButton
+          panelsOffered={offered}
+          requestFullscreen={() => requestLayout("fullscreen")}
+          snapshot={controlPlane}
+          threadRef={threadRef}
+        />
+      )}
+      {framed ? (
+        <>
+          <Button
+            aria-label={layout === "fullscreen" ? text.panel : text.fullscreen}
+            onClick={() => requestLayout(layout === "fullscreen" ? "panel" : "fullscreen")}
+            size="icon-sm"
+            title={layout === "fullscreen" ? text.panel : text.fullscreen}
+            variant="ghost"
+          >
+            {layout === "fullscreen" ? <Minimize2 /> : <Maximize2 />}
+          </Button>
+          <Button
+            aria-label={text.close}
+            onClick={() => requestLayout("closed")}
+            size="icon-sm"
+            title={text.close}
+            variant="ghost"
+          >
+            <X />
+          </Button>
+        </>
+      ) : null}
+    </header>
   );
 }
 
