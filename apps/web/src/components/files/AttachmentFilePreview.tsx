@@ -81,6 +81,14 @@ export function ReadOnlySourcePreview(props: { name: string; text: string; wordW
   );
 }
 
+function sameOrigin(a: string, b: string) {
+  try {
+    return new URL(a, window.location.href).origin === new URL(b, window.location.href).origin;
+  } catch {
+    return false;
+  }
+}
+
 function renderedToggleLabel(
   mode: "markdown" | "mermaid" | "html" | "table",
   rendered: boolean,
@@ -157,6 +165,11 @@ export function AttachmentFilePreview(props: {
   const [contentError, setContentError] = useState<string | null>(null);
   const copyContents = useRef<(() => Promise<string>) | null>(null);
   const authorizedAt = useRef(0);
+  // Lazurio (LZD-0051): a reconnect re-authorizes the same file; the open page must not reload.
+  const authorizedFor = useRef<{ key: string; url: string } | null>(null);
+  const remoteKey = props.file
+    ? null
+    : JSON.stringify([props.asset?.environmentId ?? null, resource, revision]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- creates an object URL for the local file and revokes it on cleanup
   useEffect(() => {
     if (!props.file) return;
@@ -169,25 +182,29 @@ export function AttachmentFilePreview(props: {
   useEffect(() => {
     if (props.file) return;
     let cancelled = false;
-    // oxlint-disable-next-line react/set-state-in-effect -- A new preview request clears its previous URL and error.
-    setRemoteUrl(null);
-    setError(null);
+    const kept = authorizedFor.current?.key === remoteKey ? authorizedFor.current : null;
+    if (kept === null) {
+      setRemoteUrl(null);
+      setError(null);
+    }
     void refresh()
       .then((url) => {
         if (cancelled) return;
         if (!url) throw new Error("Reconnect to the environment and try again.");
+        if (kept !== null && sameOrigin(kept.url, url)) return;
+        authorizedFor.current = remoteKey === null ? null : { key: remoteKey, url };
         authorizedAt.current = Date.now();
         setRemoteUrl(url);
       })
       .catch((cause: unknown) => {
-        if (!cancelled)
+        if (!cancelled && kept === null)
           setError(cause instanceof Error ? cause.message : "The attachment is unavailable.");
       });
     return () => {
       cancelled = true;
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry must reauthorize the remote file.
-  }, [props.file, refresh, revision]);
+  }, [props.file, refresh, revision, remoteKey]);
   const url = props.file ? localUrl : remoteUrl;
   const streamsText =
     kind === "text" &&

@@ -83,7 +83,9 @@ jobs:
             # and the rows that who acted and Buddy's chat leave), chat/TimelineUserMessageRow.tsx
             # (no "Copy prompt link" on a managed Environment, and who sent an agent's folded
             # message), sidebar/SidebarChrome.tsx (the shell's column head under every sidebar's
-            # top row, and the name in the app).
+            # top row, and the name in the app), files/AttachmentFilePreview.tsx and its browser
+            # test (a reconnect that re-authorizes the same file keeps the open page instead of
+            # reloading it, so Buddy's Control Plane does not blink on a mobile network, #274).
             apps/server/src/auth/EnvironmentAuth.ts
             apps/server/src/auth/SessionStore.ts
             apps/server/src/cli/config.ts
@@ -96,6 +98,8 @@ jobs:
             apps/server/src/ws.ts
             apps/web/index.html
             apps/web/src/components/ChatView.tsx
+            apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx
+            apps/web/src/components/files/AttachmentFilePreview.tsx
             apps/web/src/components/RightPanelTabs.tsx
             apps/web/src/components/chat/MessagesTimeline.tsx
             apps/web/src/components/chat/TimelineUserMessageRow.tsx

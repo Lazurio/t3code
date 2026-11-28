@@ -6,15 +6,19 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 // Prepare the real worker before tests; Vite's worker transform adds a large inline source map.
-const { refresh, assetUrlState, pdfOpens, pdfWorkerUrl } = await vi.hoisted(async () => {
-  const { default: source } = await import("pdfjs-dist/build/pdf.worker.min.mjs?raw");
-  return {
-    refresh: vi.fn<() => Promise<string | null>>(),
-    assetUrlState: vi.fn<() => import("~/assets/assetUrls").AssetUrlState>(),
-    pdfOpens: [] as Array<(task: import("pdfjs-dist").PDFDocumentLoadingTask) => void>,
-    pdfWorkerUrl: URL.createObjectURL(new Blob([source], { type: "text/javascript" })),
-  };
-});
+const { refresh, reconnected, assetUrlState, pdfOpens, pdfWorkerUrl } = await vi.hoisted(
+  async () => {
+    const { default: source } = await import("pdfjs-dist/build/pdf.worker.min.mjs?raw");
+    return {
+      refresh: vi.fn<() => Promise<string | null>>(),
+      // A reconnect gives the hook a new refresh function for the same file.
+      reconnected: { refresh: null as (() => Promise<string | null>) | null },
+      assetUrlState: vi.fn<() => import("~/assets/assetUrls").AssetUrlState>(),
+      pdfOpens: [] as Array<(task: import("pdfjs-dist").PDFDocumentLoadingTask) => void>,
+      pdfWorkerUrl: URL.createObjectURL(new Blob([source], { type: "text/javascript" })),
+    };
+  },
+);
 
 vi.mock(import("pdfjs-dist/build/pdf.worker.min.mjs?url"), () => ({
   default: pdfWorkerUrl,
@@ -22,7 +26,7 @@ vi.mock(import("pdfjs-dist/build/pdf.worker.min.mjs?url"), () => ({
 
 vi.mock(import("~/assets/assetUrls"), async (original) => ({
   ...(await original()),
-  useAssetUrlRefresh: () => refresh,
+  useAssetUrlRefresh: () => reconnected.refresh ?? refresh,
   useAssetUrlState: assetUrlState,
 }));
 // Hands each document pdf.js opens to the PDF test, which awaits its load instead of a poll window.
@@ -1094,6 +1098,7 @@ describe("attachment HTML preview recovery", () => {
 
   function setup() {
     refresh.mockReset().mockResolvedValueOnce(originalUrl).mockResolvedValue(renewedUrl);
+    reconnected.refresh = null;
   }
 
   const openRemote = () =>
@@ -1121,6 +1126,33 @@ describe("attachment HTML preview recovery", () => {
       .mocked(fetch)
       .mock.calls.map(([url]) => url)
       .filter((url) => typeof url === "string" && url.startsWith("data:text/html"));
+
+  it("keeps the open page when a reconnect re-authorizes the same file, even if that fails", async () => {
+    setup();
+    await using screen = await openRemote();
+    const frame = screen.container.querySelector("iframe");
+    expect(frame?.getAttribute("src")).toBe(originalUrl);
+    for (const next of [
+      vi.fn(async () => renewedUrl),
+      vi.fn(async () => {
+        throw new Error("offline");
+      }),
+    ]) {
+      reconnected.refresh = next;
+      await screen.rerender(
+        <AttachmentFilePreview
+          name="document.html"
+          mimeType="text/html"
+          sizeBytes={100}
+          asset={{ environmentId: EnvironmentId.make("test-environment"), attachmentId: "html" }}
+        />,
+      );
+      await vi.waitFor(() => expect(next).toHaveBeenCalledOnce());
+      expect(screen.container.querySelector("iframe")).toBe(frame);
+      expect(frame?.getAttribute("src")).toBe(originalUrl);
+      expect(alert(screen)).toBeNull();
+    }
+  });
 
   it("keeps a renewed URL for subsequent rendered and source views", async () => {
     setup();
