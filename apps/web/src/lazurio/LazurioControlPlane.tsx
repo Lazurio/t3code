@@ -224,7 +224,7 @@ export function ControlPlaneAnswers(props: {
       <span className="shrink-0 text-muted-foreground text-xs">{ORIGIN[language]}</span>
       {snapshot.answers.map((answer, index) => (
         <Button
-          className="max-w-full max-sm:max-w-none max-sm:shrink-0"
+          className="max-w-full max-sm:max-w-[80vw] max-sm:shrink-0"
           // oxlint-disable-next-line react/no-array-index-key -- a revision's answers are a fixed list in its order
           key={index}
           onClick={() => {
@@ -234,11 +234,11 @@ export function ControlPlaneAnswers(props: {
               useRightPanelStore.getState().close(threadRef);
             }
           }}
-          size="sm"
+          size="sm-multiline"
           title={answer.sentence}
           variant="outline"
         >
-          <span className="truncate">{answer.label}</span>
+          <span className="text-left sm:truncate">{answer.label}</span>
         </Button>
       ))}
     </div>
