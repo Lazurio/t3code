@@ -20,7 +20,7 @@ const CONTROL_PLANE_TOOL_NAME = "control_plane_publish";
 
 const ControlPlanePublishTool = Tool.make(CONTROL_PLANE_TOOL_NAME, {
   description:
-    "Replace the Control Plane of Buddy's thread, overwritten in place on every call and shown live. Only Buddy's thread has one. Give either `form`, a description (schema 1) the app draws as a form the user answers in, or `html`, one self-contained HTML page with inline <style> and <script> that cannot answer or send anything, with the sentences to answer with in `answers`.",
+    "Replace the Control Plane of Buddy's thread, overwritten in place on every call and shown live. Only Buddy's thread has one. Give either `form`, a description (schema 1) the app draws as a form the user answers in, or `html`, one self-contained HTML page with inline <style> and <script> that cannot answer or send anything. Answers are only the form's.",
   parameters: Schema.Struct({
     html: Schema.optional(
       Schema.String.check(
@@ -36,13 +36,9 @@ const ControlPlanePublishTool = Tool.make(CONTROL_PLANE_TOOL_NAME, {
       Schema.isMinLength(1),
       Schema.isMaxLength(HTML_RENDER_MAX_TITLE_LENGTH),
     ),
-    answers: Schema.optional(
-      Schema.Array(ControlPlane.ControlPlaneAnswer).check(
-        Schema.isMaxLength(ControlPlane.CONTROL_PLANE_MAX_ANSWERS),
-      ),
-    ).annotate({
-      description:
-        "Answers the app shows as its own buttons beside the page; a click puts the exact sentence into the user's composer, never sent. The page itself cannot answer.",
+    // Kept only to refuse it: the answer buttons are gone, and an unknown key would pass silently.
+    answers: Schema.optional(Schema.Unknown).annotate({
+      description: "Not accepted: answers are only in `form`.",
     }),
   }),
   success: Schema.Struct({
@@ -67,6 +63,18 @@ const ControlPlanePublishTool = Tool.make(CONTROL_PLANE_TOOL_NAME, {
 
 export const ControlPlaneToolkit = Toolkit.make(ControlPlanePublishTool);
 
+/** Why a call is refused before anything is published, or null. */
+export const refusalOf = (input: {
+  readonly form?: unknown;
+  readonly html?: string | undefined;
+  readonly answers?: unknown;
+}): string | null =>
+  input.answers !== undefined
+    ? "`answers` is not accepted: answers are only in `form`."
+    : (input.form === undefined) === (input.html === undefined)
+      ? "Give exactly one of `form` and `html`."
+      : null;
+
 const CODE: Record<ControlPlane.ControlPlaneError["reason"], OrchestratorMcpFailure["code"]> = {
   "not-buddys-thread": "capability_denied",
   "invalid-page": "invalid_request",
@@ -83,11 +91,9 @@ export const handlersLayer = McpToolAccess.toLayer(ControlPlaneToolkit, {
         CONTROL_PLANE_TOOL_NAME,
       );
       const controlPlane = yield* ControlPlane.ControlPlane;
-      if ((input.form === undefined) === (input.html === undefined))
-        return yield* new OrchestratorMcpFailure({
-          code: "invalid_request",
-          message: "Give exactly one of `form` and `html`.",
-        });
+      const refusal = refusalOf(input);
+      if (refusal !== null)
+        return yield* new OrchestratorMcpFailure({ code: "invalid_request", message: refusal });
       const snapshot = yield* (
         input.form !== undefined
           ? controlPlane.publishForm({ threadId: thread.threadId, form: input.form })
@@ -95,7 +101,6 @@ export const handlersLayer = McpToolAccess.toLayer(ControlPlaneToolkit, {
               threadId: thread.threadId,
               html: input.html ?? "",
               title: input.title,
-              answers: input.answers,
             })
       ).pipe(
         Effect.mapError(

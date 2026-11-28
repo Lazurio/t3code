@@ -91,7 +91,6 @@ async function setup(width: number, height: number) {
       attachmentId: "buddy-0000000a-0000-4000-8000-00000000000a-form",
       title: "Control Plane",
       revision: "rev-a",
-      answers: [],
       form: worstForm(),
     }),
   );
@@ -126,7 +125,6 @@ describe("the Control Plane form in a real browser", () => {
             attachmentId: `buddy-0000000b-0000-4000-8000-00000000000b-${revision}-form`,
             title: "Control Plane",
             revision,
-            answers: [],
             form: {
               schema: 1,
               title: "Ranní přehled",
