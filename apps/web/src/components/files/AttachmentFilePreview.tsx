@@ -81,14 +81,6 @@ export function ReadOnlySourcePreview(props: { name: string; text: string; wordW
   );
 }
 
-function sameOrigin(a: string, b: string) {
-  try {
-    return new URL(a, window.location.href).origin === new URL(b, window.location.href).origin;
-  } catch {
-    return false;
-  }
-}
-
 function renderedToggleLabel(
   mode: "markdown" | "mermaid" | "html" | "table",
   rendered: boolean,
@@ -165,8 +157,10 @@ export function AttachmentFilePreview(props: {
   const [contentError, setContentError] = useState<string | null>(null);
   const copyContents = useRef<(() => Promise<string>) | null>(null);
   const authorizedAt = useRef(0);
-  // Lazurio (LZD-0051): a reconnect re-authorizes the same file; the open page must not reload.
-  const authorizedFor = useRef<{ key: string; url: string } | null>(null);
+  // Lazurio (LZD-0051): a new refresh function (a reconnect, a re-render) must not reload the open
+  // page or start another authorization of the same file.
+  const authorizedFor = useRef<string | null>(null);
+  const authorizing = useRef<string | null>(null);
   const remoteKey = props.file
     ? null
     : JSON.stringify([props.asset?.environmentId ?? null, resource, revision]);
@@ -178,31 +172,32 @@ export function AttachmentFilePreview(props: {
     setLocalUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [props.file]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- authorizes a remote attachment URL from the server and ignores the result after cleanup
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- authorizes a remote attachment URL from the server once per file and retry
   useEffect(() => {
-    if (props.file) return;
-    let cancelled = false;
-    const kept = authorizedFor.current?.key === remoteKey ? authorizedFor.current : null;
-    if (kept === null) {
-      setRemoteUrl(null);
-      setError(null);
-    }
-    void refresh()
-      .then((url) => {
-        if (cancelled) return;
-        if (!url) throw new Error("Reconnect to the environment and try again.");
-        if (kept !== null && sameOrigin(kept.url, url)) return;
-        authorizedFor.current = remoteKey === null ? null : { key: remoteKey, url };
+    if (props.file || remoteKey === null) return;
+    if (authorizedFor.current === remoteKey || authorizing.current === remoteKey) return;
+    const key = remoteKey;
+    authorizing.current = key;
+    setRemoteUrl(null);
+    setError(null);
+    void refresh().then(
+      (url) => {
+        if (authorizing.current !== key) return;
+        authorizing.current = null;
+        if (!url) {
+          setError("Reconnect to the environment and try again.");
+          return;
+        }
+        authorizedFor.current = key;
         authorizedAt.current = Date.now();
         setRemoteUrl(url);
-      })
-      .catch((cause: unknown) => {
-        if (!cancelled && kept === null)
-          setError(cause instanceof Error ? cause.message : "The attachment is unavailable.");
-      });
-    return () => {
-      cancelled = true;
-    };
+      },
+      (cause: unknown) => {
+        if (authorizing.current !== key) return;
+        authorizing.current = null;
+        setError(cause instanceof Error ? cause.message : "The attachment is unavailable.");
+      },
+    );
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry must reauthorize the remote file.
   }, [props.file, refresh, revision, remoteKey]);
   const url = props.file ? localUrl : remoteUrl;

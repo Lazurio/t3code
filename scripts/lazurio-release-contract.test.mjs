@@ -3884,15 +3884,17 @@ NodeTest.test(
       "apps/web/src/components/files/FilePreviewPanel.tsx",
     ])
       NodeAssert.ok(!overlayMayChange(file), `${file} stays upstream's`);
-    // The one seam in AttachmentFilePreview.tsx: a reconnect that re-authorizes the same
-    // file on the same origin keeps the open page, and a failed re-authorization does not drop it.
+    // The one seam in AttachmentFilePreview.tsx: a file is authorized once per retry, so a new
+    // refresh function (a reconnect, a re-render) neither reloads the open page nor loops.
     NodeAssert.ok(overlayMayChange("apps/web/src/components/files/AttachmentFilePreview.tsx"));
     NodeAssert.match(
       preview,
-      /const kept = authorizedFor\.current\?\.key === remoteKey \? authorizedFor\.current : null;/,
+      /if \(authorizedFor\.current === remoteKey \|\| authorizing\.current === remoteKey\) return;/,
     );
-    NodeAssert.match(preview, /if \(kept !== null && sameOrigin\(kept\.url, url\)\) return;/);
-    NodeAssert.match(preview, /if \(!cancelled && kept === null\)\n\s+setError/);
+    NodeAssert.match(
+      preview,
+      /JSON\.stringify\(\[props\.asset\?\.environmentId \?\? null, resource, revision\]\)/,
+    );
   },
 );
 
