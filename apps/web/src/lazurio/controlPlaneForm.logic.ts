@@ -132,7 +132,7 @@ function itemOf(value: unknown): FormItem | null {
   switch (item.kind) {
     case "decision": {
       const options = optionsOf(item.options);
-      if (options.length < 2) break;
+      if (options.length < 1) break;
       const recommended = optionalText(item.recommended);
       return {
         ...base,

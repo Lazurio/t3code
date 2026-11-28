@@ -9,7 +9,7 @@ import * as Schema from "effect/Schema";
 
 /** The same key the item has in Buddy's Brain (`buddy/ceka`). */
 const CONTROL_PLANE_FORM_ID_PATTERN = /^[a-z0-9-]{1,48}$/;
-export const CONTROL_PLANE_FORM_MAX_ITEMS = 60;
+export const CONTROL_PLANE_FORM_MAX_ITEMS = 120;
 const CONTROL_PLANE_FORM_MAX_SECTIONS = 12;
 const CONTROL_PLANE_FORM_MAX_BYTES = 256 * 1024;
 
@@ -43,7 +43,8 @@ const Option = Schema.Struct({ id: formId, label: text(120), sentence: optionalT
 export const DecisionItem = Schema.Struct({
   ...common,
   kind: Schema.Literal("decision"),
-  options: Schema.Array(Option).check(Schema.isMinLength(2), Schema.isMaxLength(6)),
+  // One option is a yes the person switches on; unanswered, the item is not sent.
+  options: Schema.Array(Option).check(Schema.isMinLength(1), Schema.isMaxLength(6)),
   recommended: Schema.optional(formId),
   note: Schema.optional(Schema.Boolean),
   steps: Schema.optional(Schema.Array(text(300)).check(Schema.isMaxLength(10))),
