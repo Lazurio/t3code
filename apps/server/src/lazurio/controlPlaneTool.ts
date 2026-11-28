@@ -14,17 +14,24 @@ import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as McpToolAccess from "../mcp/McpToolAccess.ts";
 import * as ControlPlane from "./controlPlane.ts";
+import { ControlPlaneForm } from "./controlPlaneForm.ts";
 
 const CONTROL_PLANE_TOOL_NAME = "control_plane_publish";
 
 const ControlPlanePublishTool = Tool.make(CONTROL_PLANE_TOOL_NAME, {
   description:
-    "Replace the Control Plane of Buddy's thread: one self-contained HTML page in the right panel, overwritten in place on every call and reloaded live. Only Buddy's thread has one. Inline <style> and <script>. The page cannot answer or send anything; put the sentences the user may answer with in `answers`.",
+    "Replace the Control Plane of Buddy's thread, overwritten in place on every call and shown live. Only Buddy's thread has one. Give either `form`, a description (schema 1) the app draws as a form the user answers in, or `html`, one self-contained HTML page with inline <style> and <script> that cannot answer or send anything, with the sentences to answer with in `answers`.",
   parameters: Schema.Struct({
-    html: Schema.String.check(
-      Schema.isMinLength(1),
-      Schema.isMaxLength(ControlPlane.CONTROL_PLANE_MAX_HTML_BYTES),
-    ).annotate({ description: "The whole page." }),
+    html: Schema.optional(
+      Schema.String.check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(ControlPlane.CONTROL_PLANE_MAX_HTML_BYTES),
+      ),
+    ).annotate({ description: "The whole page, when there is no `form`." }),
+    form: Schema.optional(ControlPlaneForm).annotate({
+      description:
+        "The form's description (schema 1), when there is no `html`; the title is its own.",
+    }),
     title: Schema.String.check(
       Schema.isMinLength(1),
       Schema.isMaxLength(HTML_RENDER_MAX_TITLE_LENGTH),
@@ -75,19 +82,27 @@ export const handlersLayer = McpToolAccess.toLayer(ControlPlaneToolkit, {
         scope,
         CONTROL_PLANE_TOOL_NAME,
       );
-      const snapshot = yield* (yield* ControlPlane.ControlPlane)
-        .publish({
-          threadId: thread.threadId,
-          html: input.html,
-          title: input.title,
-          answers: input.answers,
-        })
-        .pipe(
-          Effect.mapError(
-            (error) =>
-              new OrchestratorMcpFailure({ code: CODE[error.reason], message: error.message }),
-          ),
-        );
+      const controlPlane = yield* ControlPlane.ControlPlane;
+      if ((input.form === undefined) === (input.html === undefined))
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "Give exactly one of `form` and `html`.",
+        });
+      const snapshot = yield* (
+        input.form !== undefined
+          ? controlPlane.publishForm({ threadId: thread.threadId, form: input.form })
+          : controlPlane.publish({
+              threadId: thread.threadId,
+              html: input.html ?? "",
+              title: input.title,
+              answers: input.answers,
+            })
+      ).pipe(
+        Effect.mapError(
+          (error) =>
+            new OrchestratorMcpFailure({ code: CODE[error.reason], message: error.message }),
+        ),
+      );
       return {
         attachmentId: snapshot.attachmentId,
         revision: snapshot.revision,

@@ -3879,11 +3879,14 @@ NodeTest.test(
     );
     NodeAssert.match(preview, /htmlRender=\{props\.htmlRender === true\}/);
     NodeAssert.match(frame, /sandbox="allow-scripts allow-forms"/);
-    for (const file of [
-      "apps/web/src/types.ts",
-      "apps/web/src/components/files/FilePreviewPanel.tsx",
-    ])
-      NodeAssert.ok(!overlayMayChange(file), `${file} stays upstream's`);
+    NodeAssert.ok(!overlayMayChange("apps/web/src/types.ts"), "types.ts stays upstream's");
+    // The one seam in FilePreviewPanel.tsx (C7): a form revision's attachment is drawn by the
+    // overlay's form; every other attachment still goes to upstream's preview.
+    NodeAssert.ok(overlayMayChange("apps/web/src/components/files/FilePreviewPanel.tsx"));
+    NodeAssert.match(
+      panel,
+      /relativePath &&\s+attachment &&\s+isControlPlaneFormAttachment\(attachment\) \? \(\s+\/\/ Lazurio overlay \(LZD-0051 C7\): the Control Plane form, drawn by the app\.\s+<LazurioControlPlaneForm threadRef=\{threadRef\} \/>\s+\) : relativePath && attachment \? \(\s+<AttachmentFilePreview/,
+    );
     // The one seam in AttachmentFilePreview.tsx: a file is authorized once per retry, so a new
     // refresh function (a reconnect, a re-render) neither reloads the open page nor loops.
     NodeAssert.ok(overlayMayChange("apps/web/src/components/files/AttachmentFilePreview.tsx"));

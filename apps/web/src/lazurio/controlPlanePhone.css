@@ -11,3 +11,15 @@
     display: none;
   }
 }
+
+/*
+ * The Control Plane form (C7) has no file behind it, so the attachment's row and its source view go
+ * at every width; its bar with "Co se odešle" and "Potvrdit" stays above the phone's home bar.
+ */
+[data-right-panel-surface-content]:has([data-lazurio-control-plane-form]) [data-surface-subheader] {
+  display: none;
+}
+
+[data-lazurio-control-plane-bar] {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}

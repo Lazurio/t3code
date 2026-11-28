@@ -32,6 +32,29 @@ const parseData = (data: unknown): unknown => {
   }
 };
 
+const snapshots = new Map<string, ControlPlaneSnapshot>();
+const snapshotListeners = new Set<() => void>();
+const subscribeSnapshots = (listener: () => void) => {
+  snapshotListeners.add(listener);
+  return () => snapshotListeners.delete(listener);
+};
+
+/** A revision Buddy's window received; the panel's form reads the thread's latest one. */
+export function receiveControlPlaneSnapshot(environmentId: string, snapshot: ControlPlaneSnapshot) {
+  snapshots.set(`${environmentId}:${snapshot.threadId}`, snapshot);
+  for (const listener of snapshotListeners) listener();
+}
+
+/** The thread's latest Control Plane revision as Buddy's window received it, for the panel's form. */
+export function useControlPlaneSnapshot(
+  threadRef: ScopedThreadRef | null,
+): ControlPlaneSnapshot | null {
+  const key = threadRef === null ? null : `${threadRef.environmentId}:${threadRef.threadId}`;
+  return useSyncExternalStore(subscribeSnapshots, () =>
+    key === null ? null : (snapshots.get(key) ?? null),
+  );
+}
+
 /** The thread's Control Plane as published now; each new revision replaces its open tab in place. */
 export function useControlPlane(threadRef: ScopedThreadRef | null): ControlPlaneSnapshot | null {
   const [latest, setLatest] = useState<ControlPlaneSnapshot | null>(null);
@@ -48,6 +71,7 @@ export function useControlPlane(threadRef: ScopedThreadRef | null): ControlPlane
       const next = parseControlPlaneSnapshot(parseData(event.data));
       if (next === null || next.threadId !== threadId) return;
       setLatest(next);
+      receiveControlPlaneSnapshot(environmentId, next);
       useRightPanelStore
         .getState()
         .lazurio(ref, true, (current) =>

@@ -1,0 +1,390 @@
+/**
+ * Lazurio overlay (plan LZD-0051, C7): the Control Plane form as the app reads it. The server checked
+ * the description (apps/server/src/lazurio/controlPlaneForm.ts); this side still trusts nothing it
+ * draws, keeps answers in progress by item id and content digest, and writes the one message
+ * "Potvrdit" sends.
+ */
+
+export interface FormLink {
+  readonly label: string;
+  readonly url: string;
+}
+export interface FormCopy {
+  readonly label: string;
+  readonly value: string;
+}
+export interface FormOption {
+  readonly id: string;
+  readonly label: string;
+  readonly sentence?: string;
+}
+
+interface FormItemBase {
+  readonly id: string;
+  readonly title: string;
+  readonly contentDigest: string;
+  readonly detail?: string;
+  readonly deadline?: string;
+  readonly links: ReadonlyArray<FormLink>;
+  readonly copy: ReadonlyArray<FormCopy>;
+  readonly tags: ReadonlyArray<string>;
+  readonly about?: string;
+  readonly done: boolean;
+}
+
+export type FormItem =
+  | (FormItemBase & {
+      readonly kind: "decision";
+      readonly options: ReadonlyArray<FormOption>;
+      readonly recommended?: string;
+      readonly note: boolean;
+      readonly steps: ReadonlyArray<string>;
+    })
+  | (FormItemBase & {
+      readonly kind: "choice";
+      readonly options: ReadonlyArray<FormOption>;
+      readonly min: number;
+      readonly max: number;
+    })
+  | (FormItemBase & {
+      readonly kind: "text";
+      readonly placeholder?: string;
+      readonly maxLength: number;
+    })
+  | (FormItemBase & {
+      readonly kind: "reversible";
+      readonly what: string;
+      readonly revertCost?: string;
+      readonly revertibleUntil?: string;
+    })
+  | (FormItemBase & { readonly kind: "info"; readonly tone?: "ok" | "warn" | "bad" });
+
+export interface FormSection {
+  readonly id: string;
+  readonly title: string;
+  readonly items: ReadonlyArray<FormItem>;
+}
+
+export interface ControlPlaneFormView {
+  readonly title: string;
+  readonly revision: string;
+  readonly sections: ReadonlyArray<FormSection>;
+}
+
+const isText = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+const record = (value: unknown): Record<string, unknown> | null =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+const list = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
+const optionalText = (value: unknown): string | undefined => (isText(value) ? value : undefined);
+const isHttps = (url: string): boolean => {
+  try {
+    return new URL(url).protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+const linksOf = (value: unknown): ReadonlyArray<FormLink> =>
+  list(value).flatMap((entry) => {
+    const link = record(entry);
+    return link && isText(link.label) && isText(link.url) && isHttps(link.url)
+      ? [{ label: link.label, url: link.url }]
+      : [];
+  });
+const copyOf = (value: unknown): ReadonlyArray<FormCopy> =>
+  list(value).flatMap((entry) => {
+    const copy = record(entry);
+    return copy && isText(copy.label) && isText(copy.value)
+      ? [{ label: copy.label, value: copy.value }]
+      : [];
+  });
+const optionsOf = (value: unknown): ReadonlyArray<FormOption> =>
+  list(value).flatMap((entry) => {
+    const option = record(entry);
+    if (!option || !isText(option.id) || !isText(option.label)) return [];
+    const sentence = optionalText(option.sentence);
+    return [{ id: option.id, label: option.label, ...(sentence ? { sentence } : {}) }];
+  });
+const count = (value: unknown, fallback: number): number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : fallback;
+
+/** One item; a kind this cut does not answer (irreversible, message, metric, unknown) reads as info. */
+function itemOf(value: unknown): FormItem | null {
+  const item = record(value);
+  if (!item || !isText(item.id) || !isText(item.title) || !isText(item.contentDigest)) return null;
+  const detail = optionalText(item.detail);
+  const deadline = optionalText(item.deadline);
+  const about = optionalText(item.about);
+  const base: FormItemBase = {
+    id: item.id,
+    title: item.title,
+    contentDigest: item.contentDigest,
+    ...(detail ? { detail } : {}),
+    ...(deadline ? { deadline } : {}),
+    links: linksOf(item.links),
+    copy: copyOf(item.copy),
+    tags: list(item.tags).filter(isText),
+    ...(about ? { about } : {}),
+    done: item.state === "done",
+  };
+  switch (item.kind) {
+    case "decision": {
+      const options = optionsOf(item.options);
+      if (options.length < 2) break;
+      const recommended = optionalText(item.recommended);
+      return {
+        ...base,
+        kind: "decision",
+        options,
+        ...(recommended && options.some((option) => option.id === recommended)
+          ? { recommended }
+          : {}),
+        note: item.note === true,
+        steps: list(item.steps).filter(isText),
+      };
+    }
+    case "choice": {
+      const options = optionsOf(item.options);
+      if (options.length < 2) break;
+      const max = Math.min(count(item.max, options.length) || options.length, options.length);
+      return { ...base, kind: "choice", options, min: Math.min(count(item.min, 0), max), max };
+    }
+    case "text": {
+      const placeholder = optionalText(item.placeholder);
+      return {
+        ...base,
+        kind: "text",
+        ...(placeholder ? { placeholder } : {}),
+        maxLength: Math.min(count(item.maxLength, 2000) || 2000, 2000),
+      };
+    }
+    case "reversible": {
+      if (!isText(item.what)) break;
+      const revertCost = optionalText(item.revertCost);
+      const revertibleUntil = optionalText(item.revertibleUntil);
+      return {
+        ...base,
+        kind: "reversible",
+        what: item.what,
+        ...(revertCost ? { revertCost } : {}),
+        ...(revertibleUntil ? { revertibleUntil } : {}),
+      };
+    }
+    case "info": {
+      const tone =
+        item.tone === "ok" || item.tone === "warn" || item.tone === "bad" ? item.tone : undefined;
+      return { ...base, kind: "info", ...(tone ? { tone } : {}) };
+    }
+  }
+  // Another kind, or one that lost what it needs: its title, detail and links, nothing to answer.
+  const text = optionalText(item.action) ?? optionalText(item.text) ?? optionalText(item.what);
+  return {
+    ...base,
+    ...(base.detail === undefined && text ? { detail: text } : {}),
+    kind: "info",
+  };
+}
+
+/** The form of a snapshot, or null when it carries none the app can draw. */
+export function parseControlPlaneForm(value: unknown): ControlPlaneFormView | null {
+  const form = record(value);
+  if (!form || form.schema !== 1 || !isText(form.title) || !isText(form.revision)) return null;
+  const sections = list(form.sections).flatMap((entry) => {
+    const section = record(entry);
+    if (!section || !isText(section.id) || !isText(section.title)) return [];
+    const items = list(section.items).flatMap((item) => {
+      const parsed = itemOf(item);
+      return parsed ? [parsed] : [];
+    });
+    return [{ id: section.id, title: section.title, items }];
+  });
+  return { title: form.title, revision: form.revision, sections };
+}
+
+/** Items in reading order: one that names another with `about` follows it, as its group. */
+export function groupedItems(section: FormSection): ReadonlyArray<{
+  readonly item: FormItem;
+  readonly grouped: boolean;
+}> {
+  const byId = new Map(section.items.map((item) => [item.id, item]));
+  // A group is one level: an item under a top item of this section. Any other `about` (missing,
+  // itself, a chain or a cycle) leaves the item at the top, so every item is drawn exactly once.
+  const parentOf = (item: FormItem): string | null => {
+    if (item.about === undefined || item.about === item.id) return null;
+    const parent = byId.get(item.about);
+    return parent !== undefined && parent.about === undefined ? parent.id : null;
+  };
+  return section.items.flatMap((item) =>
+    parentOf(item) !== null
+      ? []
+      : [
+          { item, grouped: false },
+          ...section.items
+            .filter((child) => parentOf(child) === item.id)
+            .map((child) => ({ item: child, grouped: true })),
+        ],
+  );
+}
+
+export type DraftValue =
+  | { readonly kind: "decision"; readonly option: string | null; readonly note: string }
+  | { readonly kind: "choice"; readonly options: ReadonlyArray<string> }
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "reversible"; readonly keep: boolean | null };
+
+/** An answer in progress, bound to exactly the item content it answers. */
+export interface Draft {
+  readonly digest: string;
+  readonly value: DraftValue;
+}
+export type Drafts = Readonly<Record<string, Draft>>;
+
+const isAnswerable = (item: FormItem): boolean => item.kind !== "info" && !item.done;
+
+/**
+ * The drafts that still apply to a form: the same item id with the same content digest. Anything
+ * Buddy changed shows as a new item and its earlier answer is dropped.
+ */
+export function draftsFor(form: ControlPlaneFormView, drafts: Drafts): Drafts {
+  const kept: Record<string, Draft> = {};
+  for (const section of form.sections)
+    for (const item of section.items) {
+      const draft = drafts[item.id];
+      if (
+        draft &&
+        isAnswerable(item) &&
+        draft.digest === item.contentDigest &&
+        draft.value.kind === item.kind
+      )
+        kept[item.id] = draft;
+    }
+  return kept;
+}
+
+/** Whether a reversible item can still be reverted at `now`. */
+export const revertible = (item: Extract<FormItem, { kind: "reversible" }>, now: number): boolean =>
+  item.revertibleUntil === undefined || !(Date.parse(item.revertibleUntil) <= now);
+
+/** The item's answer as the message says it: a choice's sentence word for word, else the title
+ * and the answer; null while it is not answered. */
+function answerOf(
+  item: FormItem,
+  value: DraftValue | undefined,
+  czech: boolean,
+  now: number,
+): string | null {
+  if (value === undefined || value.kind !== item.kind) return null;
+  const said = (option: FormOption) => option.sentence ?? `${item.title}: ${option.label}`;
+  switch (item.kind) {
+    case "decision": {
+      if (value.kind !== "decision") return null;
+      const option = item.options.find((candidate) => candidate.id === value.option);
+      if (!option) return null;
+      const note = item.note ? value.note.trim() : "";
+      return note ? `${said(option)} ${czech ? "Poznámka" : "Note"}: ${note}` : said(option);
+    }
+    case "choice": {
+      if (value.kind !== "choice") return null;
+      const chosen = item.options.filter((option) => value.options.includes(option.id));
+      if (chosen.length === 0 || chosen.length < item.min || chosen.length > item.max) return null;
+      return `${item.title}: ${chosen.map((option) => option.sentence ?? option.label).join("; ")}`;
+    }
+    case "text": {
+      if (value.kind !== "text") return null;
+      const text = value.text.trim().slice(0, item.maxLength);
+      return text.length > 0 ? `${item.title}: ${text}` : null;
+    }
+    case "reversible": {
+      if (value.kind !== "reversible" || value.keep === null) return null;
+      if (value.keep) return `${item.title}: ${czech ? "Ponechat." : "Keep it."}`;
+      if (!revertible(item, now)) return null;
+      return `${item.title}: ${czech ? "Vrátit" : "Revert"}: ${item.what}`;
+    }
+  }
+  return null;
+}
+
+export interface Outgoing {
+  readonly text: string;
+  readonly ids: ReadonlyArray<string>;
+  /** The drafts the message was written from, to keep answers the person changed after it. */
+  readonly drafts: Drafts;
+}
+
+/**
+ * What "Potvrdit" may send: the reviewed message only while the answers still give exactly that
+ * message now. Anything else (a reversible item that expired, a new revision) goes back to review.
+ */
+export const confirmable = (reviewed: Outgoing, now: Outgoing | null): boolean =>
+  now !== null && now.text === reviewed.text;
+
+/** The drafts after a send: a sent answer goes, one the person changed since stays. */
+export function draftsAfterSend(current: Drafts, sent: Outgoing): Drafts {
+  const left: Record<string, Draft> = { ...current };
+  for (const id of sent.ids)
+    if (JSON.stringify(current[id]) === JSON.stringify(sent.drafts[id])) delete left[id];
+  return left;
+}
+
+/**
+ * The one message "Potvrdit" sends: the revision, then a line per answered item with its id and
+ * answer. Null while nothing is answered.
+ */
+export function outgoingMessage(
+  form: ControlPlaneFormView,
+  revision: string,
+  drafts: Drafts,
+  czech: boolean,
+  now: number,
+): Outgoing | null {
+  const lines: Array<string> = [];
+  const ids: Array<string> = [];
+  const used: Record<string, Draft> = {};
+  for (const section of form.sections)
+    for (const item of section.items) {
+      if (!isAnswerable(item)) continue;
+      const draft = drafts[item.id];
+      if (!draft || draft.digest !== item.contentDigest) continue;
+      const answer = answerOf(item, draft.value, czech, now);
+      if (answer === null) continue;
+      lines.push(`- [${item.id}] ${answer}`);
+      ids.push(item.id);
+      used[item.id] = draft;
+    }
+  if (lines.length === 0) return null;
+  const head = czech
+    ? `Odpovědi z Control Plane (${form.title}, revize ${form.revision}, ${revision}):`
+    : `Answers from the Control Plane (${form.title}, revision ${form.revision}, ${revision}):`;
+  return { text: [head, ...lines].join("\n"), ids, drafts: used };
+}
+
+/** The next moment a reversible item stops offering "Vrátit", so the open form updates then. */
+export function nextExpiry(form: ControlPlaneFormView, now: number): number | null {
+  let next: number | null = null;
+  for (const section of form.sections)
+    for (const item of section.items) {
+      if (item.kind !== "reversible" || item.revertibleUntil === undefined) continue;
+      const at = Date.parse(item.revertibleUntil);
+      if (at > now && (next === null || at < next)) next = at;
+    }
+  return next;
+}
+
+/** A timer step: browsers fire a timeout over 2^31 - 1 ms at once, so a far deadline is reached
+ * in steps of at most a day, each one scheduling the next. */
+export const EXPIRY_STEP_MS = 24 * 60 * 60 * 1000;
+export const expiryTimerDelay = (expiry: number, now: number): number =>
+  Math.min(Math.max(0, expiry - now) + 50, EXPIRY_STEP_MS);
+
+/** A chosen "Vrátit" whose time ran out: shown as such and never sent. */
+export const expiredRevert = (
+  item: FormItem,
+  value: DraftValue | undefined,
+  now: number,
+): boolean =>
+  item.kind === "reversible" &&
+  value?.kind === "reversible" &&
+  value.keep === false &&
+  !revertible(item, now);

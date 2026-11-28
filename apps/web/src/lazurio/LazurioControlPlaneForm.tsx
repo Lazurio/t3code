@@ -1,0 +1,588 @@
+/**
+ * Lazurio overlay (plan LZD-0051, C7): the Control Plane form in the right panel, drawn by the app
+ * from Buddy's description, phone width first. Answers in progress stay per item id and content
+ * digest; "Co se odešle" shows the exact message and one "Potvrdit" sends it to Buddy's thread.
+ * Nothing of the description runs: every text is shown as text.
+ */
+import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
+import type { ScopedThreadRef } from "@t3tools/contracts";
+import { useEffect, useState, useSyncExternalStore } from "react";
+
+import { Button } from "~/components/ui/button";
+import { Textarea } from "~/components/ui/textarea";
+import { useStableCallback } from "~/hooks/useStableCallback";
+import { newMessageId } from "~/lib/utils";
+import { readThreadShell } from "~/state/entities";
+import { threadEnvironment } from "~/state/threads";
+import { useOrchestrationCommand } from "~/state/use-orchestration-command";
+
+import { buddyRuntimeMode, useCzech } from "./BuddySurface";
+import {
+  type ControlPlaneFormView,
+  type DraftValue,
+  type Drafts,
+  type FormItem,
+  type Outgoing,
+  confirmable,
+  draftsAfterSend,
+  draftsFor,
+  expiredRevert,
+  expiryTimerDelay,
+  groupedItems,
+  nextExpiry,
+  outgoingMessage,
+  parseControlPlaneForm,
+  revertible,
+} from "./controlPlaneForm.logic";
+import { useControlPlaneSnapshot } from "./LazurioControlPlane";
+import { beginSend, endSend, isSending, subscribeSending } from "./controlPlaneSending";
+
+import "./controlPlanePhone.css";
+
+const TEXT = {
+  cs: {
+    review: "Co se odešle",
+    confirm: "Potvrdit",
+    back: "Zpět",
+    ready: (n: number) =>
+      n === 0
+        ? "Zatím nic nevyplněno"
+        : `Připraveno: ${n} ${new Intl.PluralRules("cs").select(n) === "one" ? "odpověď" : n < 5 ? "odpovědi" : "odpovědí"}`,
+    recommended: "doporučeno",
+    note: "Poznámka (nepovinná)",
+    answer: "Vaše odpověď",
+    keep: "Ponechat",
+    revert: "Vrátit",
+    revertCost: "Vrácení stojí",
+    until: "Vrátit jde do",
+    done: "Vyřízeno",
+    copy: "Kopírovat",
+    copied: "Zkopírováno",
+    pick: (min: number, max: number) => (min === max ? `Vyberte ${min}` : `Vyberte ${min}–${max}`),
+    sending: "Odesílám…",
+    sent: "Odesláno Buddymu.",
+    failed: "Odeslání se nepovedlo. Odpovědi zůstaly vyplněné, zkuste to znovu.",
+    changed: "Zpráva se mezitím změnila. Zkontrolujte ji a potvrďte znovu.",
+    expired:
+      "Vrátit už nejde, lhůta vypršela. Tato volba se neodešle; zvolte Ponechat, nebo ji zrušte.",
+    loading: "Control Plane se načítá.",
+    empty: "Nic nečeká.",
+  },
+  en: {
+    review: "What will be sent",
+    confirm: "Confirm",
+    back: "Back",
+    ready: (n: number) =>
+      n === 0 ? "Nothing filled in yet" : `Ready: ${n} ${n === 1 ? "answer" : "answers"}`,
+    recommended: "recommended",
+    note: "Note (optional)",
+    answer: "Your answer",
+    keep: "Keep",
+    revert: "Revert",
+    revertCost: "Reverting costs",
+    until: "Revertible until",
+    done: "Done",
+    copy: "Copy",
+    copied: "Copied",
+    pick: (min: number, max: number) => (min === max ? `Pick ${min}` : `Pick ${min}–${max}`),
+    sending: "Sending…",
+    sent: "Sent to Buddy.",
+    failed: "Sending failed. The answers stay filled in; try again.",
+    changed: "The message changed meanwhile. Check it and confirm again.",
+    expired:
+      "Revert is no longer possible: its time ran out. This choice will not be sent; pick Keep or clear it.",
+    loading: "The Control Plane is loading.",
+    empty: "Nothing is waiting.",
+  },
+} as const;
+type Words = (typeof TEXT)[keyof typeof TEXT];
+
+const draftsKey = (thread: string) => `lazurio:control-plane-drafts:v1:${thread}`;
+const draftsByThread = new Map<string, Drafts>();
+const draftListeners = new Set<() => void>();
+const EMPTY: Drafts = {};
+
+function readStoredDrafts(thread: string): Drafts {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(draftsKey(thread)) ?? "null");
+    return typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Drafts)
+      : EMPTY;
+  } catch {
+    return EMPTY;
+  }
+}
+
+function draftsOf(thread: string): Drafts {
+  if (!draftsByThread.has(thread)) draftsByThread.set(thread, readStoredDrafts(thread));
+  return draftsByThread.get(thread) ?? EMPTY;
+}
+
+function setDrafts(thread: string, drafts: Drafts) {
+  draftsByThread.set(thread, drafts);
+  try {
+    if (Object.keys(drafts).length === 0) localStorage.removeItem(draftsKey(thread));
+    else localStorage.setItem(draftsKey(thread), JSON.stringify(drafts));
+  } catch {
+    // Without storage the answers last until the page reloads.
+  }
+  for (const listener of draftListeners) listener();
+}
+
+const subscribeDrafts = (listener: () => void) => {
+  draftListeners.add(listener);
+  return () => draftListeners.delete(listener);
+};
+
+export function LazurioControlPlaneForm(props: {
+  readonly threadRef: ScopedThreadRef | undefined;
+}) {
+  const threadRef = props.threadRef ?? null;
+  const czech = useCzech(true);
+  const words = TEXT[czech ? "cs" : "en"];
+  const snapshot = useControlPlaneSnapshot(threadRef);
+  const form = snapshot?.form === undefined ? null : parseControlPlaneForm(snapshot.form);
+  const thread = threadRef === null ? null : `${threadRef.environmentId}:${threadRef.threadId}`;
+  const stored = useSyncExternalStore(subscribeDrafts, () =>
+    thread === null ? EMPTY : draftsOf(thread),
+  );
+  // Only answers to exactly the content shown now count; the rest is dropped on the next change.
+  const drafts = form === null ? EMPTY : draftsFor(form, stored);
+  // The exact message "Co se odešle" showed; "Potvrdit" sends only that one.
+  const [reviewed, setReviewed] = useState<Outgoing | null>(null);
+  const [status, setStatus] = useState<"idle" | "sent" | "failed" | "changed">("idle");
+  // One send per thread, also across a form mounted again while it runs.
+  const sending = useSyncExternalStore(subscribeSending, () =>
+    thread === null ? false : isSending(thread),
+  );
+  // The form's clock: it moves on at the next moment a reversible item stops offering "Vrátit".
+  const [now, setNow] = useState(() => Date.now());
+  const expiry = form === null ? null : nextExpiry(form, now);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer to the next expiry of "Vrátit"
+  useEffect(() => {
+    if (expiry === null || expiry <= now) return;
+    // Measured from the real clock: `now` may be from long before (a revision with a new deadline
+    // arriving later). Each step moves `now`, which schedules the next step until the deadline.
+    const timer = setTimeout(() => setNow(Date.now()), expiryTimerDelay(expiry, Date.now()));
+    return () => clearTimeout(timer);
+  }, [expiry, now]);
+  const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
+
+  const review = useStableCallback(() => {
+    if (snapshot === null || form === null) return;
+    const at = Date.now();
+    setNow(at);
+    const message = outgoingMessage(form, snapshot.revision, drafts, czech, at);
+    // Nothing left to send (a "Vrátit" ran out at this moment): the form says so at the item.
+    setStatus(message === null ? "changed" : "idle");
+    setReviewed(message);
+  });
+
+  const send = useStableCallback(async () => {
+    if (threadRef === null || thread === null || snapshot === null || form === null) return;
+    if (reviewed === null || isSending(thread)) return;
+    // Checked again at the click: if the answers give another message now (a reversible item
+    // expired, a new revision arrived), the person reviews the new one before anything is sent.
+    const current = outgoingMessage(form, snapshot.revision, drafts, czech, Date.now());
+    if (!confirmable(reviewed, current)) {
+      setReviewed(current);
+      setStatus("changed");
+      return;
+    }
+    const outgoing = reviewed;
+    if (!beginSend(thread)) return;
+    const shell = readThreadShell(threadRef);
+    const result = await startTurn({
+      environmentId: threadRef.environmentId,
+      input: {
+        threadId: threadRef.threadId,
+        message: { messageId: newMessageId(), role: "user", text: outgoing.text, attachments: [] },
+        titleSeed: deriveThreadTitleSeed({ text: outgoing.text, attachments: [] }),
+        runtimeMode: buddyRuntimeMode(true, shell?.runtimeMode ?? "approval-required"),
+        interactionMode: "default",
+        // Behind what Buddy is doing now, never into it.
+        dispatchMode: "queue",
+        createdAt: new Date().toISOString(),
+      },
+    }).finally(() => endSend(thread));
+    if (result._tag === "Failure") {
+      setStatus("failed");
+      return;
+    }
+    setDrafts(thread, draftsAfterSend(draftsOf(thread), outgoing));
+    setReviewed(null);
+    setStatus("sent");
+  });
+
+  if (threadRef === null || thread === null || snapshot === null || form === null)
+    return <p className="p-4 text-muted-foreground text-sm">{words.loading}</p>;
+
+  const outgoing = outgoingMessage(form, snapshot.revision, drafts, czech, now);
+  const setDraft = (item: FormItem, value: DraftValue | null) => {
+    if (sending) return;
+    const next: Record<string, Drafts[string]> = { ...drafts };
+    if (value === null) delete next[item.id];
+    else next[item.id] = { digest: item.contentDigest, value };
+    setStatus("idle");
+    setDrafts(thread, next);
+  };
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-background" data-lazurio-control-plane-form>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {reviewed !== null ? (
+          <section aria-label={words.review} className="flex flex-col gap-3 p-4">
+            <h2 className="font-semibold text-base">{words.review}</h2>
+            <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 font-sans text-sm wrap-anywhere">
+              {reviewed.text}
+            </pre>
+          </section>
+        ) : (
+          <FormBody form={form} drafts={drafts} words={words} now={now} setDraft={setDraft} />
+        )}
+      </div>
+      <div
+        className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-background px-4 pt-3"
+        data-lazurio-control-plane-bar
+      >
+        <span className="min-w-0 flex-1 text-muted-foreground text-sm" role="status">
+          {sending
+            ? words.sending
+            : status === "sent"
+              ? words.sent
+              : status === "failed"
+                ? words.failed
+                : status === "changed"
+                  ? words.changed
+                  : words.ready((reviewed ?? outgoing)?.ids.length ?? 0)}
+        </span>
+        {reviewed !== null ? (
+          <>
+            <Button
+              disabled={sending}
+              onClick={() => {
+                setReviewed(null);
+                setStatus("idle");
+              }}
+              variant="outline"
+            >
+              {words.back}
+            </Button>
+            <Button disabled={sending} onClick={() => void send()}>
+              {words.confirm}
+            </Button>
+          </>
+        ) : (
+          <Button disabled={outgoing === null || sending} onClick={review}>
+            {words.review}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FormBody(props: {
+  readonly form: ControlPlaneFormView;
+  readonly drafts: Drafts;
+  readonly words: Words;
+  readonly now: number;
+  readonly setDraft: (item: FormItem, value: DraftValue | null) => void;
+}) {
+  const { form, words } = props;
+  const items = form.sections.reduce((sum, section) => sum + section.items.length, 0);
+  return (
+    <div className="flex flex-col gap-5 p-4">
+      <h1 className="text-balance font-semibold text-lg">{form.title}</h1>
+      {items === 0 ? <p className="text-muted-foreground text-sm">{words.empty}</p> : null}
+      {form.sections.map((section) => (
+        <section aria-label={section.title} className="flex flex-col gap-3" key={section.id}>
+          <h2 className="font-medium text-muted-foreground text-sm">{section.title}</h2>
+          {groupedItems(section).map(({ item, grouped }) => (
+            <FormItemCard
+              draft={props.drafts[item.id]?.value}
+              grouped={grouped}
+              item={item}
+              key={item.id}
+              now={props.now}
+              setDraft={(value) => props.setDraft(item, value)}
+              words={words}
+            />
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+const TONE = {
+  ok: "border-l-success",
+  warn: "border-l-warning",
+  bad: "border-l-destructive",
+} as const;
+
+function FormItemCard(props: {
+  readonly item: FormItem;
+  readonly draft: DraftValue | undefined;
+  readonly grouped: boolean;
+  readonly words: Words;
+  readonly now: number;
+  readonly setDraft: (value: DraftValue | null) => void;
+}) {
+  const { item, words } = props;
+  const tone = item.kind === "info" && item.tone ? TONE[item.tone] : "";
+  return (
+    <article
+      aria-label={item.title}
+      className={`flex min-w-0 flex-col gap-2 rounded-lg border p-3 ${props.grouped ? "ml-3" : ""} ${tone ? `border-l-4 ${tone}` : ""} ${item.done ? "opacity-64" : ""}`}
+    >
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+        <h3 className="min-w-0 text-balance font-medium text-base wrap-anywhere">{item.title}</h3>
+        {item.deadline ? (
+          <span className="text-muted-foreground text-xs">{item.deadline}</span>
+        ) : null}
+        {item.done ? <span className="text-muted-foreground text-xs">{words.done}</span> : null}
+      </div>
+      {item.tags.length > 0 ? (
+        <div className="flex flex-wrap gap-1">
+          {item.tags.map((tag) => (
+            <span
+              className="rounded-sm bg-muted px-1.5 py-0.5 text-muted-foreground text-xs"
+              key={tag}
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {item.detail ? (
+        <p className="whitespace-pre-wrap text-pretty text-sm wrap-anywhere">{item.detail}</p>
+      ) : null}
+      {item.kind === "decision" && item.steps.length > 0 ? (
+        <ol className="list-decimal pl-5 text-sm">
+          {item.steps.map((step, index) => (
+            // oxlint-disable-next-line react/no-array-index-key -- the steps are a fixed list in their order
+            <li className="wrap-anywhere" key={index}>
+              {step}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {item.kind === "reversible" ? (
+        <div className="flex flex-col gap-1 text-sm">
+          <p className="whitespace-pre-wrap wrap-anywhere">{item.what}</p>
+          {item.revertCost ? (
+            <p className="text-muted-foreground">
+              {words.revertCost}: {item.revertCost}
+            </p>
+          ) : null}
+          {item.revertibleUntil ? (
+            <p className="text-muted-foreground">
+              {words.until}: {item.revertibleUntil}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {item.links.length > 0 ? (
+        <ul className="flex flex-col gap-1 text-sm">
+          {item.links.map((link) => (
+            <li className="min-w-0" key={link.url}>
+              <a
+                className="text-primary underline underline-offset-4 wrap-anywhere"
+                href={link.url}
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                {link.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {item.copy.map((copy) => (
+        <CopyRow copy={copy} key={copy.label} words={words} />
+      ))}
+      {item.done ? null : (
+        <ItemAnswer
+          draft={props.draft}
+          item={item}
+          now={props.now}
+          setDraft={props.setDraft}
+          words={words}
+        />
+      )}
+    </article>
+  );
+}
+
+function CopyRow(props: {
+  readonly copy: { label: string; value: string };
+  readonly words: Words;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex min-w-0 items-start gap-2">
+      <div className="min-w-0 flex-1">
+        <div className="text-muted-foreground text-xs">{props.copy.label}</div>
+        <code className="block whitespace-pre-wrap font-mono text-xs wrap-anywhere">
+          {props.copy.value}
+        </code>
+      </div>
+      <Button
+        onClick={() =>
+          void navigator.clipboard?.writeText(props.copy.value).then(
+            () => setCopied(true),
+            () => setCopied(false),
+          )
+        }
+        size="xs"
+        variant="outline"
+      >
+        {copied ? props.words.copied : props.words.copy}
+      </Button>
+    </div>
+  );
+}
+
+function ItemAnswer(props: {
+  readonly item: FormItem;
+  readonly draft: DraftValue | undefined;
+  readonly words: Words;
+  readonly now: number;
+  readonly setDraft: (value: DraftValue | null) => void;
+}) {
+  const { item, draft, words, setDraft } = props;
+  switch (item.kind) {
+    case "decision": {
+      const value =
+        draft?.kind === "decision" ? draft : { kind: "decision" as const, option: null, note: "" };
+      return (
+        <div className="flex flex-col gap-2">
+          <div aria-label={item.title} className="flex flex-col gap-2" role="radiogroup">
+            {item.options.map((option) => {
+              const chosen = value.option === option.id;
+              return (
+                <Button
+                  aria-checked={chosen}
+                  className="w-full justify-start"
+                  key={option.id}
+                  onClick={() => setDraft({ ...value, option: chosen ? null : option.id })}
+                  role="radio"
+                  size="sm-multiline"
+                  variant={chosen ? "default" : "outline"}
+                >
+                  <span className="min-w-0 text-left wrap-anywhere">
+                    {option.label}
+                    {item.recommended === option.id ? ` · ${words.recommended}` : ""}
+                    {option.sentence ? (
+                      <span className="line-clamp-3 font-normal text-xs opacity-80">
+                        {option.sentence}
+                      </span>
+                    ) : null}
+                  </span>
+                </Button>
+              );
+            })}
+          </div>
+          {item.note ? (
+            <Textarea
+              aria-label={words.note}
+              maxLength={2000}
+              onChange={(event) => setDraft({ ...value, note: event.target.value })}
+              placeholder={words.note}
+              value={value.note}
+            />
+          ) : null}
+        </div>
+      );
+    }
+    case "choice": {
+      const chosen = draft?.kind === "choice" ? draft.options : [];
+      return (
+        <div aria-label={item.title} className="flex flex-col gap-2" role="group">
+          <span className="text-muted-foreground text-xs">
+            {words.pick(item.min || 1, item.max)}
+          </span>
+          {item.options.map((option) => {
+            const on = chosen.includes(option.id);
+            return (
+              <Button
+                aria-pressed={on}
+                className="w-full justify-start"
+                disabled={!on && chosen.length >= item.max}
+                key={option.id}
+                onClick={() => {
+                  const next = on
+                    ? chosen.filter((id) => id !== option.id)
+                    : [...chosen, option.id];
+                  setDraft(next.length === 0 ? null : { kind: "choice", options: next });
+                }}
+                size="sm-multiline"
+                variant={on ? "default" : "outline"}
+              >
+                <span className="min-w-0 text-left wrap-anywhere">
+                  {option.label}
+                  {option.sentence ? (
+                    <span className="line-clamp-3 font-normal text-xs opacity-80">
+                      {option.sentence}
+                    </span>
+                  ) : null}
+                </span>
+              </Button>
+            );
+          })}
+        </div>
+      );
+    }
+    case "text": {
+      const text = draft?.kind === "text" ? draft.text : "";
+      return (
+        <Textarea
+          aria-label={item.title}
+          maxLength={item.maxLength}
+          onChange={(event) =>
+            setDraft(
+              event.target.value.length === 0 ? null : { kind: "text", text: event.target.value },
+            )
+          }
+          placeholder={item.placeholder ?? words.answer}
+          value={text}
+        />
+      );
+    }
+    case "reversible": {
+      const keep = draft?.kind === "reversible" ? draft.keep : null;
+      const choose = (next: boolean) =>
+        setDraft(keep === next ? null : { kind: "reversible", keep: next });
+      return (
+        <div aria-label={item.title} className="flex flex-wrap gap-2" role="radiogroup">
+          <Button
+            aria-checked={keep === true}
+            onClick={() => choose(true)}
+            role="radio"
+            variant={keep === true ? "default" : "outline"}
+          >
+            {words.keep}
+          </Button>
+          {revertible(item, props.now) || keep === false ? (
+            <Button
+              aria-checked={keep === false}
+              onClick={() => choose(false)}
+              role="radio"
+              variant={keep === false ? "destructive" : "outline"}
+            >
+              {words.revert}
+            </Button>
+          ) : null}
+          {expiredRevert(item, draft, props.now) ? (
+            <p className="w-full text-destructive text-sm" role="alert">
+              {words.expired}
+            </p>
+          ) : null}
+        </div>
+      );
+    }
+    case "info":
+      return null;
+  }
+}

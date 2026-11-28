@@ -1,0 +1,176 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  type Drafts,
+  confirmable,
+  draftsAfterSend,
+  draftsFor,
+  EXPIRY_STEP_MS,
+  expiryTimerDelay,
+  groupedItems,
+  outgoingMessage,
+  parseControlPlaneForm,
+} from "./controlPlaneForm.logic";
+
+const form = (items: ReadonlyArray<Record<string, unknown>>) =>
+  parseControlPlaneForm({
+    schema: 1,
+    title: "Ranní přehled",
+    revision: "r7",
+    sections: [{ id: "ceka", title: "Čeká na vás", items }],
+  })!;
+
+const decision = {
+  id: "2026-11-28-a1",
+  kind: "decision",
+  title: "Nejdřív oprava?",
+  contentDigest: "d1",
+  note: true,
+  options: [
+    { id: "ano", label: "Ano", sentence: "Ano, nejdřív oprava." },
+    { id: "ne", label: "Ne" },
+  ],
+};
+
+describe("the Control Plane form", () => {
+  it("draws an unanswerable kind as info and drops a link that is not https", () => {
+    const view = form([
+      {
+        id: "x1",
+        kind: "irreversible",
+        title: "Smazat zálohu",
+        contentDigest: "d9",
+        action: "Smaže <script>alert(1)</script> zálohu.",
+        links: [
+          { label: "web", url: "http://example.com" },
+          { label: "issue", url: "https://example.com/1" },
+        ],
+      },
+    ]);
+    const item = view.sections[0]!.items[0]!;
+    expect(item.kind).toBe("info");
+    expect(item.detail).toBe("Smaže <script>alert(1)</script> zálohu.");
+    expect(item.links).toEqual([{ label: "issue", url: "https://example.com/1" }]);
+  });
+
+  it("keeps an answer in progress only under the same id and content digest", () => {
+    const drafts: Drafts = {
+      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano", note: "" } },
+      t1: { digest: "old", value: { kind: "text", text: "starý text" } },
+      gone: { digest: "g", value: { kind: "text", text: "pryč" } },
+    };
+    const view = form([
+      decision,
+      { id: "t1", kind: "text", title: "Co dál?", contentDigest: "new" },
+    ]);
+    expect(Object.keys(draftsFor(view, drafts))).toEqual(["2026-11-28-a1"]);
+    const done = form([{ ...decision, state: "done" }]);
+    expect(draftsFor(done, drafts)).toEqual({});
+  });
+
+  it("writes one message: the sentence of a choice, else title and label, and the note", () => {
+    const view = form([
+      decision,
+      {
+        id: "c1",
+        kind: "choice",
+        title: "Kdo?",
+        contentDigest: "d2",
+        min: 1,
+        max: 2,
+        options: [
+          { id: "a", label: "Anna" },
+          { id: "b", label: "Bob", sentence: "Bob to vezme." },
+          { id: "c", label: "Cyril" },
+        ],
+      },
+      { id: "t1", kind: "text", title: "Co dál?", contentDigest: "d3" },
+      { id: "i1", kind: "info", title: "Běží zálohy", contentDigest: "d4" },
+    ]);
+    const drafts: Drafts = {
+      "2026-11-28-a1": {
+        digest: "d1",
+        value: { kind: "decision", option: "ne", note: " jen dnes " },
+      },
+      c1: { digest: "d2", value: { kind: "choice", options: ["a", "b"] } },
+      t1: { digest: "d3", value: { kind: "text", text: "   " } },
+    };
+    expect(outgoingMessage(view, "abc123", drafts, true, 0)).toMatchObject({
+      text: [
+        "Odpovědi z Control Plane (Ranní přehled, revize r7, abc123):",
+        "- [2026-11-28-a1] Nejdřív oprava?: Ne Poznámka: jen dnes",
+        "- [c1] Kdo?: Anna; Bob to vezme.",
+      ].join("\n"),
+      ids: ["2026-11-28-a1", "c1"],
+    });
+    const tooMany: Drafts = {
+      c1: { digest: "d2", value: { kind: "choice", options: ["a", "b", "c"] } },
+    };
+    expect(outgoingMessage(view, "abc123", tooMany, true, 0)).toBeNull();
+  });
+
+  it("draws every item exactly once, whatever its about says", () => {
+    const info = (id: string, about?: string) => ({
+      id,
+      kind: "info",
+      title: id,
+      contentDigest: id,
+      ...(about ? { about } : {}),
+    });
+    const drawn = (items: ReadonlyArray<Record<string, unknown>>) =>
+      groupedItems(form(items).sections[0]!).map(
+        ({ item, grouped }) => `${item.id}${grouped ? "<" : ""}`,
+      );
+    expect(drawn([info("a"), info("b", "a"), info("c", "b")])).toEqual(["a", "b<", "c"]);
+    expect(drawn([info("a", "b"), info("b", "a")])).toEqual(["a", "b"]);
+    expect(drawn([info("x", "missing"), info("y", "y")])).toEqual(["x", "y"]);
+  });
+
+  it("sends only the reviewed message, and keeps an answer changed while it was sent", () => {
+    const view = form([
+      decision,
+      { id: "t1", kind: "text", title: "Co dál?", contentDigest: "d3" },
+    ]);
+    const drafts: Drafts = {
+      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano", note: "" } },
+      t1: { digest: "d3", value: { kind: "text", text: "zítra" } },
+    };
+    const reviewed = outgoingMessage(view, "x", drafts, true, 0)!;
+    expect(confirmable(reviewed, outgoingMessage(view, "x", drafts, true, 0))).toBe(true);
+    const edited: Drafts = {
+      ...drafts,
+      t1: { digest: "d3", value: { kind: "text", text: "pozítří" } },
+    };
+    expect(confirmable(reviewed, outgoingMessage(view, "x", edited, true, 0))).toBe(false);
+    expect(confirmable(reviewed, null)).toBe(false);
+    expect(draftsAfterSend(edited, reviewed)).toEqual({ t1: edited.t1 });
+  });
+
+  it("reaches a far deadline in steps a browser timeout can hold", () => {
+    const day = 24 * 60 * 60 * 1000;
+    expect(expiryTimerDelay(1_000, 0)).toBe(1_050);
+    expect(expiryTimerDelay(30 * day, 0)).toBe(EXPIRY_STEP_MS);
+    expect(EXPIRY_STEP_MS).toBeLessThan(2 ** 31 - 1);
+    expect(expiryTimerDelay(0, 5_000)).toBe(50);
+  });
+
+  it("offers no revert after the item's last moment", () => {
+    const view = form([
+      {
+        id: "r1",
+        kind: "reversible",
+        title: "Zrušil jsem schůzku",
+        contentDigest: "d5",
+        what: "Schůzka v pátek se zruší.",
+        revertibleUntil: "2026-11-28T12:00:00Z",
+      },
+    ]);
+    const revert: Drafts = { r1: { digest: "d5", value: { kind: "reversible", keep: false } } };
+    const before = Date.parse("2026-11-28T11:00:00Z");
+    const after = Date.parse("2026-11-28T13:00:00Z");
+    expect(outgoingMessage(view, "x", revert, true, before)?.text).toContain(
+      "- [r1] Zrušil jsem schůzku: Vrátit: Schůzka v pátek se zruší.",
+    );
+    expect(outgoingMessage(view, "x", revert, true, after)).toBeNull();
+  });
+});

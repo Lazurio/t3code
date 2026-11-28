@@ -86,7 +86,8 @@ jobs:
             # top row, and the name in the app), files/AttachmentFilePreview.tsx and its browser
             # test (a file is authorized once per retry: a reconnect or a re-render that gives a
             # new refresh function neither reloads the open page nor repeats the authorization in a
-            # loop, so Buddy's Control Plane does not blink, #274).
+            # loop, so Buddy's Control Plane does not blink, #274), files/FilePreviewPanel.tsx (a
+            # Control Plane form revision is drawn by the app's form instead of a file preview, C7).
             apps/server/src/auth/EnvironmentAuth.ts
             apps/server/src/auth/SessionStore.ts
             apps/server/src/cli/config.ts
@@ -101,6 +102,7 @@ jobs:
             apps/web/src/components/ChatView.tsx
             apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx
             apps/web/src/components/files/AttachmentFilePreview.tsx
+            apps/web/src/components/files/FilePreviewPanel.tsx
             apps/web/src/components/RightPanelTabs.tsx
             apps/web/src/components/chat/MessagesTimeline.tsx
             apps/web/src/components/chat/TimelineUserMessageRow.tsx

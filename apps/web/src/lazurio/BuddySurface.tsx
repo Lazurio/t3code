@@ -199,7 +199,7 @@ export function BuddyThreadDetailsPanel(props: ComponentProps<typeof ThreadDetai
 }
 
 /** The surface's language: the host page's when framed, else the browser's. */
-function useCzech(buddy: boolean): boolean {
+export function useCzech(buddy: boolean): boolean {
   const { context } = useBuddyFrame(buddy);
   return context === null ? prefersCzech() : context.lang === "cs";
 }
