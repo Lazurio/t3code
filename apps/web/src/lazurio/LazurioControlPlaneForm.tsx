@@ -27,6 +27,7 @@ import {
   draftsAfterSend,
   draftsFor,
   expiredRevert,
+  expiryTimerDelay,
   groupedItems,
   nextExpiry,
   outgoingMessage,
@@ -160,9 +161,10 @@ export function LazurioControlPlaneForm(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer to the next expiry of "Vrátit"
   useEffect(() => {
     if (expiry === null) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, expiry - Date.now()) + 50);
+    // Each step moves `now`, which schedules the next step until the deadline itself.
+    const timer = setTimeout(() => setNow(Date.now()), expiryTimerDelay(expiry, now));
     return () => clearTimeout(timer);
-  }, [expiry]);
+  }, [expiry, now]);
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
 
   const review = useStableCallback(() => {

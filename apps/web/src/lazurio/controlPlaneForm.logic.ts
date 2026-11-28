@@ -372,6 +372,12 @@ export function nextExpiry(form: ControlPlaneFormView, now: number): number | nu
   return next;
 }
 
+/** A timer step: browsers fire a timeout over 2^31 - 1 ms at once, so a far deadline is reached
+ * in steps of at most a day, each one scheduling the next. */
+export const EXPIRY_STEP_MS = 24 * 60 * 60 * 1000;
+export const expiryTimerDelay = (expiry: number, now: number): number =>
+  Math.min(Math.max(0, expiry - now) + 50, EXPIRY_STEP_MS);
+
 /** A chosen "Vrátit" whose time ran out: shown as such and never sent. */
 export const expiredRevert = (
   item: FormItem,

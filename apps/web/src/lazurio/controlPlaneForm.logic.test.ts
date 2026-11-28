@@ -5,6 +5,8 @@ import {
   confirmable,
   draftsAfterSend,
   draftsFor,
+  EXPIRY_STEP_MS,
+  expiryTimerDelay,
   groupedItems,
   outgoingMessage,
   parseControlPlaneForm,
@@ -142,6 +144,14 @@ describe("the Control Plane form", () => {
     expect(confirmable(reviewed, outgoingMessage(view, "x", edited, true, 0))).toBe(false);
     expect(confirmable(reviewed, null)).toBe(false);
     expect(draftsAfterSend(edited, reviewed)).toEqual({ t1: edited.t1 });
+  });
+
+  it("reaches a far deadline in steps a browser timeout can hold", () => {
+    const day = 24 * 60 * 60 * 1000;
+    expect(expiryTimerDelay(1_000, 0)).toBe(1_050);
+    expect(expiryTimerDelay(30 * day, 0)).toBe(EXPIRY_STEP_MS);
+    expect(EXPIRY_STEP_MS).toBeLessThan(2 ** 31 - 1);
+    expect(expiryTimerDelay(0, 5_000)).toBe(50);
   });
 
   it("offers no revert after the item's last moment", () => {
