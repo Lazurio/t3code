@@ -456,18 +456,25 @@ function ItemAnswer(props: {
     case "decision": {
       const value =
         draft?.kind === "decision" ? draft : { kind: "decision" as const, option: null, note: "" };
+      // One option is a switch: on, it is sent; off, the item is not answered.
+      const single = item.options.length === 1;
       return (
         <div className="flex flex-col gap-2">
-          <div aria-label={item.title} className="flex flex-col gap-2" role="radiogroup">
+          <div
+            aria-label={item.title}
+            className="flex flex-col gap-2"
+            role={single ? "group" : "radiogroup"}
+          >
             {item.options.map((option) => {
               const chosen = value.option === option.id;
               return (
                 <Button
-                  aria-checked={chosen}
+                  {...(single
+                    ? { "aria-pressed": chosen }
+                    : { "aria-checked": chosen, role: "radio" })}
                   className="w-full justify-start"
                   key={option.id}
                   onClick={() => setDraft({ ...value, option: chosen ? null : option.id })}
-                  role="radio"
                   size="sm-multiline"
                   variant={chosen ? "default" : "outline"}
                 >

@@ -146,6 +146,20 @@ describe("the Control Plane form", () => {
     expect(draftsAfterSend(edited, reviewed)).toEqual({ t1: edited.t1 });
   });
 
+  it("sends a decision of one option only once it is switched on", () => {
+    const view = form([
+      { ...decision, options: [{ id: "ano", label: "Ano", sentence: "Oprava: ano." }] },
+    ]);
+    expect(view.sections[0]!.items[0]!.kind).toBe("decision");
+    expect(outgoingMessage(view, "x", {}, true, 0)).toBeNull();
+    const on: Drafts = {
+      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano", note: "" } },
+    };
+    expect(outgoingMessage(view, "x", on, true, 0)?.text).toContain(
+      "- [2026-11-28-a1] Oprava: ano.",
+    );
+  });
+
   it("reaches a far deadline in steps a browser timeout can hold", () => {
     const day = 24 * 60 * 60 * 1000;
     expect(expiryTimerDelay(1_000, 0)).toBe(1_050);

@@ -152,8 +152,14 @@ describe("Control Plane form v1", () => {
       title: "x",
     }));
     assert.deepStrictEqual(normalize(items).problems, [
-      `${CONTROL_PLANE_FORM_MAX_ITEMS + 1} items, at most 60`,
+      `${CONTROL_PLANE_FORM_MAX_ITEMS + 1} items, at most 120`,
     ]);
+  });
+
+  it("takes a decision of one option and refuses one of none", () => {
+    const one = { ...decision, options: [{ id: "ano", label: "Ano", sentence: "Oprava: ano." }] };
+    assert.deepStrictEqual(normalize([one]).problems, []);
+    assert.throws(() => normalize([{ ...decision, options: [] }]));
   });
 
   it("refuses an id outside the key's shape", () => {

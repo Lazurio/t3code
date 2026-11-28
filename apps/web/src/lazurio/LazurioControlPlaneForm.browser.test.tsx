@@ -13,7 +13,7 @@ const environmentId = EnvironmentId.make("env-control-plane-form");
 const long = "nejneobhospodařovávatelnějšími ";
 const unbroken = `https://example.com/${"a".repeat(300)}`;
 
-/** The worst a description may carry: 60 items, sentences of 2 KiB, unbroken text, every kind. */
+/** The worst a description may carry: 120 items, sentences of 2 KiB, unbroken text, every kind. */
 const worstForm = () => ({
   schema: 1,
   title: `Ranní přehled ${long.repeat(4)}`,
@@ -22,7 +22,7 @@ const worstForm = () => ({
     {
       id: "ceka",
       title: "Čeká na vás",
-      items: Array.from({ length: 60 }, (_, index) => {
+      items: Array.from({ length: 120 }, (_, index) => {
         const id = `2026-11-28-a${index}`;
         const common = {
           id,
@@ -204,6 +204,14 @@ describe("the Control Plane form in a real browser", () => {
       await expect.element(review).toBeEnabled();
       const bar = document.querySelector<HTMLElement>("[data-lazurio-control-plane-bar]")!;
       expect(bar.getBoundingClientRect().bottom).toBeLessThanOrEqual(height);
+      // The list scrolls under the bar: at its end the last item and the bar are both on screen.
+      const list = form.firstElementChild as HTMLElement;
+      expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+      list.scrollTop = list.scrollHeight;
+      const last = screen.getByRole("article", { name: /^119\. / });
+      await expect.element(last).toBeInViewport();
+      expect(bar.getBoundingClientRect().bottom).toBeLessThanOrEqual(height);
+      list.scrollTop = 0;
 
       await userEvent.click(review);
       // The review shows exactly the message "Confirm" sends.
