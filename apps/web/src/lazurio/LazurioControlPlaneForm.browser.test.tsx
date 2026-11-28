@@ -1,11 +1,11 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { page, userEvent } from "vite-plus/test/browser";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
 
-import { act, render } from "../../test/render";
+import { act, fakeTimers, render } from "../../test/render";
 import { receiveControlPlaneSnapshot } from "./LazurioControlPlane";
 import { LazurioControlPlaneForm } from "./LazurioControlPlaneForm";
 
@@ -105,6 +105,65 @@ async function setup(width: number, height: number) {
 }
 
 describe("the Control Plane form in a real browser", () => {
+  it("explains a chosen Revert whose time runs out while the form is open, and sends nothing for it", async () => {
+    await page.viewport(390, 844);
+    // The form reads its clock as it mounts, so the clock is fake before the render.
+    using _timers = fakeTimers({ now: Date.parse("2026-11-28T12:00:00Z") });
+    const threadId = "thread-buddy-expiry";
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-0000000b-0000-4000-8000-00000000000b-form",
+        title: "Control Plane",
+        revision: "rev-b",
+        answers: [],
+        form: {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "r8",
+          sections: [
+            {
+              id: "ceka",
+              title: "Čeká na vás",
+              items: [
+                {
+                  id: "r1",
+                  kind: "reversible",
+                  title: "Zrušil jsem schůzku",
+                  contentDigest: "d1",
+                  what: "Schůzka v pátek se zruší.",
+                  revertibleUntil: "2026-11-28T12:01:00Z",
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await using screen = await render(
+      <div style={{ height: 844, width: "100%" }}>
+        <LazurioControlPlaneForm
+          threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+        />
+      </div>,
+      { router: false },
+    );
+    const review = () =>
+      [...screen.container.querySelectorAll("button")].find(
+        (button) => button.textContent === "What will be sent",
+      )!;
+    await act(() =>
+      [...screen.container.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+        .find((button) => button.textContent === "Revert")!
+        .click(),
+    );
+    expect(review().disabled).toBe(false);
+
+    await act(() => vi.advanceTimersByTime(61_000));
+    expect(screen.container.querySelector('[role="alert"]')?.textContent).toContain("time ran out");
+    expect(review().disabled).toBe(true);
+  });
+
   it.each([
     [390, 844],
     [1280, 800],

@@ -6,7 +6,7 @@
  */
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
@@ -26,12 +26,15 @@ import {
   confirmable,
   draftsAfterSend,
   draftsFor,
+  expiredRevert,
   groupedItems,
+  nextExpiry,
   outgoingMessage,
   parseControlPlaneForm,
   revertible,
 } from "./controlPlaneForm.logic";
 import { useControlPlaneSnapshot } from "./LazurioControlPlane";
+import { beginSend, endSend, isSending, subscribeSending } from "./controlPlaneSending";
 
 import "./controlPlanePhone.css";
 
@@ -59,6 +62,8 @@ const TEXT = {
     sent: "Odesláno Buddymu.",
     failed: "Odeslání se nepovedlo. Odpovědi zůstaly vyplněné, zkuste to znovu.",
     changed: "Zpráva se mezitím změnila. Zkontrolujte ji a potvrďte znovu.",
+    expired:
+      "Vrátit už nejde, lhůta vypršela. Tato volba se neodešle; zvolte Ponechat, nebo ji zrušte.",
     loading: "Control Plane se načítá.",
     empty: "Nic nečeká.",
   },
@@ -83,6 +88,8 @@ const TEXT = {
     sent: "Sent to Buddy.",
     failed: "Sending failed. The answers stay filled in; try again.",
     changed: "The message changed meanwhile. Check it and confirm again.",
+    expired:
+      "Revert is no longer possible: its time ran out. This choice will not be sent; pick Keep or clear it.",
     loading: "The Control Plane is loading.",
     empty: "Nothing is waiting.",
   },
@@ -142,21 +149,35 @@ export function LazurioControlPlaneForm(props: {
   const drafts = form === null ? EMPTY : draftsFor(form, stored);
   // The exact message "Co se odešle" showed; "Potvrdit" sends only that one.
   const [reviewed, setReviewed] = useState<Outgoing | null>(null);
-  const [status, setStatus] = useState<"idle" | "sending" | "sent" | "failed" | "changed">("idle");
-  // The moment the form was opened: it decides whether a reversible item still offers "Vrátit";
-  // sending checks again at the click.
-  const [now] = useState(() => Date.now());
+  const [status, setStatus] = useState<"idle" | "sent" | "failed" | "changed">("idle");
+  // One send per thread, also across a form mounted again while it runs.
+  const sending = useSyncExternalStore(subscribeSending, () =>
+    thread === null ? false : isSending(thread),
+  );
+  // The form's clock: it moves on at the next moment a reversible item stops offering "Vrátit".
+  const [now, setNow] = useState(() => Date.now());
+  const expiry = form === null ? null : nextExpiry(form, now);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer to the next expiry of "Vrátit"
+  useEffect(() => {
+    if (expiry === null) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, expiry - Date.now()) + 50);
+    return () => clearTimeout(timer);
+  }, [expiry]);
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
 
   const review = useStableCallback(() => {
     if (snapshot === null || form === null) return;
-    setStatus("idle");
-    setReviewed(outgoingMessage(form, snapshot.revision, drafts, czech, Date.now()));
+    const at = Date.now();
+    setNow(at);
+    const message = outgoingMessage(form, snapshot.revision, drafts, czech, at);
+    // Nothing left to send (a "Vrátit" ran out at this moment): the form says so at the item.
+    setStatus(message === null ? "changed" : "idle");
+    setReviewed(message);
   });
 
   const send = useStableCallback(async () => {
     if (threadRef === null || thread === null || snapshot === null || form === null) return;
-    if (reviewed === null || status === "sending") return;
+    if (reviewed === null || isSending(thread)) return;
     // Checked again at the click: if the answers give another message now (a reversible item
     // expired, a new revision arrived), the person reviews the new one before anything is sent.
     const current = outgoingMessage(form, snapshot.revision, drafts, czech, Date.now());
@@ -166,7 +187,7 @@ export function LazurioControlPlaneForm(props: {
       return;
     }
     const outgoing = reviewed;
-    setStatus("sending");
+    if (!beginSend(thread)) return;
     const shell = readThreadShell(threadRef);
     const result = await startTurn({
       environmentId: threadRef.environmentId,
@@ -180,7 +201,7 @@ export function LazurioControlPlaneForm(props: {
         dispatchMode: "queue",
         createdAt: new Date().toISOString(),
       },
-    });
+    }).finally(() => endSend(thread));
     if (result._tag === "Failure") {
       setStatus("failed");
       return;
@@ -195,7 +216,7 @@ export function LazurioControlPlaneForm(props: {
 
   const outgoing = outgoingMessage(form, snapshot.revision, drafts, czech, now);
   const setDraft = (item: FormItem, value: DraftValue | null) => {
-    if (status === "sending") return;
+    if (sending) return;
     const next: Record<string, Drafts[string]> = { ...drafts };
     if (value === null) delete next[item.id];
     else next[item.id] = { digest: item.contentDigest, value };
@@ -222,7 +243,7 @@ export function LazurioControlPlaneForm(props: {
         data-lazurio-control-plane-bar
       >
         <span className="min-w-0 flex-1 text-muted-foreground text-sm" role="status">
-          {status === "sending"
+          {sending
             ? words.sending
             : status === "sent"
               ? words.sent
@@ -235,7 +256,7 @@ export function LazurioControlPlaneForm(props: {
         {reviewed !== null ? (
           <>
             <Button
-              disabled={status === "sending"}
+              disabled={sending}
               onClick={() => {
                 setReviewed(null);
                 setStatus("idle");
@@ -244,12 +265,12 @@ export function LazurioControlPlaneForm(props: {
             >
               {words.back}
             </Button>
-            <Button disabled={status === "sending"} onClick={() => void send()}>
+            <Button disabled={sending} onClick={() => void send()}>
               {words.confirm}
             </Button>
           </>
         ) : (
-          <Button disabled={outgoing === null} onClick={review}>
+          <Button disabled={outgoing === null || sending} onClick={review}>
             {words.review}
           </Button>
         )}
@@ -540,7 +561,7 @@ function ItemAnswer(props: {
           >
             {words.keep}
           </Button>
-          {revertible(item, props.now) ? (
+          {revertible(item, props.now) || keep === false ? (
             <Button
               aria-checked={keep === false}
               onClick={() => choose(false)}
@@ -549,6 +570,11 @@ function ItemAnswer(props: {
             >
               {words.revert}
             </Button>
+          ) : null}
+          {expiredRevert(item, draft, props.now) ? (
+            <p className="w-full text-destructive text-sm" role="alert">
+              {words.expired}
+            </p>
           ) : null}
         </div>
       );

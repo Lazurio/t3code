@@ -359,3 +359,26 @@ export function outgoingMessage(
     : `Answers from the Control Plane (${form.title}, revision ${form.revision}, ${revision}):`;
   return { text: [head, ...lines].join("\n"), ids, drafts: used };
 }
+
+/** The next moment a reversible item stops offering "Vrátit", so the open form updates then. */
+export function nextExpiry(form: ControlPlaneFormView, now: number): number | null {
+  let next: number | null = null;
+  for (const section of form.sections)
+    for (const item of section.items) {
+      if (item.kind !== "reversible" || item.revertibleUntil === undefined) continue;
+      const at = Date.parse(item.revertibleUntil);
+      if (at > now && (next === null || at < next)) next = at;
+    }
+  return next;
+}
+
+/** A chosen "Vrátit" whose time ran out: shown as such and never sent. */
+export const expiredRevert = (
+  item: FormItem,
+  value: DraftValue | undefined,
+  now: number,
+): boolean =>
+  item.kind === "reversible" &&
+  value?.kind === "reversible" &&
+  value.keep === false &&
+  !revertible(item, now);
