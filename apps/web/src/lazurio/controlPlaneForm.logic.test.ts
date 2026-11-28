@@ -144,6 +144,7 @@ describe("the Control Plane form", () => {
     expect(confirmable(reviewed, outgoingMessage(view, "x", edited, true, 0))).toBe(false);
     expect(confirmable(reviewed, null)).toBe(false);
     expect(draftsAfterSend(edited, reviewed)).toEqual({ t1: edited.t1 });
+  });
 
   it("sends a decision of one option only once it is switched on", () => {
     const view = form([
