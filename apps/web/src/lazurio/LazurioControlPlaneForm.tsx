@@ -160,9 +160,10 @@ export function LazurioControlPlaneForm(props: {
   const expiry = form === null ? null : nextExpiry(form, now);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer to the next expiry of "Vrátit"
   useEffect(() => {
-    if (expiry === null) return;
-    // Each step moves `now`, which schedules the next step until the deadline itself.
-    const timer = setTimeout(() => setNow(Date.now()), expiryTimerDelay(expiry, now));
+    if (expiry === null || expiry <= now) return;
+    // Measured from the real clock: `now` may be from long before (a revision with a new deadline
+    // arriving later). Each step moves `now`, which schedules the next step until the deadline.
+    const timer = setTimeout(() => setNow(Date.now()), expiryTimerDelay(expiry, Date.now()));
     return () => clearTimeout(timer);
   }, [expiry, now]);
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });

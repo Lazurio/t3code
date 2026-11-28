@@ -106,47 +106,51 @@ async function setup(width: number, height: number) {
 
 describe("the Control Plane form in a real browser", () => {
   it.each([
-    ["a minute", "2026-11-28T12:01:00Z", 1, 61_000],
+    ["a minute after the form opened", "2026-11-28T12:01:00Z", 0, 1, 61_000],
     // Over a browser timeout's 2^31 - 1 ms: the form reaches it in steps of a day.
-    ["30 days", "2026-12-28T12:01:00Z", 31, 24 * 60 * 60 * 1000],
+    ["30 days after the form opened", "2026-12-28T12:01:00Z", 0, 31, 24 * 60 * 60 * 1000],
+    // A revision with the deadline arrives an hour after the form opened: measured from then.
+    ["a minute after a later revision", "2026-11-28T13:01:00Z", 60 * 60 * 1000, 1, 61_000],
   ] as const)(
-    "explains a chosen Revert whose time runs out %s after the form opened, and sends nothing for it",
-    async (_label, deadline, steps, stepMs) => {
+    "explains a chosen Revert whose time runs out %s, and sends nothing for it",
+    async (_label, deadline, arrivesAfter, steps, stepMs) => {
       await page.viewport(390, 844);
       // The form reads its clock as it mounts, so the clock is fake before the render.
       using _timers = fakeTimers({ now: Date.parse("2026-11-28T12:00:00Z") });
       // Each case its own thread: the answers in progress are kept per thread.
-      const threadId = `thread-buddy-expiry-${steps}`;
-      await act(() =>
-        receiveControlPlaneSnapshot(environmentId, {
-          threadId,
-          attachmentId: "buddy-0000000b-0000-4000-8000-00000000000b-form",
-          title: "Control Plane",
-          revision: "rev-b",
-          answers: [],
-          form: {
-            schema: 1,
-            title: "Ranní přehled",
-            revision: "r8",
-            sections: [
-              {
-                id: "ceka",
-                title: "Čeká na vás",
-                items: [
-                  {
-                    id: "r1",
-                    kind: "reversible",
-                    title: "Zrušil jsem schůzku",
-                    contentDigest: "d1",
-                    what: "Schůzka v pátek se zruší.",
-                    revertibleUntil: deadline,
-                  },
-                ],
-              },
-            ],
-          },
-        }),
-      );
+      const threadId = `thread-buddy-expiry-${steps}-${arrivesAfter}`;
+      const publish = (revision: string, revertibleUntil: string | undefined) =>
+        act(() =>
+          receiveControlPlaneSnapshot(environmentId, {
+            threadId,
+            attachmentId: `buddy-0000000b-0000-4000-8000-00000000000b-${revision}-form`,
+            title: "Control Plane",
+            revision,
+            answers: [],
+            form: {
+              schema: 1,
+              title: "Ranní přehled",
+              revision,
+              sections: [
+                {
+                  id: "ceka",
+                  title: "Čeká na vás",
+                  items: [
+                    {
+                      id: "r1",
+                      kind: "reversible",
+                      title: "Zrušil jsem schůzku",
+                      contentDigest: revision,
+                      what: "Schůzka v pátek se zruší.",
+                      ...(revertibleUntil ? { revertibleUntil } : {}),
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+        );
+      await publish("r1", arrivesAfter === 0 ? deadline : undefined);
       await using screen = await render(
         <div style={{ height: 844, width: "100%" }}>
           <LazurioControlPlaneForm
@@ -155,6 +159,10 @@ describe("the Control Plane form in a real browser", () => {
         </div>,
         { router: false },
       );
+      if (arrivesAfter > 0) {
+        await act(() => vi.advanceTimersByTime(arrivesAfter));
+        await publish("r2", deadline);
+      }
       const review = () =>
         [...screen.container.querySelectorAll("button")].find(
           (button) => button.textContent === "What will be sent",
