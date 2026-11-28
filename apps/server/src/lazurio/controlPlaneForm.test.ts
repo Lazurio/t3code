@@ -121,6 +121,30 @@ describe("Control Plane form v1", () => {
     ]);
   });
 
+  it("takes a group of one level within one section and refuses chains, cycles and other sections", () => {
+    const item = (id: string, about?: string) => ({ ...decision, id, ...(about ? { about } : {}) });
+    assert.deepStrictEqual(normalize([item("a"), item("b", "a"), item("c", "a")]).problems, []);
+    assert.deepStrictEqual(normalize([item("a", "b"), item("b", "a")]).problems, [
+      'item "a": about names "b", which is itself under another item',
+      'item "b": about names "a", which is itself under another item',
+    ]);
+    assert.deepStrictEqual(normalize([item("a"), item("b", "a"), item("c", "b")]).problems, [
+      'item "c": about names "b", which is itself under another item',
+    ]);
+    const twoSections = normalizeControlPlaneForm(
+      decode({
+        ...form([item("a")]),
+        sections: [
+          { id: "s1", title: "Jedna", items: [item("a")] },
+          { id: "s2", title: "Dvě", items: [item("b", "a")] },
+        ],
+      }),
+    );
+    assert.deepStrictEqual(twoSections.problems, [
+      'item "b": about names an item in another section',
+    ]);
+  });
+
   it("refuses more items than the form holds", () => {
     const items = Array.from({ length: CONTROL_PLANE_FORM_MAX_ITEMS + 1 }, (_, index) => ({
       id: `i-${index}`,

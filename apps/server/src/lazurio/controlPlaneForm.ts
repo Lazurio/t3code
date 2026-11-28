@@ -218,6 +218,10 @@ export const normalizeControlPlaneForm = (
     ids.add(id);
   }
   const itemKinds = new Map(items.map((item) => [item.id, item.kind]));
+  const itemAbout = new Map(items.map((item) => [item.id, item.about]));
+  const sectionOf = new Map(
+    form.sections.flatMap((section) => section.items.map((item) => [item.id, section.id] as const)),
+  );
 
   for (const item of items) {
     const where = `item "${item.id}"`;
@@ -229,6 +233,11 @@ export const normalizeControlPlaneForm = (
       else if (target !== "info" && target !== "decision")
         problems.push(`${where}: about must name an info or a decision item`);
       else if (item.about === item.id) problems.push(`${where}: about names itself`);
+      // One level, in one section: a group is an item and the items under it, so none hides.
+      else if (itemAbout.get(item.about) !== undefined)
+        problems.push(`${where}: about names "${item.about}", which is itself under another item`);
+      else if (sectionOf.get(item.about) !== sectionOf.get(item.id))
+        problems.push(`${where}: about names an item in another section`);
     }
     if (item.kind === "decision" || item.kind === "choice") {
       const optionIds = new Set<string>();

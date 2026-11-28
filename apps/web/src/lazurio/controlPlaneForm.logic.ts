@@ -208,15 +208,23 @@ export function groupedItems(section: FormSection): ReadonlyArray<{
   readonly item: FormItem;
   readonly grouped: boolean;
 }> {
-  const ids = new Set(section.items.map((item) => item.id));
-  const under = (id: string) => section.items.filter((item) => item.about === id && item.id !== id);
+  const byId = new Map(section.items.map((item) => [item.id, item]));
+  // A group is one level: an item under a top item of this section. Any other `about` (missing,
+  // itself, a chain or a cycle) leaves the item at the top, so every item is drawn exactly once.
+  const parentOf = (item: FormItem): string | null => {
+    if (item.about === undefined || item.about === item.id) return null;
+    const parent = byId.get(item.about);
+    return parent !== undefined && parent.about === undefined ? parent.id : null;
+  };
   return section.items.flatMap((item) =>
-    item.about === undefined || !ids.has(item.about) || item.about === item.id
-      ? [
+    parentOf(item) !== null
+      ? []
+      : [
           { item, grouped: false },
-          ...under(item.id).map((child) => ({ item: child, grouped: true })),
-        ]
-      : [],
+          ...section.items
+            .filter((child) => parentOf(child) === item.id)
+            .map((child) => ({ item: child, grouped: true })),
+        ],
   );
 }
 
@@ -301,6 +309,23 @@ function answerOf(
 export interface Outgoing {
   readonly text: string;
   readonly ids: ReadonlyArray<string>;
+  /** The drafts the message was written from, to keep answers the person changed after it. */
+  readonly drafts: Drafts;
+}
+
+/**
+ * What "Potvrdit" may send: the reviewed message only while the answers still give exactly that
+ * message now. Anything else (a reversible item that expired, a new revision) goes back to review.
+ */
+export const confirmable = (reviewed: Outgoing, now: Outgoing | null): boolean =>
+  now !== null && now.text === reviewed.text;
+
+/** The drafts after a send: a sent answer goes, one the person changed since stays. */
+export function draftsAfterSend(current: Drafts, sent: Outgoing): Drafts {
+  const left: Record<string, Draft> = { ...current };
+  for (const id of sent.ids)
+    if (JSON.stringify(current[id]) === JSON.stringify(sent.drafts[id])) delete left[id];
+  return left;
 }
 
 /**
@@ -316,6 +341,7 @@ export function outgoingMessage(
 ): Outgoing | null {
   const lines: Array<string> = [];
   const ids: Array<string> = [];
+  const used: Record<string, Draft> = {};
   for (const section of form.sections)
     for (const item of section.items) {
       if (!isAnswerable(item)) continue;
@@ -325,10 +351,11 @@ export function outgoingMessage(
       if (answer === null) continue;
       lines.push(`- [${item.id}] ${answer}`);
       ids.push(item.id);
+      used[item.id] = draft;
     }
   if (lines.length === 0) return null;
   const head = czech
     ? `Odpovědi z Control Plane (${form.title}, revize ${form.revision}, ${revision}):`
     : `Answers from the Control Plane (${form.title}, revision ${form.revision}, ${revision}):`;
-  return { text: [head, ...lines].join("\n"), ids };
+  return { text: [head, ...lines].join("\n"), ids, drafts: used };
 }

@@ -22,6 +22,9 @@ import {
   type DraftValue,
   type Drafts,
   type FormItem,
+  type Outgoing,
+  confirmable,
+  draftsAfterSend,
   draftsFor,
   groupedItems,
   outgoingMessage,
@@ -55,6 +58,7 @@ const TEXT = {
     sending: "Odesílám…",
     sent: "Odesláno Buddymu.",
     failed: "Odeslání se nepovedlo. Odpovědi zůstaly vyplněné, zkuste to znovu.",
+    changed: "Zpráva se mezitím změnila. Zkontrolujte ji a potvrďte znovu.",
     loading: "Control Plane se načítá.",
     empty: "Nic nečeká.",
   },
@@ -78,6 +82,7 @@ const TEXT = {
     sending: "Sending…",
     sent: "Sent to Buddy.",
     failed: "Sending failed. The answers stay filled in; try again.",
+    changed: "The message changed meanwhile. Check it and confirm again.",
     loading: "The Control Plane is loading.",
     empty: "Nothing is waiting.",
   },
@@ -135,17 +140,32 @@ export function LazurioControlPlaneForm(props: {
   );
   // Only answers to exactly the content shown now count; the rest is dropped on the next change.
   const drafts = form === null ? EMPTY : draftsFor(form, stored);
-  const [reviewing, setReviewing] = useState(false);
-  const [status, setStatus] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  // The exact message "Co se odešle" showed; "Potvrdit" sends only that one.
+  const [reviewed, setReviewed] = useState<Outgoing | null>(null);
+  const [status, setStatus] = useState<"idle" | "sending" | "sent" | "failed" | "changed">("idle");
   // The moment the form was opened: it decides whether a reversible item still offers "Vrátit";
   // sending checks again at the click.
   const [now] = useState(() => Date.now());
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
 
+  const review = useStableCallback(() => {
+    if (snapshot === null || form === null) return;
+    setStatus("idle");
+    setReviewed(outgoingMessage(form, snapshot.revision, drafts, czech, Date.now()));
+  });
+
   const send = useStableCallback(async () => {
     if (threadRef === null || thread === null || snapshot === null || form === null) return;
-    const outgoing = outgoingMessage(form, snapshot.revision, drafts, czech, Date.now());
-    if (outgoing === null || status === "sending") return;
+    if (reviewed === null || status === "sending") return;
+    // Checked again at the click: if the answers give another message now (a reversible item
+    // expired, a new revision arrived), the person reviews the new one before anything is sent.
+    const current = outgoingMessage(form, snapshot.revision, drafts, czech, Date.now());
+    if (!confirmable(reviewed, current)) {
+      setReviewed(current);
+      setStatus("changed");
+      return;
+    }
+    const outgoing = reviewed;
     setStatus("sending");
     const shell = readThreadShell(threadRef);
     const result = await startTurn({
@@ -165,10 +185,8 @@ export function LazurioControlPlaneForm(props: {
       setStatus("failed");
       return;
     }
-    const left: Record<string, Drafts[string]> = { ...draftsOf(thread) };
-    for (const id of outgoing.ids) delete left[id];
-    setDrafts(thread, left);
-    setReviewing(false);
+    setDrafts(thread, draftsAfterSend(draftsOf(thread), outgoing));
+    setReviewed(null);
     setStatus("sent");
   });
 
@@ -177,6 +195,7 @@ export function LazurioControlPlaneForm(props: {
 
   const outgoing = outgoingMessage(form, snapshot.revision, drafts, czech, now);
   const setDraft = (item: FormItem, value: DraftValue | null) => {
+    if (status === "sending") return;
     const next: Record<string, Drafts[string]> = { ...drafts };
     if (value === null) delete next[item.id];
     else next[item.id] = { digest: item.contentDigest, value };
@@ -187,11 +206,11 @@ export function LazurioControlPlaneForm(props: {
   return (
     <div className="flex h-full min-h-0 flex-col bg-background" data-lazurio-control-plane-form>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {reviewing && outgoing !== null ? (
+        {reviewed !== null ? (
           <section aria-label={words.review} className="flex flex-col gap-3 p-4">
             <h2 className="font-semibold text-base">{words.review}</h2>
             <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 font-sans text-sm wrap-anywhere">
-              {outgoing.text}
+              {reviewed.text}
             </pre>
           </section>
         ) : (
@@ -209,22 +228,28 @@ export function LazurioControlPlaneForm(props: {
               ? words.sent
               : status === "failed"
                 ? words.failed
-                : words.ready(outgoing?.ids.length ?? 0)}
+                : status === "changed"
+                  ? words.changed
+                  : words.ready((reviewed ?? outgoing)?.ids.length ?? 0)}
         </span>
-        {reviewing ? (
+        {reviewed !== null ? (
           <>
-            <Button onClick={() => setReviewing(false)} variant="outline">
+            <Button
+              disabled={status === "sending"}
+              onClick={() => {
+                setReviewed(null);
+                setStatus("idle");
+              }}
+              variant="outline"
+            >
               {words.back}
             </Button>
-            <Button
-              disabled={outgoing === null || status === "sending"}
-              onClick={() => void send()}
-            >
+            <Button disabled={status === "sending"} onClick={() => void send()}>
               {words.confirm}
             </Button>
           </>
         ) : (
-          <Button disabled={outgoing === null} onClick={() => setReviewing(true)}>
+          <Button disabled={outgoing === null} onClick={review}>
             {words.review}
           </Button>
         )}

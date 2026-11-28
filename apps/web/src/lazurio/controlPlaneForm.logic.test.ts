@@ -2,7 +2,10 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   type Drafts,
+  confirmable,
+  draftsAfterSend,
   draftsFor,
+  groupedItems,
   outgoingMessage,
   parseControlPlaneForm,
 } from "./controlPlaneForm.logic";
@@ -90,7 +93,7 @@ describe("the Control Plane form", () => {
       c1: { digest: "d2", value: { kind: "choice", options: ["a", "b"] } },
       t1: { digest: "d3", value: { kind: "text", text: "   " } },
     };
-    expect(outgoingMessage(view, "abc123", drafts, true, 0)).toEqual({
+    expect(outgoingMessage(view, "abc123", drafts, true, 0)).toMatchObject({
       text: [
         "Odpovědi z Control Plane (Ranní přehled, revize r7, abc123):",
         "- [2026-11-28-a1] Nejdřív oprava?: Ne Poznámka: jen dnes",
@@ -102,6 +105,43 @@ describe("the Control Plane form", () => {
       c1: { digest: "d2", value: { kind: "choice", options: ["a", "b", "c"] } },
     };
     expect(outgoingMessage(view, "abc123", tooMany, true, 0)).toBeNull();
+  });
+
+  it("draws every item exactly once, whatever its about says", () => {
+    const info = (id: string, about?: string) => ({
+      id,
+      kind: "info",
+      title: id,
+      contentDigest: id,
+      ...(about ? { about } : {}),
+    });
+    const drawn = (items: ReadonlyArray<Record<string, unknown>>) =>
+      groupedItems(form(items).sections[0]!).map(
+        ({ item, grouped }) => `${item.id}${grouped ? "<" : ""}`,
+      );
+    expect(drawn([info("a"), info("b", "a"), info("c", "b")])).toEqual(["a", "b<", "c"]);
+    expect(drawn([info("a", "b"), info("b", "a")])).toEqual(["a", "b"]);
+    expect(drawn([info("x", "missing"), info("y", "y")])).toEqual(["x", "y"]);
+  });
+
+  it("sends only the reviewed message, and keeps an answer changed while it was sent", () => {
+    const view = form([
+      decision,
+      { id: "t1", kind: "text", title: "Co dál?", contentDigest: "d3" },
+    ]);
+    const drafts: Drafts = {
+      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano", note: "" } },
+      t1: { digest: "d3", value: { kind: "text", text: "zítra" } },
+    };
+    const reviewed = outgoingMessage(view, "x", drafts, true, 0)!;
+    expect(confirmable(reviewed, outgoingMessage(view, "x", drafts, true, 0))).toBe(true);
+    const edited: Drafts = {
+      ...drafts,
+      t1: { digest: "d3", value: { kind: "text", text: "pozítří" } },
+    };
+    expect(confirmable(reviewed, outgoingMessage(view, "x", edited, true, 0))).toBe(false);
+    expect(confirmable(reviewed, null)).toBe(false);
+    expect(draftsAfterSend(edited, reviewed)).toEqual({ t1: edited.t1 });
   });
 
   it("offers no revert after the item's last moment", () => {
