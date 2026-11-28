@@ -1176,6 +1176,35 @@ describe("attachment HTML preview recovery", () => {
     expect(calls).toBe(1);
   });
 
+  it("settles a failed authorization until retry, even when the refresh function changes", async () => {
+    setup();
+    let calls = 0;
+    refresh.mockReset().mockImplementation(async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("offline");
+      return originalUrl;
+    });
+    reconnected.makeRefresh = () => () => refresh();
+    await using screen = await openRemote();
+    await vi.waitFor(() => expect(alert(screen)?.textContent).toContain("offline"));
+    for (let i = 0; i < 3; i++)
+      await screen.rerender(
+        <AttachmentFilePreview
+          name="document.html"
+          mimeType="text/html"
+          sizeBytes={100}
+          asset={{ environmentId: EnvironmentId.make("test-environment"), attachmentId: "html" }}
+        />,
+      );
+    expect(calls).toBe(1);
+    expect(alert(screen)?.textContent).toContain("offline");
+    await act(() => alert(screen)!.querySelector<HTMLButtonElement>("button")!.click());
+    await vi.waitFor(() =>
+      expect(screen.container.querySelector("iframe")?.getAttribute("src")).toBe(originalUrl),
+    );
+    expect(calls).toBe(2);
+  });
+
   it("keeps a renewed URL for subsequent rendered and source views", async () => {
     setup();
     let now = 0;

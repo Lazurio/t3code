@@ -3889,7 +3889,7 @@ NodeTest.test(
     NodeAssert.ok(overlayMayChange("apps/web/src/components/files/AttachmentFilePreview.tsx"));
     NodeAssert.match(
       preview,
-      /if \(authorizedFor\.current === remoteKey \|\| authorizing\.current === remoteKey\) return;/,
+      /if \(settledFor\.current === remoteKey \|\| authorizing\.current === remoteKey\) return;/,
     );
     NodeAssert.match(
       preview,

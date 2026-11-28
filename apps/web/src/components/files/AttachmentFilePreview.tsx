@@ -157,9 +157,9 @@ export function AttachmentFilePreview(props: {
   const [contentError, setContentError] = useState<string | null>(null);
   const copyContents = useRef<(() => Promise<string>) | null>(null);
   const authorizedAt = useRef(0);
-  // Lazurio (LZD-0051): a new refresh function (a reconnect, a re-render) must not reload the open
-  // page or start another authorization of the same file.
-  const authorizedFor = useRef<string | null>(null);
+  // Lazurio (LZD-0051): a file is authorized once per retry; a new refresh function (a reconnect, a
+  // re-render) neither reloads the open page nor repeats the attempt, successful or failed.
+  const settledFor = useRef<string | null>(null);
   const authorizing = useRef<string | null>(null);
   const remoteKey = props.file
     ? null
@@ -175,7 +175,7 @@ export function AttachmentFilePreview(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- authorizes a remote attachment URL from the server once per file and retry
   useEffect(() => {
     if (props.file || remoteKey === null) return;
-    if (authorizedFor.current === remoteKey || authorizing.current === remoteKey) return;
+    if (settledFor.current === remoteKey || authorizing.current === remoteKey) return;
     const key = remoteKey;
     authorizing.current = key;
     setRemoteUrl(null);
@@ -184,17 +184,18 @@ export function AttachmentFilePreview(props: {
       (url) => {
         if (authorizing.current !== key) return;
         authorizing.current = null;
+        settledFor.current = key;
         if (!url) {
           setError("Reconnect to the environment and try again.");
           return;
         }
-        authorizedFor.current = key;
         authorizedAt.current = Date.now();
         setRemoteUrl(url);
       },
       (cause: unknown) => {
         if (authorizing.current !== key) return;
         authorizing.current = null;
+        settledFor.current = key;
         setError(cause instanceof Error ? cause.message : "The attachment is unavailable.");
       },
     );
