@@ -238,7 +238,7 @@ export function ControlPlaneAnswers(props: {
           title={answer.sentence}
           variant="outline"
         >
-          <span className="text-left sm:truncate">{answer.label}</span>
+          <span className="min-w-0 text-left max-sm:wrap-anywhere sm:truncate">{answer.label}</span>
         </Button>
       ))}
     </div>
