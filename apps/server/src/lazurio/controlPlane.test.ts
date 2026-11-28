@@ -297,6 +297,17 @@ describe("Control Plane", () => {
           .publishForm({ threadId: ThreadId.make("thread-other"), form })
           .pipe(Effect.flip);
         assert.strictEqual(notBuddys.reason, "not-buddys-thread");
+
+        // The page stays for a client still loading it, and goes with the next form revision.
+        const config = yield* ServerConfig.ServerConfig;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const pageFile = `${config.attachmentsDir}/${page.attachmentId}.html`;
+        assert.isTrue(yield* fileSystem.exists(pageFile));
+        yield* controlPlane.publishForm({
+          threadId: BUDDY_THREAD_ID,
+          form: { ...form, revision: "r2" },
+        });
+        assert.isFalse(yield* fileSystem.exists(pageFile));
       }),
     ),
   );

@@ -320,7 +320,12 @@ const make = Effect.gen(function* () {
         publishedAt: DateTime.formatIso(yield* DateTime.now),
         form,
       };
-      const text = yield* encodeRecord(snapshot).pipe(
+      // A page just before the form stays for a client still loading it, until the next publish.
+      const previousPage = before?.form === undefined ? before?.attachmentId : undefined;
+      const text = yield* encodeRecord({
+        ...snapshot,
+        ...(previousPage === undefined ? {} : { previousAttachmentId: previousPage }),
+      }).pipe(
         Effect.mapError(
           (cause) =>
             new ControlPlaneError({
@@ -340,8 +345,7 @@ const make = Effect.gen(function* () {
             }),
         ),
       );
-      // A page revision before it is no longer named by the record.
-      yield* removePage(before?.form === undefined ? before?.previousAttachmentId : undefined);
+      yield* removePage(before?.previousAttachmentId);
       yield* PubSub.publish(published, snapshot);
       return snapshot;
     }).pipe(Effect.uninterruptible, writing.withPermits(1));
