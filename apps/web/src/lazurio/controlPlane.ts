@@ -1,7 +1,7 @@
 /**
- * Lazurio overlay (plan LZD-0051, C2): the Control Plane in the right panel, as upstream's own file
- * surface of an HTML attachment (`htmlRender`), so no panel code of upstream changes. Each revision
- * is its own attachment; a new one replaces the tab in place, without opening the panel.
+ * Lazurio overlay (plan LZD-0051, C2, C7): the Control Plane in the right panel, as upstream's own
+ * file surface of an attachment: an HTML page (`htmlRender`), or a form the app draws itself. Each
+ * revision is its own attachment; a new one replaces the tab in place, without opening the panel.
  */
 import type { ThreadRightPanelState } from "~/rightPanelStore";
 import type { ChatFileAttachment } from "~/types";
@@ -25,6 +25,8 @@ export interface ControlPlaneSnapshot {
   readonly title: string;
   readonly revision: string;
   readonly answers: ReadonlyArray<ControlPlaneAnswer>;
+  /** A form revision (C7): the description as the server checked it, drawn by the app. */
+  readonly form?: unknown;
 }
 
 const isText = (value: unknown): value is string => typeof value === "string" && value.length > 0;
@@ -55,22 +57,53 @@ const answersOf = (value: unknown): ReadonlyArray<ControlPlaneAnswer> =>
 /** A server-sent snapshot, or null for anything else. */
 export function parseControlPlaneSnapshot(data: unknown): ControlPlaneSnapshot | null {
   if (typeof data !== "object" || data === null) return null;
-  const { threadId, attachmentId, title, revision, answers } = data as Record<string, unknown>;
-  // The server's page ids end in `-html`, which the asset route serves as a sandboxed document.
-  if (!isText(threadId) || !isText(attachmentId) || !attachmentId.endsWith("-html")) return null;
-  if (!isText(title) || !isText(revision)) return null;
+  const { threadId, attachmentId, title, revision, answers, form } = data as Record<
+    string,
+    unknown
+  >;
+  if (!isText(threadId) || !isText(attachmentId) || !isText(title) || !isText(revision))
+    return null;
+  // A form revision's id ends in `-form` and it has no page; a page's ends in `-html`, which the
+  // asset route serves as a sandboxed document.
+  if (attachmentId.endsWith(FORM_SUFFIX))
+    return form === undefined
+      ? null
+      : { threadId, attachmentId, title, revision, answers: [], form };
+  if (!attachmentId.endsWith("-html")) return null;
   return { threadId, attachmentId, title, revision, answers: answersOf(answers) };
 }
 
+const FORM_SUFFIX = "-form";
+const FORM_MIME_TYPE = "application/vnd.lazurio.control-plane-form+json";
+
+/** The panel draws this attachment as the Control Plane form, not as a file. */
+export const isControlPlaneFormAttachment = (attachment: {
+  readonly id: string;
+  readonly name: string;
+  readonly mimeType: string;
+}): boolean =>
+  attachment.name === CONTROL_PLANE_NAME &&
+  attachment.id.endsWith(FORM_SUFFIX) &&
+  attachment.mimeType === FORM_MIME_TYPE;
+
 /** The revision as an attachment that upstream's file surface renders as an agent page. */
-export const controlPlaneAttachment = (snapshot: ControlPlaneSnapshot): ChatFileAttachment => ({
-  type: "file",
-  id: snapshot.attachmentId,
-  name: CONTROL_PLANE_NAME,
-  mimeType: "text/html",
-  sizeBytes: 0,
-  htmlRender: true,
-});
+export const controlPlaneAttachment = (snapshot: ControlPlaneSnapshot): ChatFileAttachment =>
+  snapshot.form === undefined
+    ? {
+        type: "file",
+        id: snapshot.attachmentId,
+        name: CONTROL_PLANE_NAME,
+        mimeType: "text/html",
+        sizeBytes: 0,
+        htmlRender: true,
+      }
+    : {
+        type: "file",
+        id: snapshot.attachmentId,
+        name: CONTROL_PLANE_NAME,
+        mimeType: FORM_MIME_TYPE,
+        sizeBytes: 0,
+      };
 
 type Surface = ThreadRightPanelState["surfaces"][number];
 
@@ -86,8 +119,9 @@ const surfaceOf = (attachment: ChatFileAttachment): Surface => ({
 
 const isControlPlaneSurface = (surface: Surface): boolean =>
   surface.kind === "file" &&
-  surface.attachment?.htmlRender === true &&
-  surface.attachment.name === CONTROL_PLANE_NAME;
+  surface.attachment !== undefined &&
+  surface.attachment.name === CONTROL_PLANE_NAME &&
+  (surface.attachment.htmlRender === true || isControlPlaneFormAttachment(surface.attachment));
 
 /** A new revision in the tab the person opened, at its place; the panel is neither opened nor focused. */
 export function withControlPlaneRevision(

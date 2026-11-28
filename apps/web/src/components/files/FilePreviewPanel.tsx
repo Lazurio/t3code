@@ -88,6 +88,8 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { useAtomQueryRunner } from "~/state/use-atom-query-runner";
 
 import { AttachmentFilePreview } from "./AttachmentFilePreview";
+import { isControlPlaneFormAttachment } from "~/lazurio/controlPlane";
+import { LazurioControlPlaneForm } from "~/lazurio/LazurioControlPlaneForm";
 import { AudioPreview } from "./AudioPreview";
 import { BrowserDocumentFrame, isPdfPreviewFile } from "./BrowserDocumentFrame";
 import { DelimitedTablePreview } from "./DelimitedTablePreview";
@@ -1585,7 +1587,12 @@ export default function FilePreviewPanel({
               onFocus={() => queueMicrotask(focusEditorFromContent)}
             />
           ) : null}
-          {isFolder ? null : relativePath && attachment ? (
+          {isFolder ? null : relativePath &&
+            attachment &&
+            isControlPlaneFormAttachment(attachment) ? (
+            // Lazurio overlay (LZD-0051 C7): the Control Plane form, drawn by the app.
+            <LazurioControlPlaneForm threadRef={threadRef} />
+          ) : relativePath && attachment ? (
             <AttachmentFilePreview
               key={`${environmentId}:${attachment.id}`}
               name={attachment.name}
