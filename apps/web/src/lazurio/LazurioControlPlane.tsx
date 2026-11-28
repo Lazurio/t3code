@@ -7,6 +7,8 @@ import { Button } from "~/components/ui/button";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 
+import "./controlPlanePhone.css";
+
 import {
   CONTROL_PLANE_NAME,
   CONTROL_PLANE_ROUTE,
@@ -216,13 +218,13 @@ export function ControlPlaneAnswers(props: {
   return (
     <div
       aria-label={ORIGIN[language]}
-      className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2"
+      className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:overscroll-x-contain"
       role="group"
     >
-      <span className="text-muted-foreground text-xs">{ORIGIN[language]}</span>
+      <span className="shrink-0 text-muted-foreground text-xs">{ORIGIN[language]}</span>
       {snapshot.answers.map((answer, index) => (
         <Button
-          className="max-w-full"
+          className="max-w-full max-sm:max-w-[80vw] max-sm:shrink-0"
           // oxlint-disable-next-line react/no-array-index-key -- a revision's answers are a fixed list in its order
           key={index}
           onClick={() => {
@@ -232,11 +234,11 @@ export function ControlPlaneAnswers(props: {
               useRightPanelStore.getState().close(threadRef);
             }
           }}
-          size="sm"
+          size="sm-multiline"
           title={answer.sentence}
           variant="outline"
         >
-          <span className="truncate">{answer.label}</span>
+          <span className="min-w-0 text-left max-sm:wrap-anywhere sm:truncate">{answer.label}</span>
         </Button>
       ))}
     </div>
