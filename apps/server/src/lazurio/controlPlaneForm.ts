@@ -288,3 +288,6 @@ export const normalizeControlPlaneForm = (
     },
   };
 };
+
+/** Changes with every different form. */
+export const controlPlaneFormRevision = (form: NormalizedForm): string => sha256(form).slice(0, 16);

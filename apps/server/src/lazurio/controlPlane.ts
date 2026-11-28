@@ -32,6 +32,11 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import { isBuddySurfaceEnvironment } from "./buddySurface.ts";
 import { BUDDY_THREAD_ID, findSharedBuddyThread, sharedBuddyFolder } from "./buddySurfaceThread.ts";
+import {
+  type ControlPlaneForm,
+  controlPlaneFormRevision,
+  normalizeControlPlaneForm,
+} from "./controlPlaneForm.ts";
 import * as ThreadLifecycle from "./threadLifecycle.ts";
 
 export const CONTROL_PLANE_MAX_HTML_BYTES = 512_000;
@@ -58,6 +63,8 @@ export const ControlPlaneSnapshot = Schema.Struct({
   revision: Schema.String,
   publishedAt: Schema.String,
   answers: Schema.optional(Schema.Array(ControlPlaneAnswer)),
+  /** A form revision (C7): the description as the server checked it, with its digests; no page. */
+  form: Schema.optional(Schema.Unknown),
 });
 export type ControlPlaneSnapshot = typeof ControlPlaneSnapshot.Type;
 
@@ -88,6 +95,11 @@ export class ControlPlane extends Context.Service<
       readonly html: string;
       readonly title: string;
       readonly answers?: ReadonlyArray<ControlPlaneAnswer> | undefined;
+    }) => Effect.Effect<ControlPlaneSnapshot, ControlPlaneError>;
+    /** Overwrites the thread's Control Plane with a form revision; only Buddy's thread has one. */
+    readonly publishForm: (input: {
+      readonly threadId: ThreadId;
+      readonly form: ControlPlaneForm;
     }) => Effect.Effect<ControlPlaneSnapshot, ControlPlaneError>;
     /** The thread's page as last published, or null. */
     readonly read: (threadId: ThreadId) => Effect.Effect<ControlPlaneSnapshot | null>;
@@ -277,9 +289,68 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.uninterruptible, writing.withPermits(1));
   }, Effect.provideContext(services));
 
+  const publishForm = Effect.fn("ControlPlane.publishForm")(function* (input: {
+    readonly threadId: ThreadId;
+    readonly form: ControlPlaneForm;
+  }) {
+    const { problems, form } = normalizeControlPlaneForm(input.form);
+    if (form === null)
+      return yield* new ControlPlaneError({ reason: "invalid-page", detail: problems.join("; ") });
+    const buddys = yield* buddysThreadId;
+    if (buddys === null || buddys !== input.threadId)
+      return yield* new ControlPlaneError({
+        reason: "not-buddys-thread",
+        detail: "Only Buddy's thread has a Control Plane.",
+      });
+    const revision = controlPlaneFormRevision(form);
+    const id = createDeterministicAttachmentId(input.threadId, `${STABLE_KEY}:form:${revision}`);
+    const record = recordOf(input.threadId);
+    if (id === null || record === null)
+      return yield* new ControlPlaneError({
+        reason: "invalid-thread",
+        detail: "Invalid thread id.",
+      });
+    return yield* Effect.gen(function* () {
+      const before = yield* readRecord(input.threadId);
+      const snapshot: ControlPlaneSnapshot = {
+        threadId: input.threadId,
+        attachmentId: `${id}-form`,
+        title: form.title.slice(0, HTML_RENDER_MAX_TITLE_LENGTH),
+        revision,
+        publishedAt: DateTime.formatIso(yield* DateTime.now),
+        form,
+      };
+      const text = yield* encodeRecord(snapshot).pipe(
+        Effect.mapError(
+          (cause) =>
+            new ControlPlaneError({
+              reason: "store-failed",
+              detail: "The form could not be stored.",
+              cause,
+            }),
+        ),
+      );
+      yield* writeFileStringAtomically({ filePath: record, contents: text }).pipe(
+        Effect.mapError(
+          (cause) =>
+            new ControlPlaneError({
+              reason: "store-failed",
+              detail: "The form could not be stored.",
+              cause,
+            }),
+        ),
+      );
+      // A page revision before it is no longer named by the record.
+      yield* removePage(before?.form === undefined ? before?.previousAttachmentId : undefined);
+      yield* PubSub.publish(published, snapshot);
+      return snapshot;
+    }).pipe(Effect.uninterruptible, writing.withPermits(1));
+  }, Effect.provideContext(services));
+
   const read = Effect.fn("ControlPlane.read")(function* (threadId: ThreadId) {
     const record = yield* readRecord(threadId);
     if (record === null) return null;
+    if (record.form !== undefined) return snapshotOf(record);
     const page = pageOf(record.attachmentId);
     const there =
       page !== null && (yield* fileSystem.exists(page).pipe(Effect.orElseSucceed(() => false)));
@@ -306,6 +377,7 @@ const make = Effect.gen(function* () {
 
   return ControlPlane.of({
     publish,
+    publishForm,
     read,
     forget,
     // Each notice only says that the page changed: what is sent is read from the record after

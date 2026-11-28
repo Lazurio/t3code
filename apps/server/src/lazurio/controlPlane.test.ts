@@ -242,6 +242,65 @@ describe("Control Plane", () => {
     ),
   );
 
+  it.effect("a form revision replaces the page, carries its digests and is checked", () =>
+    withControlPlane(() =>
+      Effect.gen(function* () {
+        const controlPlane = yield* ControlPlane.ControlPlane;
+        const page = yield* controlPlane.publish({
+          threadId: BUDDY_THREAD_ID,
+          html: "<!doctype html><p>page</p>",
+          title: "Control Plane",
+        });
+        const form = {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "r1",
+          sections: [
+            {
+              id: "ceka",
+              title: "Čeká na vás",
+              items: [
+                {
+                  id: "2026-11-28-a1",
+                  kind: "decision",
+                  title: "Nejdřív oprava?",
+                  options: [
+                    { id: "ano", label: "Ano", sentence: "Ano, nejdřív oprava." },
+                    { id: "ne", label: "Ne" },
+                  ],
+                },
+              ],
+            },
+          ],
+        } as const;
+        const published = yield* controlPlane.publishForm({ threadId: BUDDY_THREAD_ID, form });
+        assert.isTrue(published.attachmentId.endsWith("-form"));
+        assert.strictEqual(published.title, "Ranní přehled");
+        assert.notStrictEqual(published.revision, page.revision);
+        const item = (
+          published.form as { sections: Array<{ items: Array<{ contentDigest: string }> }> }
+        ).sections[0]!.items[0]!;
+        assert.match(item.contentDigest, /^[0-9a-f]{64}$/);
+        assert.deepStrictEqual(yield* controlPlane.read(BUDDY_THREAD_ID), published);
+
+        const refused = yield* controlPlane
+          .publishForm({
+            threadId: BUDDY_THREAD_ID,
+            form: { ...form, sections: [form.sections[0], form.sections[0]] },
+          })
+          .pipe(Effect.flip);
+        assert.strictEqual(refused.reason, "invalid-page");
+        assert.include(refused.detail, 'the id "ceka" is used twice');
+        assert.deepStrictEqual(yield* controlPlane.read(BUDDY_THREAD_ID), published);
+
+        const notBuddys = yield* controlPlane
+          .publishForm({ threadId: ThreadId.make("thread-other"), form })
+          .pipe(Effect.flip);
+        assert.strictEqual(notBuddys.reason, "not-buddys-thread");
+      }),
+    ),
+  );
+
   it.effect("only Buddy's thread has one", () =>
     withControlPlane(() =>
       Effect.gen(function* () {
