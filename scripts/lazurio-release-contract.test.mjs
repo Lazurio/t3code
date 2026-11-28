@@ -3885,7 +3885,7 @@ NodeTest.test(
     NodeAssert.ok(overlayMayChange("apps/web/src/components/files/FilePreviewPanel.tsx"));
     NodeAssert.match(
       panel,
-      /relativePath && attachment && isControlPlaneFormAttachment\(attachment\) \? \(\n\s+\/\/ Lazurio overlay \(LZD-0051 C7\): the Control Plane form, drawn by the app\.\n\s+<LazurioControlPlaneForm threadRef=\{threadRef\} \/>\n\s+\) : relativePath && attachment \? \(\n\s+<AttachmentFilePreview/,
+      /relativePath &&\s+attachment &&\s+isControlPlaneFormAttachment\(attachment\) \? \(\s+\/\/ Lazurio overlay \(LZD-0051 C7\): the Control Plane form, drawn by the app\.\s+<LazurioControlPlaneForm threadRef=\{threadRef\} \/>\s+\) : relativePath && attachment \? \(\s+<AttachmentFilePreview/,
     );
     // The one seam in AttachmentFilePreview.tsx: a file is authorized once per retry, so a new
     // refresh function (a reconnect, a re-render) neither reloads the open page nor loops.
