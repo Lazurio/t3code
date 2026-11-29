@@ -652,6 +652,27 @@ export function sentAfter(sent: SentAnswers, outgoing: Outgoing, at: string): Se
   return next;
 }
 
+/**
+ * An answer that went still waits for Buddy: own text without a choice (a question, "Jiná
+ * odpověď"), or "Upravit znění", which is no consent until Buddy publishes the new wording.
+ */
+export function awaitsBuddy(item: FormItem, draft: Draft): boolean {
+  const value = draft.other === true ? undefined : draft.value;
+  if (value === undefined || value.kind !== item.kind) return true;
+  switch (value.kind) {
+    case "decision":
+      return value.option === null;
+    case "choice":
+      return value.options.length === 0;
+    case "text":
+      return value.text.trim() === "";
+    case "reversible":
+      return value.keep === null;
+    case "message":
+      return value.choice === "edit";
+  }
+}
+
 export interface SettledItem {
   readonly item: FormItem;
   readonly sent: Sent | null;
@@ -660,9 +681,9 @@ export interface SettledItem {
 }
 
 /**
- * The form's items split for the person: open ones, and settled ones in "Vyřízeno": an answer that
- * went for exactly this content, or an item Buddy marked done. Buddy changing an item's content
- * opens it again, and an answer to content that is gone is forgotten.
+ * Open items, and "Vyřízeno": an answer that went for exactly this content, or an item Buddy closed.
+ * An answer that waits for Buddy (`awaitsBuddy`) keeps its item open. Changed content opens an item
+ * again and forgets its old answer. A section without open items is not shown.
  */
 export function settledItems(
   form: ControlPlaneFormView,
@@ -671,22 +692,32 @@ export function settledItems(
   readonly open: ControlPlaneFormView;
   readonly settled: ReadonlyArray<SettledItem>;
   readonly sent: SentAnswers;
+  /** Open items whose answer went and waits for Buddy, by id. */
+  readonly waiting: SentAnswers;
 } {
   const kept: Record<string, Sent> = {};
+  const waiting: Record<string, Sent> = {};
   const settled: Array<SettledItem> = [];
-  const sections = form.sections.map((section) => ({
-    ...section,
-    items: section.items.filter((item) => {
-      const answer = sent[item.id];
-      const went = answer !== undefined && answer.digest === item.contentDigest ? answer : null;
-      if (went) kept[item.id] = went;
-      if (!item.done && went === null) return true;
-      // An item Buddy closed stays closed: what went for it shows, but it does not open again.
-      settled.push({ item, sent: went, reopenable: went !== null && !item.done });
-      return false;
-    }),
-  }));
-  return { open: { ...form, sections }, settled, sent: kept };
+  const sections = form.sections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => {
+        const answer = sent[item.id];
+        const went = answer !== undefined && answer.digest === item.contentDigest ? answer : null;
+        if (went) kept[item.id] = went;
+        if (!item.done && went === null) return true;
+        if (!item.done && went !== null && awaitsBuddy(item, went.draft)) {
+          waiting[item.id] = went;
+          return true;
+        }
+        // An item Buddy closed stays closed: what went for it shows, but it does not open again.
+        settled.push({ item, sent: went, reopenable: went !== null && !item.done });
+        return false;
+      }),
+    }))
+    // A section whose items all went to "Vyřízeno" has nothing to head; an empty one never had.
+    .filter((section) => section.items.length > 0);
+  return { open: { ...form, sections }, settled, sent: kept, waiting };
 }
 
 /** "Odpovědět znovu": the item opens again with the answer that went, to change and send again. */
@@ -719,7 +750,8 @@ export function urgencyOf(item: FormItem, now: number, timeZone?: string): Urgen
   return dayOf(due, timeZone) === dayOf(now, timeZone) ? "today" : null;
 }
 
-/** The open items that press and have no answer yet, in reading order. */
+/** The open items that press, in reading order, but those in `answered`, whose answer went and
+ * waits for Buddy. A draft not sent yet still presses. */
 export function pressingItems(
   form: ControlPlaneFormView,
   answered: ReadonlyArray<string>,
