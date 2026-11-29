@@ -105,6 +105,97 @@ async function setup(width: number, height: number, lang?: "cs" | "en") {
 }
 
 describe("the Control Plane form in a real browser", () => {
+  it.each([
+    [390, 844],
+    [1280, 800],
+  ] as const)(
+    "shows a message of 8 KiB whole before its wording is approved or edited, at %i px",
+    async (width, height) => {
+      const threadId = `thread-buddy-message-${width}`;
+      await page.viewport(width, height);
+      const wording = `Ahoj týme Kompas,\n${"tohle je dlouhé smyšlené znění zprávy. ".repeat(210)}\nKonec zprávy.`;
+      await act(() =>
+        receiveControlPlaneSnapshot(environmentId, {
+          threadId,
+          attachmentId: `buddy-00000012-0000-4000-8000-000000000012-${width}-form`,
+          title: "Control Plane",
+          revision: "rev-m",
+          form: {
+            schema: 1,
+            title: "Zprávy",
+            revision: "rev-m",
+            sections: [
+              {
+                id: "ceka",
+                title: "Čeká na vás",
+                items: [
+                  {
+                    id: "m1",
+                    kind: "message",
+                    title: "Zpráva týmu Kompas",
+                    contentDigest: "dm1",
+                    to: "Tým Kompas",
+                    toKind: "group",
+                    channel: "email",
+                    subject: "Zítřek",
+                    attachments: ["plan.pdf"],
+                    text: wording,
+                    sendWhen: "dnes v 17:00",
+                    messageDigest: "abc123",
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+      await using screen = await render(
+        <div style={{ height, width: "100%" }}>
+          <LazurioControlPlaneForm
+            threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+          />
+        </div>,
+        { router: false },
+      );
+      expect(wording.length).toBeGreaterThan(8000);
+      const form = document.querySelector<HTMLElement>("[data-lazurio-control-plane-form]")!;
+      expect(form.scrollWidth).toBeLessThanOrEqual(form.clientWidth);
+      await expect.element(screen.getByText("Tým Kompas · a group · Email")).toBeVisible();
+      await userEvent.click(screen.getByRole("button", { name: "Whole wording" }));
+      await expect.element(screen.getByRole("button", { name: "Shorten" })).toBeVisible();
+      // Approve: "What will be sent" names the digest and shows the whole wording.
+      await userEvent.click(screen.getByRole("radio", { name: "Approve the wording" }));
+      await userEvent.click(screen.getByRole("button", { name: "What will be sent" }));
+      await expect
+        .element(screen.getByRole("region", { name: "Wording to approve: Zpráva týmu Kompas" }))
+        .toBeVisible();
+      const sent = document.querySelector("[data-lazurio-control-plane-form] pre")?.textContent;
+      expect(sent).toContain("- [m1] Zpráva týmu Kompas: Approve the wording (digest abc123).");
+      expect(
+        screen.getByRole("region", { name: "Wording to approve: Zpráva týmu Kompas" }).element()
+          .textContent,
+      ).toContain("Konec zprávy.");
+      const bar = document.querySelector<HTMLElement>("[data-lazurio-control-plane-bar]")!;
+      expect(bar.getBoundingClientRect().bottom).toBeLessThanOrEqual(height);
+      // Edit: the field starts from the wording; the edited wording is what is shown and sent.
+      await userEvent.click(screen.getByRole("button", { name: "Back" }));
+      await userEvent.click(screen.getByRole("radio", { name: "Edit" }));
+      const field = screen.getByRole("textbox", { name: "Edited wording: Zpráva týmu Kompas" });
+      await expect.element(field).toHaveValue(wording);
+      await userEvent.clear(field);
+      await userEvent.type(field, "Ahoj, začínáme v 10:00.");
+      await userEvent.click(screen.getByRole("button", { name: "What will be sent" }));
+      await expect
+        .element(
+          screen.getByRole("region", { name: "Edited wording to approve: Zpráva týmu Kompas" }),
+        )
+        .toBeVisible();
+      expect(
+        document.querySelector("[data-lazurio-control-plane-form] pre")?.textContent,
+      ).toContain("Edit the wording (digest abc123). New wording:\n    Ahoj, začínáme v 10:00.");
+    },
+  );
+
   it("judges a revision that arrives later by when it arrived", async () => {
     const threadId = "thread-buddy-pressing-later";
     await page.viewport(390, 844);

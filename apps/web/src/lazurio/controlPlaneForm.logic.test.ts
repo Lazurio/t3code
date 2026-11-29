@@ -372,4 +372,44 @@ describe("the Control Plane form", () => {
     expect(nextPressingId(["a", "b"], "gone")).toBe("a");
     expect(nextPressingId([], "a")).toBeNull();
   });
+
+  it("draws a message whole and answers it on its digest: approve, edit with new wording, or reject", () => {
+    const wording = "Ahoj týme,\nzítra začínáme v 9:00.";
+    const message = {
+      id: "m1",
+      kind: "message",
+      title: "Zpráva týmu Kompas",
+      contentDigest: "dm",
+      to: "Tým Kompas",
+      toKind: "group",
+      channel: "email",
+      subject: "Zítřek",
+      attachments: ["plan.pdf"],
+      text: wording,
+      sendWhen: "dnes v 17:00",
+      messageDigest: "abc123",
+    };
+    const view = form([message, { ...message, id: "m2", messageDigest: undefined }]);
+    const [item, broken] = view.sections[0]!.items;
+    expect(item).toMatchObject({ kind: "message", to: "Tým Kompas", attachments: ["plan.pdf"] });
+    // Without the server's digest it cannot be approved: it reads as info.
+    expect(broken!.kind).toBe("info");
+    const answer = (value: Record<string, unknown>) =>
+      outgoingMessage(view, "x", { m1: { digest: "dm", value } } as unknown as Drafts, true, 0);
+    const approved = answer({ kind: "message", choice: "approve", text: "" })!;
+    expect(approved.text).toContain("- [m1] Zpráva týmu Kompas: Schválit znění (otisk abc123).");
+    expect(approved.wordings).toEqual([
+      expect.objectContaining({ id: "m1", text: wording, edited: false, subject: "Zítřek" }),
+    ]);
+    const edited = answer({ kind: "message", choice: "edit", text: "Ahoj,\nzačínáme v 10:00." })!;
+    expect(edited.text).toContain(
+      "- [m1] Zpráva týmu Kompas: Upravit znění (otisk abc123). Nové znění:\n    Ahoj,\n    začínáme v 10:00.",
+    );
+    expect(edited.wordings[0]).toMatchObject({ text: "Ahoj,\nzačínáme v 10:00.", edited: true });
+    const rejected = answer({ kind: "message", choice: "reject", text: "" })!;
+    expect(rejected.text).toContain("Zamítnout znění (otisk abc123).");
+    expect(rejected.wordings).toEqual([]);
+    // An edit with no wording is no answer yet.
+    expect(answer({ kind: "message", choice: "edit", text: "  " })).toBeNull();
+  });
 });

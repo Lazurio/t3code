@@ -40,6 +40,7 @@ import {
   type SentAnswers,
   sentAfter,
   settledItems,
+  type MessageChannel,
   textParts,
   withChange,
   groupedItems,
@@ -71,6 +72,26 @@ const TEXT = {
     addNote: "Přidat poznámku",
     answer: "Vaše odpověď",
     keep: "Ponechat",
+    messageTo: "Komu",
+    toKind: { direct: "člověk", group: "skupina" },
+    channels: {
+      whatsapp: "WhatsApp",
+      email: "E-mail",
+      teams: "Teams",
+      github: "GitHub",
+      other: "jiný kanál",
+    },
+    subject: "Předmět",
+    attachments: "Přílohy",
+    sendWhen: "Odeslat",
+    approve: "Schválit znění",
+    edit: "Upravit",
+    reject: "Zamítnout",
+    edited: "Upravené znění",
+    wholeWording: "Celé znění",
+    shorterWording: "Zkrátit",
+    wordingToApprove: "Znění ke schválení",
+    editedWording: "Upravené znění ke schválení",
     revert: "Vrátit",
     revertCost: "Vrácení stojí",
     until: "Vrátit jde do",
@@ -110,6 +131,26 @@ const TEXT = {
     addNote: "Add a note",
     answer: "Your answer",
     keep: "Keep",
+    messageTo: "To",
+    toKind: { direct: "a person", group: "a group" },
+    channels: {
+      whatsapp: "WhatsApp",
+      email: "Email",
+      teams: "Teams",
+      github: "GitHub",
+      other: "another channel",
+    },
+    subject: "Subject",
+    attachments: "Attachments",
+    sendWhen: "Send",
+    approve: "Approve the wording",
+    edit: "Edit",
+    reject: "Reject",
+    edited: "Edited wording",
+    wholeWording: "Whole wording",
+    shorterWording: "Shorten",
+    wordingToApprove: "Wording to approve",
+    editedWording: "Edited wording to approve",
     revert: "Revert",
     revertCost: "Reverting costs",
     until: "Revertible until",
@@ -350,6 +391,20 @@ export function LazurioControlPlaneForm(props: {
             <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 font-sans text-sm wrap-anywhere">
               {reviewed.text}
             </pre>
+            {/* Every wording this send approves, whole: what is approved is what is seen. */}
+            {reviewed.wordings.map((wording) => (
+              <section
+                aria-label={`${wording.edited ? words.editedWording : words.wordingToApprove}: ${wording.title}`}
+                className="flex flex-col gap-1 rounded-md border p-3"
+                key={wording.id}
+              >
+                <h3 className="font-medium text-sm">
+                  {wording.edited ? words.editedWording : words.wordingToApprove}: {wording.title}
+                </h3>
+                <MessageHeader message={wording} words={words} />
+                <p className="whitespace-pre-wrap text-sm wrap-anywhere">{wording.text}</p>
+              </section>
+            ))}
           </section>
         ) : (
           <>
@@ -545,6 +600,7 @@ function FormItemCard(props: {
           ))}
         </div>
       ) : null}
+      {item.kind === "message" ? <MessageWording item={item} words={words} /> : null}
       {item.kind === "reversible" ? (
         <div className="flex flex-col gap-1 text-sm">
           <p className="whitespace-pre-wrap wrap-anywhere">{item.what}</p>
@@ -640,6 +696,80 @@ function LinkedText({ text }: { readonly text: string }) {
     ) : (
       part.text
     ),
+  );
+}
+
+/** Who a message goes to, how and when, as the person checks it before approving. */
+function MessageHeader(props: {
+  readonly message: {
+    readonly to: string;
+    readonly toKind: "direct" | "group";
+    readonly channel: MessageChannel;
+    readonly subject?: string;
+    readonly attachments: ReadonlyArray<string>;
+    readonly sendWhen?: string;
+  };
+  readonly words: Words;
+}) {
+  const { message, words } = props;
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-sm">
+      <dt className="text-muted-foreground">{words.messageTo}</dt>
+      <dd className="wrap-anywhere">
+        {message.to} · {words.toKind[message.toKind]} · {words.channels[message.channel]}
+      </dd>
+      {message.subject ? (
+        <>
+          <dt className="text-muted-foreground">{words.subject}</dt>
+          <dd className="wrap-anywhere">{message.subject}</dd>
+        </>
+      ) : null}
+      {message.attachments.length > 0 ? (
+        <>
+          <dt className="text-muted-foreground">{words.attachments}</dt>
+          <dd className="wrap-anywhere">{message.attachments.join(", ")}</dd>
+        </>
+      ) : null}
+      {message.sendWhen ? (
+        <>
+          <dt className="text-muted-foreground">{words.sendWhen}</dt>
+          <dd className="wrap-anywhere">{message.sendWhen}</dd>
+        </>
+      ) : null}
+    </dl>
+  );
+}
+
+/** A message to people as it would go: its header and its wording, folded to a few lines on the
+ * card; "Co se odešle" shows the wording whole before anything is approved. */
+function MessageWording(props: {
+  readonly item: Extract<FormItem, { kind: "message" }>;
+  readonly words: Words;
+}) {
+  const { item, words } = props;
+  const [whole, setWhole] = useState(false);
+  const long = item.text.length > 400 || item.text.split("\n").length > 6;
+  return (
+    <div className="flex flex-col gap-2">
+      <MessageHeader message={item} words={words} />
+      <blockquote className="rounded-md border-l-4 bg-muted/40 px-3 py-2 text-sm">
+        {/* The clamp is on the text, not the padded box, so no half line shows under it. */}
+        <p className={`whitespace-pre-wrap wrap-anywhere ${long && !whole ? "line-clamp-6" : ""}`}>
+          {item.text}
+        </p>
+      </blockquote>
+      {long ? (
+        <Button
+          aria-expanded={whole}
+          className="self-start"
+          onClick={() => setWhole(!whole)}
+          size="sm"
+          variant="ghost"
+        >
+          {whole ? words.shorterWording : words.wholeWording}
+        </Button>
+      ) : null}
+    </div>
   );
 }
 
@@ -948,6 +1078,60 @@ function ItemAnswer(props: {
             <p className="w-full text-destructive text-sm" role="alert">
               {words.expired}
             </p>
+          ) : null}
+        </div>
+      );
+    }
+    case "message": {
+      const value =
+        draft?.kind === "message"
+          ? draft
+          : {
+              kind: "message" as const,
+              choice: null as "approve" | "edit" | "reject" | null,
+              text: "",
+            };
+      const choose = (choice: "approve" | "edit" | "reject") =>
+        setDraft(
+          value.choice === choice
+            ? null
+            : {
+                kind: "message",
+                choice,
+                text: choice === "edit" && value.text === "" ? item.text : value.text,
+              },
+        );
+      const option = (choice: "approve" | "edit" | "reject", label: string) => (
+        <Button
+          aria-checked={value.choice === choice}
+          className="w-full justify-start"
+          onClick={() => choose(choice)}
+          role="radio"
+          size="sm-multiline"
+          variant={
+            value.choice === choice ? (choice === "reject" ? "destructive" : "default") : "outline"
+          }
+        >
+          {label}
+        </Button>
+      );
+      return (
+        <div className="flex flex-col gap-2">
+          <div aria-label={item.title} className="flex flex-col gap-2" role="radiogroup">
+            {option("approve", words.approve)}
+            {option("edit", words.edit)}
+            {option("reject", words.reject)}
+            {otherOption("radio", "sm-multiline")}
+          </div>
+          {value.choice === "edit" ? (
+            <Textarea
+              aria-label={`${words.edited}: ${item.title}`}
+              maxLength={8192}
+              onChange={(event) =>
+                setDraft({ kind: "message", choice: "edit", text: event.target.value })
+              }
+              value={value.text}
+            />
           ) : null}
         </div>
       );

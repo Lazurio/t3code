@@ -59,7 +59,23 @@ export type FormItem =
       readonly revertCost?: string;
       readonly revertibleUntil?: string;
     })
-  | (FormItemBase & { readonly kind: "info"; readonly tone?: "ok" | "warn" | "bad" });
+  | (FormItemBase & { readonly kind: "info"; readonly tone?: "ok" | "warn" | "bad" })
+  | (FormItemBase & {
+      readonly kind: "message";
+      readonly to: string;
+      readonly toKind: "direct" | "group";
+      readonly channel: MessageChannel;
+      readonly subject?: string;
+      readonly attachments: ReadonlyArray<string>;
+      readonly text: string;
+      readonly sendWhen?: string;
+      /** The server's digest of recipient, channel, subject, attachments and text: what an
+       * approval binds to. */
+      readonly messageDigest: string;
+    });
+
+export type MessageChannel = "whatsapp" | "email" | "teams" | "github" | "other";
+const CHANNELS: ReadonlySet<unknown> = new Set(["whatsapp", "email", "teams", "github", "other"]);
 
 export interface FormSection {
   readonly id: string;
@@ -190,6 +206,30 @@ function itemOf(value: unknown): FormItem | null {
         item.tone === "ok" || item.tone === "warn" || item.tone === "bad" ? item.tone : undefined;
       return { ...base, kind: "info", ...(tone ? { tone } : {}) };
     }
+    case "message": {
+      if (
+        !isText(item.to) ||
+        !isText(item.text) ||
+        !isText(item.messageDigest) ||
+        (item.toKind !== "direct" && item.toKind !== "group") ||
+        !CHANNELS.has(item.channel)
+      )
+        break;
+      const subject = optionalText(item.subject);
+      const sendWhen = optionalText(item.sendWhen);
+      return {
+        ...base,
+        kind: "message",
+        to: item.to,
+        toKind: item.toKind,
+        channel: item.channel as MessageChannel,
+        ...(subject ? { subject } : {}),
+        attachments: list(item.attachments).filter(isText),
+        text: item.text,
+        ...(sendWhen ? { sendWhen } : {}),
+        messageDigest: item.messageDigest,
+      };
+    }
   }
   // The server refuses any other kind, so one here comes from no form it accepted.
   if (!DRAWN_AS_INFO.has(item.kind) && !ANSWERED.has(item.kind)) return null;
@@ -247,7 +287,13 @@ export type DraftValue =
   | { readonly kind: "decision"; readonly option: string | null }
   | { readonly kind: "choice"; readonly options: ReadonlyArray<string> }
   | { readonly kind: "text"; readonly text: string }
-  | { readonly kind: "reversible"; readonly keep: boolean | null };
+  | { readonly kind: "reversible"; readonly keep: boolean | null }
+  /** A message to people: its wording approved as it is, approved as edited, or rejected. */
+  | {
+      readonly kind: "message";
+      readonly choice: "approve" | "edit" | "reject";
+      readonly text: string;
+    };
 
 /** An answer in progress, bound to exactly the item content it answers: a choice, the person's
  * own text, or both. */
@@ -370,6 +416,19 @@ function answerOf(
       if (!revertible(item, now)) return null;
       return `${item.title}: ${czech ? "Vrátit" : "Revert"}: ${item.what}`;
     }
+    case "message": {
+      if (value.kind !== "message") return null;
+      // The digest names the exact wording shown; an edit carries the person's wording instead.
+      const digest = `${czech ? "otisk" : "digest"} ${item.messageDigest}`;
+      if (value.choice === "approve")
+        return `${item.title}: ${czech ? "Schválit znění" : "Approve the wording"} (${digest}).`;
+      if (value.choice === "reject")
+        return `${item.title}: ${czech ? "Zamítnout znění" : "Reject the wording"} (${digest}).`;
+      if (value.text.trim() === "") return null;
+      return `${item.title}: ${czech ? "Upravit znění" : "Edit the wording"} (${digest}). ${
+        czech ? "Nové znění" : "New wording"
+      }:\n    ${value.text.split("\n").join("\n    ")}`;
+    }
   }
   return null;
 }
@@ -381,6 +440,22 @@ export interface Outgoing {
   readonly said: Readonly<Record<string, string>>;
   /** The drafts the message was written from, to keep answers the person changed after it. */
   readonly drafts: Drafts;
+  /** Every message to people this send approves, with the full wording it approves, so "Co se
+   * odešle" shows it whole beside the lines. */
+  readonly wordings: ReadonlyArray<ApprovedWording>;
+}
+
+export interface ApprovedWording {
+  readonly id: string;
+  readonly title: string;
+  readonly to: string;
+  readonly toKind: "direct" | "group";
+  readonly channel: MessageChannel;
+  readonly subject?: string;
+  readonly attachments: ReadonlyArray<string>;
+  readonly sendWhen?: string;
+  readonly text: string;
+  readonly edited: boolean;
 }
 
 /**
@@ -421,6 +496,7 @@ export function outgoingMessage(
 ): Outgoing | null {
   const lines: Array<string> = [];
   const ids: Array<string> = [];
+  const wordings: Array<ApprovedWording> = [];
   const saidOf: Record<string, string> = {};
   const used: Record<string, Draft> = {};
   for (const section of form.sections)
@@ -437,6 +513,22 @@ export function outgoingMessage(
       if (said) itemLines.push(ownLine(own, czech));
       lines.push(...itemLines);
       saidOf[item.id] = itemLines.join("\n");
+      if (item.kind === "message" && draft.value?.kind === "message" && answer !== null) {
+        const value = draft.value;
+        if (value.choice !== "reject")
+          wordings.push({
+            id: item.id,
+            title: item.title,
+            to: item.to,
+            toKind: item.toKind,
+            channel: item.channel,
+            ...(item.subject ? { subject: item.subject } : {}),
+            attachments: item.attachments,
+            ...(item.sendWhen ? { sendWhen: item.sendWhen } : {}),
+            text: value.choice === "edit" ? value.text : item.text,
+            edited: value.choice === "edit",
+          });
+      }
       ids.push(item.id);
       used[item.id] = draft;
     }
@@ -444,7 +536,7 @@ export function outgoingMessage(
   const head = czech
     ? `Odpovědi z Control Plane (${form.title}, revize ${form.revision}, ${revision}):`
     : `Answers from the Control Plane (${form.title}, revision ${form.revision}, ${revision}):`;
-  return { text: [head, ...lines].join("\n"), ids, said: saidOf, drafts: used };
+  return { text: [head, ...lines].join("\n"), ids, said: saidOf, drafts: used, wordings };
 }
 
 /** The next moment a reversible item stops offering "Vrátit", so the open form updates then. */
