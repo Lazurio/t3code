@@ -7,6 +7,7 @@ import {
   draftsFor,
   EXPIRY_STEP_MS,
   expiryTimerDelay,
+  formTime,
   groupedItems,
   outgoingMessage,
   parseControlPlaneForm,
@@ -186,5 +187,15 @@ describe("the Control Plane form", () => {
       "- [r1] Zrušil jsem schůzku: Vrátit: Schůzka v pátek se zruší.",
     );
     expect(outgoingMessage(view, "x", revert, true, after)).toBeNull();
+  });
+
+  it("shows a time in the person's zone and words, with the year only when it is another one", () => {
+    const now = Date.parse("2026-11-29T00:00:00Z");
+    const until = formTime("2026-12-05T12:00:00Z", "cs", now, "Europe/Prague");
+    expect(until).toContain("13:00");
+    expect(until).toMatch(/^so\b/);
+    expect(until).not.toMatch(/2026|T12|Z/);
+    expect(formTime("2027-01-05T12:00:00Z", "en", now, "Europe/Prague")).toContain("2027");
+    expect(formTime("příští pátek", "cs", now)).toBe("příští pátek");
   });
 });

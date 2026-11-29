@@ -388,3 +388,24 @@ export const expiredRevert = (
   value?.kind === "reversible" &&
   value.keep === false &&
   !revertible(item, now);
+
+/**
+ * A form time for a person: weekday, day, month and time in their own zone, the year only when it is not this
+ * year's. Text that is not a time stays as written.
+ */
+export function formTime(iso: string, locale: string, now: number, timeZone?: string): string {
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return iso;
+  const zone = timeZone ? { timeZone } : {};
+  const year = (t: number) =>
+    new Intl.DateTimeFormat("en-US", { year: "numeric", ...zone }).format(t);
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "short",
+    day: "numeric",
+    month: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    ...(year(at) === year(now) ? {} : { year: "numeric" }),
+    ...zone,
+  }).format(at);
+}

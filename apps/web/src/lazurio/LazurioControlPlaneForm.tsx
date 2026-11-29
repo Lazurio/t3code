@@ -28,6 +28,7 @@ import {
   draftsFor,
   expiredRevert,
   expiryTimerDelay,
+  formTime,
   groupedItems,
   nextExpiry,
   outgoingMessage,
@@ -55,6 +56,7 @@ const TEXT = {
     revert: "Vrátit",
     revertCost: "Vrácení stojí",
     until: "Vrátit jde do",
+    locale: "cs",
     done: "Vyřízeno",
     copy: "Kopírovat",
     copied: "Zkopírováno",
@@ -81,6 +83,7 @@ const TEXT = {
     revert: "Revert",
     revertCost: "Reverting costs",
     until: "Revertible until",
+    locale: "en",
     done: "Done",
     copy: "Copy",
     copied: "Copied",
@@ -378,7 +381,10 @@ function FormItemCard(props: {
           ) : null}
           {item.revertibleUntil ? (
             <p className="text-muted-foreground">
-              {words.until}: {item.revertibleUntil}
+              {words.until}:{" "}
+              <time dateTime={item.revertibleUntil}>
+                {formTime(item.revertibleUntil, words.locale, props.now)}
+              </time>
             </p>
           ) : null}
         </div>
