@@ -605,6 +605,39 @@ describe("the Control Plane form", () => {
     expect(asked.ids).toEqual(["2026-11-28-a1", "s1"]);
     expect(asked.step).toBeNull();
     expect(awaitsBuddy(item!, { digest: "ds", own: "Které zálohy přesně?" })).toBe(true);
+
+    // The step that goes alone is the first in reading order: a step about another item is drawn
+    // under it, before a later top step.
+    const grouped = form([
+      { id: "p1", kind: "info", title: "Úklid záloh", contentDigest: "dp" },
+      { ...step, id: "s9", title: "Druhý krok", contentDigest: "d9" },
+      { ...step, id: "s8", title: "Krok k úklidu", contentDigest: "d8", about: "p1" },
+    ]);
+    const both = {
+      s9: { digest: "d9", value: { kind: "irreversible", choice: "approve" } },
+      s8: { digest: "d8", value: { kind: "irreversible", choice: "approve" } },
+    } as unknown as Drafts;
+    expect(outgoingMessage(grouped, "x", both, true, 0)!.ids).toEqual(["s8"]);
+
+    // A waiting item drafted again keeps pressing while a step goes alone: what is held still presses.
+    const now = Date.parse("2026-11-29T10:00:00Z");
+    const pressingView = form([{ ...decision, deadlineAt: "2026-11-29T08:00:00Z" }, step]);
+    const waitingAsk = settledItems(pressingView, {
+      "2026-11-28-a1": {
+        digest: "d1",
+        at: "2026-11-29T09:00:00Z",
+        said: "- [2026-11-28-a1]",
+        draft: { digest: "d1", own: "Jaké jméno?" },
+      },
+    });
+    const again = {
+      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano" } },
+      s1: { digest: "ds", value: { kind: "irreversible", choice: "approve" } },
+    } as unknown as Drafts;
+    expect(outgoingMessage(waitingAsk.open, "x", again, true, now)!.ids).toEqual(["s1"]);
+    expect(pressingItems(waitingAsk.open, answeredWaiting(waitingAsk.waiting, again), now)).toEqual(
+      ["2026-11-28-a1"],
+    );
     expect(
       awaitsBuddy(item!, { digest: "ds", value: { kind: "irreversible", choice: "approve" } }),
     ).toBe(false);
