@@ -34,7 +34,7 @@ const decision = {
 };
 
 describe("the Control Plane form", () => {
-  it("draws an unanswerable kind as info and drops a link that is not https", () => {
+  it("draws a known kind it does not answer as info, and drops another kind and a link that is not https", () => {
     const view = form([
       {
         id: "x1",
@@ -52,6 +52,8 @@ describe("the Control Plane form", () => {
     expect(item.kind).toBe("info");
     expect(item.detail).toBe("Smaže <script>alert(1)</script> zálohu.");
     expect(item.links).toEqual([{ label: "issue", url: "https://example.com/1" }]);
+    const unknown = form([{ id: "a1", kind: "poll", title: "Anketa", contentDigest: "d1" }]);
+    expect(unknown.sections[0]!.items).toEqual([]);
   });
 
   it("keeps an answer in progress only under the same id and content digest", () => {

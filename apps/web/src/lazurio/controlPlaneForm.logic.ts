@@ -110,7 +110,16 @@ const optionsOf = (value: unknown): ReadonlyArray<FormOption> =>
 const count = (value: unknown, fallback: number): number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : fallback;
 
-/** One item; a kind this cut does not answer (irreversible, message, metric, unknown) reads as info. */
+const ANSWERED: ReadonlySet<unknown> = new Set([
+  "decision",
+  "choice",
+  "text",
+  "reversible",
+  "info",
+]);
+const DRAWN_AS_INFO: ReadonlySet<unknown> = new Set(["irreversible", "message", "metric"]);
+
+/** One item; a known kind this cut does not answer (irreversible, message, metric) reads as info. */
 function itemOf(value: unknown): FormItem | null {
   const item = record(value);
   if (!item || !isText(item.id) || !isText(item.title) || !isText(item.contentDigest)) return null;
@@ -178,7 +187,9 @@ function itemOf(value: unknown): FormItem | null {
       return { ...base, kind: "info", ...(tone ? { tone } : {}) };
     }
   }
-  // Another kind, or one that lost what it needs: its title, detail and links, nothing to answer.
+  // The server refuses any other kind, so one here comes from no form it accepted.
+  if (!DRAWN_AS_INFO.has(item.kind) && !ANSWERED.has(item.kind)) return null;
+  // A kind this cut does not answer, or one that lost what it needs: title, detail and links.
   const text = optionalText(item.action) ?? optionalText(item.text) ?? optionalText(item.what);
   return {
     ...base,
