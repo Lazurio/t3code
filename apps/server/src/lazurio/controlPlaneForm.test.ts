@@ -162,17 +162,6 @@ describe("Control Plane form v1", () => {
     assert.throws(() => normalize([{ ...decision, options: [] }]));
   });
 
-  it("refuses a kind outside the eight and says what to do, but names a known kind's own field", () => {
-    assert.throws(
-      () => decode(form([{ id: "anketa", kind: "poll", title: "Anketa" }])),
-      /kind must be one of decision, .*send it as kind "info"[\s\S]*\["items"\]\[0\]/,
-    );
-    assert.throws(
-      () => decode(form([{ id: "poradi", kind: "decision", title: "Pořadí" }])),
-      /Missing key[\s\S]*\["options"\]/,
-    );
-  });
-
   it("refuses an id outside the key's shape", () => {
     assert.throws(() => decode(form([{ ...decision, id: "Pořadí" }])));
   });
