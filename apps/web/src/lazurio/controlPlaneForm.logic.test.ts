@@ -58,7 +58,7 @@ describe("the Control Plane form", () => {
 
   it("keeps an answer in progress only under the same id and content digest", () => {
     const drafts: Drafts = {
-      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano", note: "" } },
+      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano" } },
       t1: { digest: "old", value: { kind: "text", text: "starý text" } },
       gone: { digest: "g", value: { kind: "text", text: "pryč" } },
     };
@@ -67,11 +67,18 @@ describe("the Control Plane form", () => {
       { id: "t1", kind: "text", title: "Co dál?", contentDigest: "new" },
     ]);
     expect(Object.keys(draftsFor(view, drafts))).toEqual(["2026-11-28-a1"]);
+    const info = form([{ id: "i1", kind: "info", title: "Běží zálohy", contentDigest: "d4" }]);
+    const ownOnly: Drafts = { i1: { digest: "d4", own: "Zálohy padají v noci." } };
+    expect(draftsFor(info, ownOnly)).toEqual(ownOnly);
+    const legacy = { digest: "d1", value: { kind: "decision", option: "ano", note: "jen dnes" } };
+    expect(draftsFor(form([decision]), { "2026-11-28-a1": legacy } as Drafts)).toMatchObject({
+      "2026-11-28-a1": { own: "jen dnes" },
+    });
     const done = form([{ ...decision, state: "done" }]);
     expect(draftsFor(done, drafts)).toEqual({});
   });
 
-  it("writes one message: the sentence of a choice, else title and label, and the note", () => {
+  it("writes one message: the sentence of a choice, else title and label, and own text on its own line", () => {
     const view = form([
       decision,
       {
@@ -93,18 +100,24 @@ describe("the Control Plane form", () => {
     const drafts: Drafts = {
       "2026-11-28-a1": {
         digest: "d1",
-        value: { kind: "decision", option: "ne", note: " jen dnes " },
+        value: { kind: "decision", option: "ne" },
+        own: " Krok 2 prošel,\nale hlásil varování. ",
       },
       c1: { digest: "d2", value: { kind: "choice", options: ["a", "b"] } },
       t1: { digest: "d3", value: { kind: "text", text: "   " } },
+      i1: { digest: "d4", own: "Zálohy padají v noci." },
     };
     expect(outgoingMessage(view, "abc123", drafts, true, 0)).toMatchObject({
       text: [
         "Odpovědi z Control Plane (Ranní přehled, revize r7, abc123):",
-        "- [2026-11-28-a1] Nejdřív oprava?: Ne Poznámka: jen dnes",
+        "- [2026-11-28-a1] Nejdřív oprava?: Ne",
+        "  Vlastní text: Krok 2 prošel,",
+        "    ale hlásil varování.",
         "- [c1] Kdo?: Anna; Bob to vezme.",
+        "- [i1] Běží zálohy: bez volby, jen vlastní text.",
+        "  Vlastní text: Zálohy padají v noci.",
       ].join("\n"),
-      ids: ["2026-11-28-a1", "c1"],
+      ids: ["2026-11-28-a1", "c1", "i1"],
     });
     const tooMany: Drafts = {
       c1: { digest: "d2", value: { kind: "choice", options: ["a", "b", "c"] } },
@@ -135,7 +148,7 @@ describe("the Control Plane form", () => {
       { id: "t1", kind: "text", title: "Co dál?", contentDigest: "d3" },
     ]);
     const drafts: Drafts = {
-      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano", note: "" } },
+      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano" } },
       t1: { digest: "d3", value: { kind: "text", text: "zítra" } },
     };
     const reviewed = outgoingMessage(view, "x", drafts, true, 0)!;
@@ -156,7 +169,7 @@ describe("the Control Plane form", () => {
     expect(view.sections[0]!.items[0]!.kind).toBe("decision");
     expect(outgoingMessage(view, "x", {}, true, 0)).toBeNull();
     const on: Drafts = {
-      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano", note: "" } },
+      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano" } },
     };
     expect(outgoingMessage(view, "x", on, true, 0)?.text).toContain(
       "- [2026-11-28-a1] Oprava: ano.",

@@ -240,19 +240,29 @@ export function groupedItems(section: FormSection): ReadonlyArray<{
 }
 
 export type DraftValue =
-  | { readonly kind: "decision"; readonly option: string | null; readonly note: string }
+  | { readonly kind: "decision"; readonly option: string | null }
   | { readonly kind: "choice"; readonly options: ReadonlyArray<string> }
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "reversible"; readonly keep: boolean | null };
 
-/** An answer in progress, bound to exactly the item content it answers. */
+/** An answer in progress, bound to exactly the item content it answers: a choice, the person's
+ * own text, or both. */
 export interface Draft {
   readonly digest: string;
-  readonly value: DraftValue;
+  readonly value?: DraftValue;
+  readonly own?: string;
 }
 export type Drafts = Readonly<Record<string, Draft>>;
 
-const isAnswerable = (item: FormItem): boolean => item.kind !== "info" && !item.done;
+const isAnswerable = (item: FormItem): boolean => !item.done;
+
+// A decision's note from before every item had its own text becomes that text.
+const withOwn = (draft: Draft): Draft => {
+  const note: unknown = (draft.value as { readonly note?: unknown } | undefined)?.note;
+  return draft.own === undefined && typeof note === "string" && note.length > 0
+    ? { ...draft, own: note }
+    : draft;
+};
 
 /**
  * The drafts that still apply to a form: the same item id with the same content digest. Anything
@@ -267,9 +277,9 @@ export function draftsFor(form: ControlPlaneFormView, drafts: Drafts): Drafts {
         draft &&
         isAnswerable(item) &&
         draft.digest === item.contentDigest &&
-        draft.value.kind === item.kind
+        (draft.value === undefined || draft.value.kind === item.kind)
       )
-        kept[item.id] = draft;
+        kept[item.id] = withOwn(draft);
     }
   return kept;
 }
@@ -292,9 +302,7 @@ function answerOf(
     case "decision": {
       if (value.kind !== "decision") return null;
       const option = item.options.find((candidate) => candidate.id === value.option);
-      if (!option) return null;
-      const note = item.note ? value.note.trim() : "";
-      return note ? `${said(option)} ${czech ? "Poznámka" : "Note"}: ${note}` : said(option);
+      return option ? said(option) : null;
     }
     case "choice": {
       if (value.kind !== "choice") return null;
@@ -339,9 +347,19 @@ export function draftsAfterSend(current: Drafts, sent: Outgoing): Drafts {
   return left;
 }
 
+const ownOnly = (item: FormItem, czech: boolean) =>
+  czech
+    ? `${item.title}: bez volby, jen vlastní text.`
+    : `${item.title}: no option, own text only.`;
+
+// The person's words go on their own line under the item, verbatim; later lines are indented so
+// they stay with it and cannot be read as an option's sentence.
+const ownLine = (own: string, czech: boolean) =>
+  `  ${czech ? "Vlastní text" : "Own text"}: ${own.split("\n").join("\n    ")}`;
+
 /**
  * The one message "Potvrdit" sends: the revision, then a line per answered item with its id and
- * answer. Null while nothing is answered.
+ * answer, and the person's own text on a line under it. Null while nothing is answered.
  */
 export function outgoingMessage(
   form: ControlPlaneFormView,
@@ -359,8 +377,10 @@ export function outgoingMessage(
       const draft = drafts[item.id];
       if (!draft || draft.digest !== item.contentDigest) continue;
       const answer = answerOf(item, draft.value, czech, now);
-      if (answer === null) continue;
-      lines.push(`- [${item.id}] ${answer}`);
+      const own = (draft.own ?? "").trim();
+      if (answer === null && own === "") continue;
+      lines.push(`- [${item.id}] ${answer ?? ownOnly(item, czech)}`);
+      if (own !== "") lines.push(ownLine(own, czech));
       ids.push(item.id);
       used[item.id] = draft;
     }
