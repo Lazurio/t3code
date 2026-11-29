@@ -72,9 +72,32 @@ export type FormItem =
       /** The server's digest of recipient, channel, subject, attachments and text: what an
        * approval binds to. */
       readonly messageDigest: string;
+    })
+  | (FormItemBase & {
+      readonly kind: "irreversible";
+      /** The exact sentence of the step, the one an approval names. */
+      readonly action: string;
+      readonly category: IrreversibleCategory;
+      /** How long an exception or an access lasts. */
+      readonly expiresAt?: string;
     });
 
 export type MessageChannel = "whatsapp" | "email" | "teams" | "github" | "other";
+export type IrreversibleCategory =
+  | "delete"
+  | "payment"
+  | "publish"
+  | "server"
+  | "exception"
+  | "access";
+const CATEGORIES: ReadonlySet<unknown> = new Set([
+  "delete",
+  "payment",
+  "publish",
+  "server",
+  "exception",
+  "access",
+]);
 const CHANNELS: ReadonlySet<unknown> = new Set(["whatsapp", "email", "teams", "github", "other"]);
 
 export interface FormSection {
@@ -137,7 +160,8 @@ const ANSWERED: ReadonlySet<unknown> = new Set([
 ]);
 const DRAWN_AS_INFO: ReadonlySet<unknown> = new Set(["irreversible", "message", "metric"]);
 
-/** One item; a known kind this cut does not answer (irreversible, message, metric) reads as info. */
+/** One item; a known kind this cut does not draw (metric), or one that lost what it needs, reads
+ * as info. */
 function itemOf(value: unknown): FormItem | null {
   const item = record(value);
   if (!item || !isText(item.id) || !isText(item.title) || !isText(item.contentDigest)) return null;
@@ -230,6 +254,17 @@ function itemOf(value: unknown): FormItem | null {
         messageDigest: item.messageDigest,
       };
     }
+    case "irreversible": {
+      if (!isText(item.action) || !CATEGORIES.has(item.category)) break;
+      const expiresAt = optionalText(item.expiresAt);
+      return {
+        ...base,
+        kind: "irreversible",
+        action: item.action,
+        category: item.category as IrreversibleCategory,
+        ...(expiresAt && !Number.isNaN(Date.parse(expiresAt)) ? { expiresAt } : {}),
+      };
+    }
   }
   // The server refuses any other kind, so one here comes from no form it accepted.
   if (!DRAWN_AS_INFO.has(item.kind) && !ANSWERED.has(item.kind)) return null;
@@ -293,7 +328,9 @@ export type DraftValue =
       readonly kind: "message";
       readonly choice: "approve" | "edit" | "reject";
       readonly text: string;
-    };
+    }
+  /** An irreversible step: approved on exactly its sentence, or rejected. */
+  | { readonly kind: "irreversible"; readonly choice: "approve" | "reject" };
 
 /** An answer in progress, bound to exactly the item content it answers: a choice, the person's
  * own text, or both. */
@@ -429,6 +466,16 @@ function answerOf(
         czech ? "Nové znění" : "New wording"
       }:\n    ${value.text.split("\n").join("\n    ")}`;
     }
+    case "irreversible": {
+      if (value.kind !== "irreversible") return null;
+      // The item's digest names the step shown: its sentence, category and duration.
+      const digest = `${czech ? "otisk" : "digest"} ${item.contentDigest}`;
+      if (value.choice === "reject")
+        return `${item.title}: ${czech ? "Zamítnout nevratný krok" : "Reject the irreversible step"} (${digest}).`;
+      return `${item.title}: ${czech ? "Schválit nevratný krok" : "Approve the irreversible step"} (${digest}). ${
+        czech ? "Krok" : "Step"
+      }:\n    ${item.action.split("\n").join("\n    ")}`;
+    }
   }
   return null;
 }
@@ -443,6 +490,19 @@ export interface Outgoing {
   /** Every message to people this send approves, with the full wording it approves, so "Co se
    * odešle" shows it whole beside the lines. */
   readonly wordings: ReadonlyArray<ApprovedWording>;
+  /** The irreversible step this send answers, whole: it goes alone (`held`). */
+  readonly step: AnsweredStep | null;
+  /** Answers kept for the next send because an irreversible step goes alone. */
+  readonly held: number;
+}
+
+export interface AnsweredStep {
+  readonly id: string;
+  readonly title: string;
+  readonly action: string;
+  readonly category: IrreversibleCategory;
+  readonly expiresAt?: string;
+  readonly approved: boolean;
 }
 
 export interface ApprovedWording {
@@ -485,7 +545,9 @@ const ownLine = (own: string, czech: boolean) =>
 
 /**
  * The one message "Potvrdit" sends: the revision, then a line per answered item with its id and
- * answer, and the person's own text on a line under it. Null while nothing is answered.
+ * answer, and the person's own text on a line under it. An answered irreversible step goes alone,
+ * the first in reading order, and the other answers wait for the next send. Null while nothing is
+ * answered.
  */
 export function outgoingMessage(
   form: ControlPlaneFormView,
@@ -494,11 +556,12 @@ export function outgoingMessage(
   czech: boolean,
   now: number,
 ): Outgoing | null {
-  const lines: Array<string> = [];
-  const ids: Array<string> = [];
-  const wordings: Array<ApprovedWording> = [];
-  const saidOf: Record<string, string> = {};
-  const used: Record<string, Draft> = {};
+  const answered: Array<{
+    readonly item: FormItem;
+    readonly draft: Draft;
+    readonly answer: string | null;
+    readonly lines: string;
+  }> = [];
   for (const section of form.sections)
     for (const item of section.items) {
       if (!isAnswerable(item)) continue;
@@ -511,32 +574,60 @@ export function outgoingMessage(
       if (answer === null && !said) continue;
       const itemLines = [`- [${item.id}] ${answer ?? ownOnly(item, czech)}`];
       if (said) itemLines.push(ownLine(own, czech));
-      lines.push(...itemLines);
-      saidOf[item.id] = itemLines.join("\n");
-      if (item.kind === "message" && draft.value?.kind === "message" && answer !== null) {
-        const value = draft.value;
-        if (value.choice !== "reject")
-          wordings.push({
-            id: item.id,
-            title: item.title,
-            to: item.to,
-            toKind: item.toKind,
-            channel: item.channel,
-            ...(item.subject ? { subject: item.subject } : {}),
-            attachments: item.attachments,
-            ...(item.sendWhen ? { sendWhen: item.sendWhen } : {}),
-            text: value.choice === "edit" ? value.text : item.text,
-            edited: value.choice === "edit",
-          });
-      }
-      ids.push(item.id);
-      used[item.id] = draft;
+      answered.push({ item, draft, answer, lines: itemLines.join("\n") });
     }
-  if (lines.length === 0) return null;
+  if (answered.length === 0) return null;
+  const irreversible = answered.find(
+    ({ item, answer }) => item.kind === "irreversible" && answer !== null,
+  );
+  const going = irreversible ? [irreversible] : answered;
+  const wordings: Array<ApprovedWording> = [];
+  const saidOf: Record<string, string> = {};
+  const used: Record<string, Draft> = {};
+  for (const { item, draft, answer, lines } of going) {
+    saidOf[item.id] = lines;
+    used[item.id] = draft;
+    if (item.kind === "message" && draft.value?.kind === "message" && answer !== null) {
+      const value = draft.value;
+      if (value.choice !== "reject")
+        wordings.push({
+          id: item.id,
+          title: item.title,
+          to: item.to,
+          toKind: item.toKind,
+          channel: item.channel,
+          ...(item.subject ? { subject: item.subject } : {}),
+          attachments: item.attachments,
+          ...(item.sendWhen ? { sendWhen: item.sendWhen } : {}),
+          text: value.choice === "edit" ? value.text : item.text,
+          edited: value.choice === "edit",
+        });
+    }
+  }
+  const stepItem = irreversible?.item;
+  const step: AnsweredStep | null =
+    stepItem?.kind === "irreversible" && irreversible?.draft.value?.kind === "irreversible"
+      ? {
+          id: stepItem.id,
+          title: stepItem.title,
+          action: stepItem.action,
+          category: stepItem.category,
+          ...(stepItem.expiresAt ? { expiresAt: stepItem.expiresAt } : {}),
+          approved: irreversible.draft.value.choice === "approve",
+        }
+      : null;
   const head = czech
     ? `Odpovědi z Control Plane (${form.title}, revize ${form.revision}, ${revision}):`
     : `Answers from the Control Plane (${form.title}, revision ${form.revision}, ${revision}):`;
-  return { text: [head, ...lines].join("\n"), ids, said: saidOf, drafts: used, wordings };
+  return {
+    text: [head, ...going.map(({ lines }) => lines)].join("\n"),
+    ids: going.map(({ item }) => item.id),
+    said: saidOf,
+    drafts: used,
+    wordings,
+    step,
+    held: answered.length - going.length,
+  };
 }
 
 /** The next moment a reversible item stops offering "Vrátit", so the open form updates then. */
@@ -670,6 +761,8 @@ export function awaitsBuddy(item: FormItem, draft: Draft): boolean {
       return value.keep === null;
     case "message":
       return value.choice === "edit";
+    case "irreversible":
+      return false;
   }
 }
 

@@ -42,6 +42,7 @@ import {
   sentAfter,
   settledItems,
   type MessageChannel,
+  type IrreversibleCategory,
   textParts,
   withChange,
   groupedItems,
@@ -88,6 +89,21 @@ const TEXT = {
     approve: "Schválit znění",
     edit: "Upravit",
     reject: "Zamítnout",
+    irreversible: "Nevratné",
+    categories: {
+      delete: "Smazání",
+      payment: "Platba",
+      publish: "Zveřejnění",
+      server: "Server",
+      exception: "Výjimka",
+      access: "Přístup",
+    },
+    lastsUntil: "Platí do",
+    approveStep: "Schválit",
+    stepToApprove: "Nevratný krok ke schválení",
+    stepToReject: "Nevratný krok k zamítnutí",
+    held: (n: number) =>
+      `Nevratný krok se odešle sám. ${n === 1 ? "Další odpověď zůstává" : n < 5 ? `Další ${n} odpovědi zůstávají` : `Dalších ${n} odpovědí zůstává`} na další odeslání.`,
     edited: "Upravené znění",
     wholeWording: "Celé znění",
     shorterWording: "Zkrátit",
@@ -148,6 +164,21 @@ const TEXT = {
     approve: "Approve the wording",
     edit: "Edit",
     reject: "Reject",
+    irreversible: "Irreversible",
+    categories: {
+      delete: "Deletion",
+      payment: "Payment",
+      publish: "Publication",
+      server: "Server",
+      exception: "Exception",
+      access: "Access",
+    },
+    lastsUntil: "Lasts until",
+    approveStep: "Approve",
+    stepToApprove: "Irreversible step to approve",
+    stepToReject: "Irreversible step to reject",
+    held: (n: number) =>
+      `The irreversible step goes alone. ${n === 1 ? "One more answer waits" : `${n} more answers wait`} for the next send.`,
     edited: "Edited wording",
     wholeWording: "Whole wording",
     shorterWording: "Shorten",
@@ -395,6 +426,21 @@ export function LazurioControlPlaneForm(props: {
             <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 font-sans text-sm wrap-anywhere">
               {reviewed.text}
             </pre>
+            {reviewed.step ? (
+              <section
+                aria-label={`${reviewed.step.approved ? words.stepToApprove : words.stepToReject}: ${reviewed.step.title}`}
+                className="flex flex-col gap-1 rounded-md border border-destructive/48 border-l-4 border-l-destructive p-3"
+              >
+                <h3 className="font-medium text-sm">
+                  {reviewed.step.approved ? words.stepToApprove : words.stepToReject}:{" "}
+                  {reviewed.step.title}
+                </h3>
+                <IrreversibleStep step={reviewed.step} now={now} words={words} />
+              </section>
+            ) : null}
+            {reviewed.held > 0 ? (
+              <p className="text-muted-foreground text-sm">{words.held(reviewed.held)}</p>
+            ) : null}
             {/* Every wording this send approves, whole: what is approved is what is seen. */}
             {reviewed.wordings.map((wording) => (
               <section
@@ -547,7 +593,12 @@ function FormItemCard(props: {
   readonly setOther: (other: boolean) => void;
 }) {
   const { item, words } = props;
-  const tone = item.kind === "info" && item.tone ? TONE[item.tone] : "";
+  const tone =
+    item.kind === "irreversible"
+      ? TONE.bad
+      : item.kind === "info" && item.tone
+        ? TONE[item.tone]
+        : "";
   return (
     <article
       aria-label={item.title}
@@ -565,6 +616,11 @@ function FormItemCard(props: {
           <DueMark at={item.deadlineAt} item={item} now={props.now} words={words} />
         ) : null}
         {item.done ? <span className="text-muted-foreground text-xs">{words.done}</span> : null}
+        {item.kind === "irreversible" ? (
+          <span className="rounded-sm bg-destructive/12 px-1.5 py-0.5 font-medium text-destructive text-xs">
+            {words.irreversible}
+          </span>
+        ) : null}
         {props.waiting ? (
           <span className="text-muted-foreground text-xs" data-lazurio-control-plane-waiting="">
             {words.waiting}
@@ -616,6 +672,9 @@ function FormItemCard(props: {
         </div>
       ) : null}
       {item.kind === "message" ? <MessageWording item={item} words={words} /> : null}
+      {item.kind === "irreversible" ? (
+        <IrreversibleStep step={item} now={props.now} words={words} />
+      ) : null}
       {item.kind === "reversible" ? (
         <div className="flex flex-col gap-1 text-sm">
           <p className="whitespace-pre-wrap wrap-anywhere">{item.what}</p>
@@ -752,6 +811,32 @@ function MessageHeader(props: {
         </>
       ) : null}
     </dl>
+  );
+}
+
+/** An irreversible step as it would be done: its kind, its exact sentence whole, and how long an
+ * exception or an access lasts. */
+function IrreversibleStep(props: {
+  readonly step: {
+    readonly action: string;
+    readonly category: IrreversibleCategory;
+    readonly expiresAt?: string;
+  };
+  readonly now: number;
+  readonly words: Words;
+}) {
+  const { step, words } = props;
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <p className="text-muted-foreground">{words.categories[step.category]}</p>
+      <p className="whitespace-pre-wrap font-medium wrap-anywhere">{step.action}</p>
+      {step.expiresAt ? (
+        <p className="text-muted-foreground">
+          {words.lastsUntil}:{" "}
+          <time dateTime={step.expiresAt}>{formTime(step.expiresAt, words.locale, props.now)}</time>
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -1148,6 +1233,28 @@ function ItemAnswer(props: {
               value={value.text}
             />
           ) : null}
+        </div>
+      );
+    }
+    case "irreversible": {
+      const choice = draft?.kind === "irreversible" ? draft.choice : null;
+      const option = (next: "approve" | "reject", label: string) => (
+        <Button
+          aria-checked={choice === next}
+          className="w-full justify-start"
+          onClick={() => setDraft(choice === next ? null : { kind: "irreversible", choice: next })}
+          role="radio"
+          size="sm-multiline"
+          variant={choice === next ? (next === "approve" ? "destructive" : "default") : "outline"}
+        >
+          {label}
+        </Button>
+      );
+      return (
+        <div aria-label={item.title} className="flex flex-col gap-2" role="radiogroup">
+          {option("approve", words.approveStep)}
+          {option("reject", words.reject)}
+          {otherOption("radio", "sm-multiline")}
         </div>
       );
     }
