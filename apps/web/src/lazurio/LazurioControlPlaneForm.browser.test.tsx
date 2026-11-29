@@ -113,6 +113,49 @@ describe("the Control Plane form in a real browser", () => {
     await expect.element(screen.getByRole("button", { name: "Kopírovat" }).first()).toBeVisible();
   });
 
+  it("folds what went into Vyřízeno at the end, and Answer again opens it with that answer", async () => {
+    const threadId = "thread-buddy-settled";
+    // An answer that went for exactly item 0's content, as the form stored it after a send.
+    const key = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        "2026-11-28-a0": {
+          digest: "d0",
+          at: "2026-11-29T09:00:00Z",
+          said: "- [2026-11-28-a0] Sent answer",
+          draft: { digest: "d0", value: { kind: "decision", option: "b" } },
+        },
+      }),
+    );
+    using _forget = { [Symbol.dispose]: () => localStorage.removeItem(key) };
+    await page.viewport(390, 844);
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-0000000c-0000-4000-8000-00000000000c-form",
+        title: "Control Plane",
+        revision: "rev-c",
+        form: worstForm(),
+      }),
+    );
+    await using screen = await render(
+      <div style={{ height: 844, width: "100%" }}>
+        <LazurioControlPlaneForm
+          threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+        />
+      </div>,
+      { router: false },
+    );
+    expect(screen.container.querySelectorAll("article")).toHaveLength(119);
+    const settled = screen.getByText("Settled (1)");
+    await userEvent.click(settled);
+    await expect.element(screen.getByText("- [2026-11-28-a0] Sent answer")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Answer again" }));
+    await vi.waitFor(() => expect(screen.container.querySelectorAll("article")).toHaveLength(120));
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
   it.each([
     ["a minute after the form opened", "2026-11-28T12:01:00Z", 0, 1, 61_000],
     // Over a browser timeout's 2^31 - 1 ms: the form reaches it in steps of a day.

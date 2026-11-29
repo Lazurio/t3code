@@ -32,6 +32,11 @@ import {
   expiryTimerDelay,
   formTime,
   normalizeDrafts,
+  reopened,
+  type Sent,
+  type SentAnswers,
+  sentAfter,
+  settledItems,
   textParts,
   withChange,
   groupedItems,
@@ -67,6 +72,10 @@ const TEXT = {
     until: "Vrátit jde do",
     locale: "cs",
     done: "Vyřízeno",
+    settled: (n: number) => `Vyřízeno (${n})`,
+    sentAt: "Odesláno",
+    closedByBuddy: "Uzavřel Buddy",
+    answerAgain: "Odpovědět znovu",
     copy: "Kopírovat",
     copied: "Zkopírováno",
     pick: (min: number, max: number) => (min === max ? `Vyberte ${min}` : `Vyberte ${min}–${max}`),
@@ -98,6 +107,10 @@ const TEXT = {
     until: "Revertible until",
     locale: "en",
     done: "Done",
+    settled: (n: number) => `Settled (${n})`,
+    sentAt: "Sent",
+    closedByBuddy: "Closed by Buddy",
+    answerAgain: "Answer again",
     copy: "Copy",
     copied: "Copied",
     pick: (min: number, max: number) => (min === max ? `Pick ${min}` : `Pick ${min}–${max}`),
@@ -148,6 +161,37 @@ function setDrafts(thread: string, drafts: Drafts) {
   for (const listener of draftListeners) listener();
 }
 
+// The answers that went, per thread, beside the drafts and with the same listeners.
+const sentKey = (thread: string) => `lazurio:control-plane-sent:v1:${thread}`;
+const sentByThread = new Map<string, SentAnswers>();
+const NOTHING_SENT: SentAnswers = {};
+
+function sentOf(thread: string): SentAnswers {
+  if (!sentByThread.has(thread)) {
+    let read: SentAnswers = NOTHING_SENT;
+    try {
+      const value: unknown = JSON.parse(localStorage.getItem(sentKey(thread)) ?? "null");
+      if (typeof value === "object" && value !== null && !Array.isArray(value))
+        read = value as SentAnswers;
+    } catch {
+      // Unreadable storage: nothing went, as far as this page knows.
+    }
+    sentByThread.set(thread, read);
+  }
+  return sentByThread.get(thread) ?? NOTHING_SENT;
+}
+
+function setSent(thread: string, sent: SentAnswers) {
+  sentByThread.set(thread, sent);
+  try {
+    if (Object.keys(sent).length === 0) localStorage.removeItem(sentKey(thread));
+    else localStorage.setItem(sentKey(thread), JSON.stringify(sent));
+  } catch {
+    // Without storage "Vyřízeno" lasts until the page reloads.
+  }
+  for (const listener of draftListeners) listener();
+}
+
 const subscribeDrafts = (listener: () => void) => {
   draftListeners.add(listener);
   return () => draftListeners.delete(listener);
@@ -167,8 +211,14 @@ export function LazurioControlPlaneForm(props: {
   const stored = useSyncExternalStore(subscribeDrafts, () =>
     thread === null ? EMPTY : draftsOf(thread),
   );
+  const storedSent = useSyncExternalStore(subscribeDrafts, () =>
+    thread === null ? NOTHING_SENT : sentOf(thread),
+  );
+  // What went for exactly this content is settled; the rest is open and answered below.
+  const split = form === null ? null : settledItems(form, storedSent);
+  const open = split?.open ?? null;
   // Only answers to exactly the content shown now count; the rest is dropped on the next change.
-  const drafts = form === null ? EMPTY : draftsFor(form, stored);
+  const drafts = open === null ? EMPTY : draftsFor(open, stored);
   // The exact message "Co se odešle" showed; "Potvrdit" sends only that one.
   const [reviewed, setReviewed] = useState<Outgoing | null>(null);
   const [status, setStatus] = useState<"idle" | "sent" | "failed" | "changed">("idle");
@@ -190,21 +240,21 @@ export function LazurioControlPlaneForm(props: {
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
 
   const review = useStableCallback(() => {
-    if (snapshot === null || form === null) return;
+    if (snapshot === null || open === null) return;
     const at = Date.now();
     setNow(at);
-    const message = outgoingMessage(form, snapshot.revision, drafts, czech, at);
+    const message = outgoingMessage(open, snapshot.revision, drafts, czech, at);
     // Nothing left to send (a "Vrátit" ran out at this moment): the form says so at the item.
     setStatus(message === null ? "changed" : "idle");
     setReviewed(message);
   });
 
   const send = useStableCallback(async () => {
-    if (threadRef === null || thread === null || snapshot === null || form === null) return;
+    if (threadRef === null || thread === null || snapshot === null || open === null) return;
     if (reviewed === null || isSending(thread)) return;
     // Checked again at the click: if the answers give another message now (a reversible item
     // expired, a new revision arrived), the person reviews the new one before anything is sent.
-    const current = outgoingMessage(form, snapshot.revision, drafts, czech, Date.now());
+    const current = outgoingMessage(open, snapshot.revision, drafts, czech, Date.now());
     if (!confirmable(reviewed, current)) {
       setReviewed(current);
       setStatus("changed");
@@ -230,15 +280,23 @@ export function LazurioControlPlaneForm(props: {
       setStatus("failed");
       return;
     }
+    setSent(thread, sentAfter(sentOf(thread), outgoing, new Date().toISOString()));
     setDrafts(thread, draftsAfterSend(draftsOf(thread), outgoing));
     setReviewed(null);
     setStatus("sent");
   });
 
-  if (threadRef === null || thread === null || snapshot === null || form === null)
+  if (threadRef === null || thread === null || snapshot === null || split === null || open === null)
     return <p className="p-4 text-muted-foreground text-sm">{words.loading}</p>;
 
-  const outgoing = outgoingMessage(form, snapshot.revision, drafts, czech, now);
+  const outgoing = outgoingMessage(open, snapshot.revision, drafts, czech, now);
+  const answerAgain = (id: string) => {
+    if (sending) return;
+    const next = reopened(sentOf(thread), draftsOf(thread), id);
+    setStatus("idle");
+    setDrafts(thread, next.drafts);
+    setSent(thread, next.sent);
+  };
   const setDraft = (item: FormItem, change: DraftChange) => {
     if (sending) return;
     const next = withChange(drafts, item, change);
@@ -257,7 +315,15 @@ export function LazurioControlPlaneForm(props: {
             </pre>
           </section>
         ) : (
-          <FormBody form={form} drafts={drafts} words={words} now={now} setDraft={setDraft} />
+          <>
+            <FormBody form={open} drafts={drafts} words={words} now={now} setDraft={setDraft} />
+            <SettledSection
+              answerAgain={answerAgain}
+              now={now}
+              settled={split.settled}
+              words={words}
+            />
+          </>
         )}
       </div>
       <div
@@ -509,6 +575,54 @@ function LinkedText({ text }: { readonly text: string }) {
     ) : (
       part.text
     ),
+  );
+}
+
+/** Answered and closed items, folded at the form's end: what went and when, and a way back. */
+function SettledSection(props: {
+  readonly settled: ReadonlyArray<{ readonly item: FormItem; readonly sent: Sent | null }>;
+  readonly words: Words;
+  readonly now: number;
+  readonly answerAgain: (id: string) => void;
+}) {
+  const { settled, words } = props;
+  if (settled.length === 0) return null;
+  return (
+    <details className="mx-4 mb-4 rounded-lg border" data-lazurio-control-plane-settled>
+      <summary className="cursor-pointer px-3 py-2 font-medium text-muted-foreground text-sm">
+        {words.settled(settled.length)}
+      </summary>
+      <ul className="flex flex-col gap-3 border-t p-3">
+        {settled.map(({ item, sent }) => (
+          <li className="flex min-w-0 flex-col gap-1" key={item.id}>
+            <span className="text-balance font-medium text-sm wrap-anywhere">{item.title}</span>
+            <span className="text-muted-foreground text-xs">
+              {sent === null ? (
+                words.closedByBuddy
+              ) : (
+                <>
+                  {words.sentAt}{" "}
+                  <time dateTime={sent.at}>{formTime(sent.at, words.locale, props.now)}</time>
+                </>
+              )}
+            </span>
+            {sent === null ? null : (
+              <>
+                <p className="whitespace-pre-wrap text-sm wrap-anywhere">{sent.said}</p>
+                <Button
+                  className="self-start"
+                  onClick={() => props.answerAgain(item.id)}
+                  size="sm"
+                  variant="outline"
+                >
+                  {words.answerAgain}
+                </Button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

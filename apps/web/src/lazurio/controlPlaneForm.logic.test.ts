@@ -12,6 +12,9 @@ import {
   outgoingMessage,
   normalizeDrafts,
   parseControlPlaneForm,
+  reopened,
+  sentAfter,
+  settledItems,
   textParts,
   withChange,
 } from "./controlPlaneForm.logic";
@@ -260,5 +263,37 @@ describe("the Control Plane form", () => {
     expect(textParts("http://example.com javascript:alert(1)")).toEqual([
       { text: "http://example.com javascript:alert(1)" },
     ]);
+  });
+
+  it("settles what went for exactly this content and what Buddy closed, and opens it again", () => {
+    const view = form([
+      decision,
+      { id: "i1", kind: "info", title: "Běží zálohy", contentDigest: "d4" },
+      { id: "x1", kind: "info", title: "Hotovo", contentDigest: "d5", state: "done" },
+    ]);
+    const drafts: Drafts = {
+      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano" }, own: "dnes" },
+    };
+    const message = outgoingMessage(view, "x", drafts, true, 0)!;
+    const sent = sentAfter({}, message, "2026-11-29T09:00:00Z");
+    expect(sent["2026-11-28-a1"]).toMatchObject({
+      digest: "d1",
+      at: "2026-11-29T09:00:00Z",
+      said: "- [2026-11-28-a1] Ano, nejdřív oprava.\n  Vlastní text: dnes",
+    });
+    const split = settledItems(view, sent);
+    expect(split.open.sections[0]!.items.map((item) => item.id)).toEqual(["i1"]);
+    expect(split.settled.map(({ item, sent: went }) => [item.id, went !== null])).toEqual([
+      ["2026-11-28-a1", true],
+      ["x1", false],
+    ]);
+    // Buddy changed the item: it is open again and the old answer is forgotten.
+    const changed = settledItems(form([{ ...decision, contentDigest: "d1b" }]), sent);
+    expect(changed.settled).toEqual([]);
+    expect(changed.sent).toEqual({});
+    // "Odpovědět znovu": open again with the answer that went.
+    const again = reopened(sent, {}, "2026-11-28-a1");
+    expect(again.sent).toEqual({});
+    expect(again.drafts["2026-11-28-a1"]).toEqual(drafts["2026-11-28-a1"]);
   });
 });
