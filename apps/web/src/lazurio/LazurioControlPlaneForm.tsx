@@ -50,7 +50,8 @@ const TEXT = {
         ? "Zatím nic nevyplněno"
         : `Připraveno: ${n} ${new Intl.PluralRules("cs").select(n) === "one" ? "odpověď" : n < 5 ? "odpovědi" : "odpovědí"}`,
     recommended: "doporučeno",
-    note: "Poznámka (nepovinná)",
+    own: "Vlastní odpověď nebo poznámka",
+    writeOwn: "Napsat vlastní odpověď",
     answer: "Vaše odpověď",
     keep: "Ponechat",
     revert: "Vrátit",
@@ -77,7 +78,8 @@ const TEXT = {
     ready: (n: number) =>
       n === 0 ? "Nothing filled in yet" : `Ready: ${n} ${n === 1 ? "answer" : "answers"}`,
     recommended: "recommended",
-    note: "Note (optional)",
+    own: "Your own answer or note",
+    writeOwn: "Write your own answer",
     answer: "Your answer",
     keep: "Keep",
     revert: "Revert",
@@ -221,11 +223,23 @@ export function LazurioControlPlaneForm(props: {
     return <p className="p-4 text-muted-foreground text-sm">{words.loading}</p>;
 
   const outgoing = outgoingMessage(form, snapshot.revision, drafts, czech, now);
-  const setDraft = (item: FormItem, value: DraftValue | null) => {
+  // A choice and the person's own text are kept together; an item with neither has no draft.
+  const setDraft = (
+    item: FormItem,
+    change: { readonly value: DraftValue | null } | { readonly own: string },
+  ) => {
     if (sending) return;
+    const before = drafts[item.id];
+    const value = "value" in change ? change.value : (before?.value ?? null);
+    const own = "own" in change ? change.own : (before?.own ?? "");
     const next: Record<string, Drafts[string]> = { ...drafts };
-    if (value === null) delete next[item.id];
-    else next[item.id] = { digest: item.contentDigest, value };
+    if (value === null && own === "") delete next[item.id];
+    else
+      next[item.id] = {
+        digest: item.contentDigest,
+        ...(value === null ? {} : { value }),
+        ...(own === "" ? {} : { own }),
+      };
     setStatus("idle");
     setDrafts(thread, next);
   };
@@ -290,7 +304,10 @@ function FormBody(props: {
   readonly drafts: Drafts;
   readonly words: Words;
   readonly now: number;
-  readonly setDraft: (item: FormItem, value: DraftValue | null) => void;
+  readonly setDraft: (
+    item: FormItem,
+    change: { readonly value: DraftValue | null } | { readonly own: string },
+  ) => void;
 }) {
   const { form, words } = props;
   const items = form.sections.reduce((sum, section) => sum + section.items.length, 0);
@@ -304,11 +321,13 @@ function FormBody(props: {
           {groupedItems(section).map(({ item, grouped }) => (
             <FormItemCard
               draft={props.drafts[item.id]?.value}
+              own={props.drafts[item.id]?.own ?? ""}
               grouped={grouped}
               item={item}
               key={item.id}
               now={props.now}
-              setDraft={(value) => props.setDraft(item, value)}
+              setDraft={(value) => props.setDraft(item, { value })}
+              setOwn={(own) => props.setDraft(item, { own })}
               words={words}
             />
           ))}
@@ -327,10 +346,12 @@ const TONE = {
 function FormItemCard(props: {
   readonly item: FormItem;
   readonly draft: DraftValue | undefined;
+  readonly own: string;
   readonly grouped: boolean;
   readonly words: Words;
   readonly now: number;
   readonly setDraft: (value: DraftValue | null) => void;
+  readonly setOwn: (own: string) => void;
 }) {
   const { item, words } = props;
   const tone = item.kind === "info" && item.tone ? TONE[item.tone] : "";
@@ -417,6 +438,10 @@ function FormItemCard(props: {
           words={words}
         />
       )}
+      {/* A text item's answer is already the person's own words. */}
+      {item.done || item.kind === "text" ? null : (
+        <OwnAnswer own={props.own} setOwn={props.setOwn} title={item.title} words={words} />
+      )}
     </article>
   );
 }
@@ -450,6 +475,38 @@ function CopyRow(props: {
   );
 }
 
+/** The person's own answer or note: folded to one line until opened, so a long form stays short. */
+function OwnAnswer(props: {
+  readonly own: string;
+  readonly title: string;
+  readonly words: Words;
+  readonly setOwn: (own: string) => void;
+}) {
+  const [opened, setOpened] = useState(false);
+  if (!opened && props.own === "")
+    return (
+      <Button
+        aria-expanded={false}
+        className="self-start"
+        onClick={() => setOpened(true)}
+        size="sm"
+        variant="ghost"
+      >
+        {props.words.writeOwn}
+      </Button>
+    );
+  return (
+    <Textarea
+      aria-label={`${props.words.own}: ${props.title}`}
+      autoFocus={opened && props.own === ""}
+      maxLength={2000}
+      onChange={(event) => props.setOwn(event.target.value)}
+      placeholder={props.words.own}
+      value={props.own}
+    />
+  );
+}
+
 function ItemAnswer(props: {
   readonly item: FormItem;
   readonly draft: DraftValue | undefined;
@@ -461,7 +518,7 @@ function ItemAnswer(props: {
   switch (item.kind) {
     case "decision": {
       const value =
-        draft?.kind === "decision" ? draft : { kind: "decision" as const, option: null, note: "" };
+        draft?.kind === "decision" ? draft : { kind: "decision" as const, option: null };
       // One option is a switch: on, it is sent; off, the item is not answered.
       const single = item.options.length === 1;
       return (
@@ -497,15 +554,6 @@ function ItemAnswer(props: {
               );
             })}
           </div>
-          {item.note ? (
-            <Textarea
-              aria-label={words.note}
-              maxLength={2000}
-              onChange={(event) => setDraft({ ...value, note: event.target.value })}
-              placeholder={words.note}
-              value={value.note}
-            />
-          ) : null}
         </div>
       );
     }

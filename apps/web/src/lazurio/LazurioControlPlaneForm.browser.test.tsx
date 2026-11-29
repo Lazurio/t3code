@@ -198,6 +198,13 @@ describe("the Control Plane form in a real browser", () => {
 
       const firstOption = screen.getByRole("radio", { name: new RegExp(long.trim()) }).first();
       await userEvent.click(firstOption);
+      // The own answer rests as one line and opens on a tap; on a phone its text is 16 px, so the
+      // browser does not zoom into it.
+      await userEvent.click(screen.getByRole("button", { name: "Write your own answer" }).first());
+      const own = screen.getByRole("textbox", { name: /^Your own answer or note: 0\. / });
+      await expect.element(own).toHaveFocus();
+      await userEvent.type(own, "Step 2 passed with a warning.");
+      if (width < 640) expect(getComputedStyle(own.element()).fontSize).toBe("16px");
       const review = screen.getByRole("button", { name: "What will be sent" });
       await expect.element(review).toBeEnabled();
       const bar = document.querySelector<HTMLElement>("[data-lazurio-control-plane-bar]")!;
@@ -218,6 +225,7 @@ describe("the Control Plane form in a real browser", () => {
       expect(sent).toMatch(
         /^Answers from the Control Plane \(.*, revision r7, rev-a\):\n- \[2026-11-28-a0\] Věta /,
       );
+      expect(sent).toMatch(/\n {2}Own text: Step 2 passed with a warning\.$/);
     },
   );
 });
