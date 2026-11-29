@@ -750,13 +750,10 @@ export function urgencyOf(item: FormItem, now: number, timeZone?: string): Urgen
   return dayOf(due, timeZone) === dayOf(now, timeZone) ? "today" : null;
 }
 
-/** The waiting items that press no more: their answer went and no new answer is drafted since. */
-export function answeredWaiting(
-  waiting: SentAnswers,
-  outgoing: Outgoing | null,
-): ReadonlyArray<string> {
-  const drafted = new Set(outgoing?.ids ?? []);
-  return Object.keys(waiting).filter((id) => !drafted.has(id));
+/** The waiting items that press no more: their answer went and nothing is drafted on them since,
+ * not even an incomplete answer. */
+export function answeredWaiting(waiting: SentAnswers, drafts: Drafts): ReadonlyArray<string> {
+  return Object.keys(waiting).filter((id) => drafts[id] === undefined);
 }
 
 /** The open items that press, in reading order, but those in `answered` (`answeredWaiting`). A
