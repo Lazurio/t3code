@@ -113,6 +113,62 @@ describe("the Control Plane form in a real browser", () => {
     await expect.element(screen.getByRole("button", { name: "Kopírovat" }).first()).toBeVisible();
   });
 
+  it("marks what is overdue or due today and counts what still needs an answer", async () => {
+    const threadId = "thread-buddy-pressing";
+    await page.viewport(390, 844);
+    // The form reads its clock as it mounts, so the clock is fake before the render.
+    using _timers = fakeTimers({ now: Date.parse("2026-11-29T10:00:00Z") });
+    const decisionDue = (id: string, deadlineAt: string) => ({
+      id,
+      kind: "decision",
+      title: `Rozhodnutí ${id}`,
+      contentDigest: id,
+      deadlineAt,
+      options: [{ id: "a", label: "Ano" }],
+    });
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-0000000d-0000-4000-8000-00000000000d-form",
+        title: "Control Plane",
+        revision: "rev-d",
+        form: {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "rev-d",
+          sections: [
+            {
+              id: "ceka",
+              title: "Čeká na vás",
+              items: [
+                decisionDue("p1", "2026-11-29T08:00:00Z"),
+                decisionDue("p2", "2026-11-29T15:00:00Z"),
+                decisionDue("p3", "2026-12-04T08:00:00Z"),
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await using screen = await render(
+      <div style={{ height: 844, width: "100%" }}>
+        <LazurioControlPlaneForm
+          threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+        />
+      </div>,
+      { router: false },
+    );
+    await expect.element(screen.getByText(/^Overdue · /)).toBeVisible();
+    await expect.element(screen.getByText(/^Today /)).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Pressing: 2 · Next pressing" }))
+      .toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Ano" }).first());
+    await expect
+      .element(screen.getByRole("button", { name: "Pressing: 1 · Next pressing" }))
+      .toBeVisible();
+  });
+
   it("folds what went into Vyřízeno at the end, and Answer again opens it with that answer", async () => {
     const threadId = "thread-buddy-settled";
     // An answer that went for exactly item 0's content, as the form stored it after a send.

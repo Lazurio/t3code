@@ -9,6 +9,7 @@ import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -32,6 +33,8 @@ import {
   expiryTimerDelay,
   formTime,
   normalizeDrafts,
+  pressingItems,
+  urgencyOf,
   reopened,
   type SettledItem,
   type SentAnswers,
@@ -73,6 +76,10 @@ const TEXT = {
     locale: "cs",
     done: "Vyřízeno",
     settled: (n: number) => `Vyřízeno (${n})`,
+    overdue: "Po termínu",
+    today: "Dnes",
+    pressing: (n: number) => `Spěchá: ${n}`,
+    nextPressing: "Další spěchající",
     sentAt: "Odesláno",
     closedByBuddy: "Uzavřel Buddy",
     answerAgain: "Odpovědět znovu",
@@ -108,6 +115,10 @@ const TEXT = {
     locale: "en",
     done: "Done",
     settled: (n: number) => `Settled (${n})`,
+    overdue: "Overdue",
+    today: "Today",
+    pressing: (n: number) => `Pressing: ${n}`,
+    nextPressing: "Next pressing",
     sentAt: "Sent",
     closedByBuddy: "Closed by Buddy",
     answerAgain: "Answer again",
@@ -298,6 +309,22 @@ export function LazurioControlPlaneForm(props: {
     return <p className="p-4 text-muted-foreground text-sm">{words.loading}</p>;
 
   const outgoing = outgoingMessage(open, snapshot.revision, drafts, czech, now);
+  // Items due today or overdue that have no answer yet; the bar steps through them in order.
+  const pressing = pressingItems(open, outgoing?.ids ?? [], now);
+  const nextPressing = () => {
+    const container = document.querySelector<HTMLElement>("[data-lazurio-control-plane-form]");
+    const items = pressing.flatMap((id) => {
+      const element = container?.querySelector<HTMLElement>(
+        `[data-lazurio-control-plane-item="${CSS.escape(id)}"]`,
+      );
+      return element ? [element] : [];
+    });
+    // The first pressing item below the top of the list, else the first one again.
+    const list = container?.firstElementChild?.getBoundingClientRect().top ?? 0;
+    const next =
+      items.find((element) => element.getBoundingClientRect().top > list + 8) ?? items[0];
+    next?.scrollIntoView({ block: "start" });
+  };
   const answerAgain = (id: string) => {
     if (sending) return;
     const next = reopened(sentOf(thread), draftsOf(thread), id);
@@ -338,6 +365,17 @@ export function LazurioControlPlaneForm(props: {
         className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-background px-4 pt-3"
         data-lazurio-control-plane-bar
       >
+        {/* Its own row above the bar, so a phone keeps the status and the button on one line. */}
+        {reviewed === null && pressing.length > 0 ? (
+          <Button
+            className="basis-full justify-start"
+            onClick={nextPressing}
+            size="sm"
+            variant="ghost"
+          >
+            {words.pressing(pressing.length)} · {words.nextPressing}
+          </Button>
+        ) : null}
         <span className="min-w-0 flex-1 text-muted-foreground text-sm" role="status">
           {sending
             ? words.sending
@@ -435,12 +473,16 @@ function FormItemCard(props: {
   return (
     <article
       aria-label={item.title}
+      data-lazurio-control-plane-item={item.id}
       className={`flex min-w-0 flex-col gap-2 rounded-lg border p-3 ${props.grouped ? "ml-3" : ""} ${tone ? `border-l-4 ${tone}` : ""} ${item.done ? "opacity-64" : ""}`}
     >
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
         <h3 className="min-w-0 text-balance font-medium text-base wrap-anywhere">{item.title}</h3>
         {item.deadline ? (
           <span className="text-muted-foreground text-xs">{item.deadline}</span>
+        ) : null}
+        {item.deadlineAt ? (
+          <DueMark at={item.deadlineAt} item={item} now={props.now} words={words} />
         ) : null}
         {item.done ? <span className="text-muted-foreground text-xs">{words.done}</span> : null}
       </div>
@@ -583,6 +625,39 @@ function LinkedText({ text }: { readonly text: string }) {
     ) : (
       part.text
     ),
+  );
+}
+
+/** When the item is due, marked when it is today or already past. */
+function DueMark(props: {
+  readonly item: FormItem;
+  readonly at: string;
+  readonly now: number;
+  readonly words: Words;
+}) {
+  const urgency = urgencyOf(props.item, props.now);
+  const time =
+    urgency === "today"
+      ? `${props.words.today} ${new Intl.DateTimeFormat(props.words.locale, {
+          hour: "numeric",
+          minute: "2-digit",
+        }).format(Date.parse(props.at))}`
+      : formTime(props.at, props.words.locale, props.now);
+  const label = urgency === "overdue" ? `${props.words.overdue} · ${time}` : time;
+  if (urgency === null)
+    return (
+      <time className="text-muted-foreground text-xs" dateTime={props.at}>
+        {label}
+      </time>
+    );
+  return (
+    <Badge
+      render={<time dateTime={props.at} />}
+      size="sm"
+      variant={urgency === "overdue" ? "error" : "warning"}
+    >
+      {label}
+    </Badge>
   );
 }
 
