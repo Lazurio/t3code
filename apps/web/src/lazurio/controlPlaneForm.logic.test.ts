@@ -291,6 +291,10 @@ describe("the Control Plane form", () => {
     const changed = settledItems(form([{ ...decision, contentDigest: "d1b" }]), sent);
     expect(changed.settled).toEqual([]);
     expect(changed.sent).toEqual({});
+    expect(split.settled.map(({ reopenable }) => reopenable)).toEqual([true, false]);
+    // Buddy closed an item that was answered: what went still shows, and it does not open again.
+    const closed = settledItems(form([{ ...decision, state: "done" }]), sent);
+    expect(closed.settled).toMatchObject([{ reopenable: false, sent: { digest: "d1" } }]);
     // "Odpovědět znovu": open again with the answer that went.
     const again = reopened(sent, {}, "2026-11-28-a1");
     expect(again.sent).toEqual({});

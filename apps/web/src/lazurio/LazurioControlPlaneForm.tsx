@@ -33,7 +33,7 @@ import {
   formTime,
   normalizeDrafts,
   reopened,
-  type Sent,
+  type SettledItem,
   type SentAnswers,
   sentAfter,
   settledItems,
@@ -217,6 +217,14 @@ export function LazurioControlPlaneForm(props: {
   // What went for exactly this content is settled; the rest is open and answered below.
   const split = form === null ? null : settledItems(form, storedSent);
   const open = split?.open ?? null;
+  // An answer whose item changed or went is forgotten for good, also across reloads, so it cannot
+  // settle the item again if its old content comes back.
+  const pruned =
+    split !== null && Object.keys(split.sent).length !== Object.keys(storedSent).length;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stores the pruned answers in the browser's storage, outside React
+  useEffect(() => {
+    if (thread !== null && split !== null && pruned) setSent(thread, split.sent);
+  }, [thread, split, pruned]);
   // Only answers to exactly the content shown now count; the rest is dropped on the next change.
   const drafts = open === null ? EMPTY : draftsFor(open, stored);
   // The exact message "Co se odešle" showed; "Potvrdit" sends only that one.
@@ -580,7 +588,7 @@ function LinkedText({ text }: { readonly text: string }) {
 
 /** Answered and closed items, folded at the form's end: what went and when, and a way back. */
 function SettledSection(props: {
-  readonly settled: ReadonlyArray<{ readonly item: FormItem; readonly sent: Sent | null }>;
+  readonly settled: ReadonlyArray<SettledItem>;
   readonly words: Words;
   readonly now: number;
   readonly answerAgain: (id: string) => void;
@@ -593,32 +601,32 @@ function SettledSection(props: {
         {words.settled(settled.length)}
       </summary>
       <ul className="flex flex-col gap-3 border-t p-3">
-        {settled.map(({ item, sent }) => (
+        {settled.map(({ item, sent, reopenable }) => (
           <li className="flex min-w-0 flex-col gap-1" key={item.id}>
             <span className="text-balance font-medium text-sm wrap-anywhere">{item.title}</span>
             <span className="text-muted-foreground text-xs">
-              {sent === null ? (
-                words.closedByBuddy
-              ) : (
+              {sent === null ? null : (
                 <>
                   {words.sentAt}{" "}
                   <time dateTime={sent.at}>{formTime(sent.at, words.locale, props.now)}</time>
                 </>
               )}
+              {sent !== null && item.done ? " · " : null}
+              {item.done ? words.closedByBuddy : null}
             </span>
             {sent === null ? null : (
-              <>
-                <p className="whitespace-pre-wrap text-sm wrap-anywhere">{sent.said}</p>
-                <Button
-                  className="self-start"
-                  onClick={() => props.answerAgain(item.id)}
-                  size="sm"
-                  variant="outline"
-                >
-                  {words.answerAgain}
-                </Button>
-              </>
+              <p className="whitespace-pre-wrap text-sm wrap-anywhere">{sent.said}</p>
             )}
+            {reopenable ? (
+              <Button
+                className="self-start"
+                onClick={() => props.answerAgain(item.id)}
+                size="sm"
+                variant="outline"
+              >
+                {words.answerAgain}
+              </Button>
+            ) : null}
           </li>
         ))}
       </ul>

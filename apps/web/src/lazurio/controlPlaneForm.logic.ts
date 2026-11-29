@@ -556,6 +556,13 @@ export function sentAfter(sent: SentAnswers, outgoing: Outgoing, at: string): Se
   return next;
 }
 
+export interface SettledItem {
+  readonly item: FormItem;
+  readonly sent: Sent | null;
+  /** "Odpovědět znovu" is offered: an answer went and Buddy has not closed the item. */
+  readonly reopenable: boolean;
+}
+
 /**
  * The form's items split for the person: open ones, and settled ones in "Vyřízeno": an answer that
  * went for exactly this content, or an item Buddy marked done. Buddy changing an item's content
@@ -566,11 +573,11 @@ export function settledItems(
   sent: SentAnswers,
 ): {
   readonly open: ControlPlaneFormView;
-  readonly settled: ReadonlyArray<{ readonly item: FormItem; readonly sent: Sent | null }>;
+  readonly settled: ReadonlyArray<SettledItem>;
   readonly sent: SentAnswers;
 } {
   const kept: Record<string, Sent> = {};
-  const settled: Array<{ readonly item: FormItem; readonly sent: Sent | null }> = [];
+  const settled: Array<SettledItem> = [];
   const sections = form.sections.map((section) => ({
     ...section,
     items: section.items.filter((item) => {
@@ -578,7 +585,8 @@ export function settledItems(
       const went = answer !== undefined && answer.digest === item.contentDigest ? answer : null;
       if (went) kept[item.id] = went;
       if (!item.done && went === null) return true;
-      settled.push({ item, sent: went });
+      // An item Buddy closed stays closed: what went for it shows, but it does not open again.
+      settled.push({ item, sent: went, reopenable: went !== null && !item.done });
       return false;
     }),
   }));
