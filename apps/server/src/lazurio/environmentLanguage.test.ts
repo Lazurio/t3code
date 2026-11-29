@@ -53,6 +53,11 @@ describe("the Environment's language", () => {
         const bare = NodePath.join(home, "bare");
         NodeFS.mkdirSync(bare);
         assert.strictEqual(yield* read(bare, home), undefined);
+        // Nor does any other Folder read the one two levels above it.
+        folderAt(NodePath.join(home, "srv"), "cs");
+        const nested = NodePath.join(home, "srv", "a", "b");
+        NodeFS.mkdirSync(nested, { recursive: true });
+        assert.strictEqual(yield* read(nested, home), undefined);
         // Without a configured Folder: ~/Lazurio.
         assert.strictEqual(yield* read(undefined, home), "en");
       }),
