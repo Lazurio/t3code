@@ -535,4 +535,78 @@ describe("the Control Plane form", () => {
     // An edit with no wording is no answer yet.
     expect(answer({ kind: "message", choice: "edit", text: "  " })).toBeNull();
   });
+
+  it("draws an irreversible step whole and sends it alone, approved or rejected on its digest", () => {
+    const step = {
+      id: "s1",
+      kind: "irreversible",
+      title: "Smazat zálohy Chatu",
+      contentDigest: "ds",
+      action: "Smaže zálohy Chatu z 27. 11.\nNejde vrátit.",
+      category: "delete",
+    };
+    const access = {
+      id: "s2",
+      kind: "irreversible",
+      title: "Přístup pro Alenu",
+      contentDigest: "da",
+      action: "Alena dostane čtení repozitáře Kompas.",
+      category: "access",
+      expiresAt: "2026-12-06T18:00:00Z",
+    };
+    const view = form([decision, step, access, { ...step, id: "s3", category: "unknown" }]);
+    const [, item, timed, broken] = view.sections[0]!.items;
+    expect(item).toMatchObject({ kind: "irreversible", category: "delete", action: step.action });
+    expect(timed).toMatchObject({ kind: "irreversible", expiresAt: "2026-12-06T18:00:00Z" });
+    // A category the server does not know cannot be approved: it reads as info.
+    expect(broken!.kind).toBe("info");
+    const drafts = {
+      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano" } },
+      s1: { digest: "ds", value: { kind: "irreversible", choice: "approve" } },
+    } as unknown as Drafts;
+    const approved = outgoingMessage(view, "x", drafts, true, 0)!;
+    // The step goes alone with its sentence word for word and its digest; the decision waits.
+    expect(approved.ids).toEqual(["s1"]);
+    expect(approved.text).toContain(
+      "- [s1] Smazat zálohy Chatu: Schválit nevratný krok (otisk ds). Krok:\n    Smaže zálohy Chatu z 27. 11.\n    Nejde vrátit.",
+    );
+    expect(approved.text).not.toContain("2026-11-28-a1");
+    expect(approved.held).toBe(1);
+    expect(approved.step).toMatchObject({ id: "s1", approved: true, category: "delete" });
+    // After it went, the decision is what is left to send.
+    const next = outgoingMessage(view, "x", draftsAfterSend(drafts, approved), true, 0)!;
+    expect(next.ids).toEqual(["2026-11-28-a1"]);
+    expect(next.step).toBeNull();
+    expect(next.held).toBe(0);
+    const rejected = outgoingMessage(
+      view,
+      "x",
+      {
+        s2: { digest: "da", value: { kind: "irreversible", choice: "reject" } },
+      } as unknown as Drafts,
+      true,
+      0,
+    )!;
+    expect(rejected.text).toContain(
+      "- [s2] Přístup pro Alenu: Zamítnout nevratný krok (otisk da).",
+    );
+    expect(rejected.step).toMatchObject({ approved: false });
+    // Own text on a step is no consent: it goes with the rest and waits for Buddy.
+    const asked = outgoingMessage(
+      view,
+      "x",
+      {
+        "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano" } },
+        s1: { digest: "ds", own: "Které zálohy přesně?" },
+      } as unknown as Drafts,
+      true,
+      0,
+    )!;
+    expect(asked.ids).toEqual(["2026-11-28-a1", "s1"]);
+    expect(asked.step).toBeNull();
+    expect(awaitsBuddy(item!, { digest: "ds", own: "Které zálohy přesně?" })).toBe(true);
+    expect(
+      awaitsBuddy(item!, { digest: "ds", value: { kind: "irreversible", choice: "approve" } }),
+    ).toBe(false);
+  });
 });
