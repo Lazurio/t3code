@@ -97,6 +97,7 @@ const TEXT = {
     until: "Vrátit jde do",
     locale: "cs",
     done: "Vyřízeno",
+    waiting: "Čeká na Buddyho",
     settled: (n: number) => `Vyřízeno (${n})`,
     overdue: "Po termínu",
     today: "Dnes",
@@ -156,6 +157,7 @@ const TEXT = {
     until: "Revertible until",
     locale: "en",
     done: "Done",
+    waiting: "Waiting for Buddy",
     settled: (n: number) => `Settled (${n})`,
     overdue: "Overdue",
     today: "Today",
@@ -356,7 +358,8 @@ export function LazurioControlPlaneForm(props: {
 
   const outgoing = outgoingMessage(open, snapshot.revision, drafts, czech, now);
   // Items due today or overdue that have no answer yet; the bar steps through them in order.
-  const pressing = pressingItems(open, outgoing?.ids ?? [], now);
+  // A draft not sent yet still presses; an answer that went and waits for Buddy does not.
+  const pressing = pressingItems(open, Object.keys(split.waiting), now);
   const nextPressing = () => {
     // The pressing item after the last one the bar went to, whatever the scroll allows.
     const id = nextPressingId(pressing, currentPressing);
@@ -414,6 +417,7 @@ export function LazurioControlPlaneForm(props: {
               form={open}
               now={now}
               setDraft={setDraft}
+              waiting={split.waiting}
               words={words}
             />
             <SettledSection
@@ -484,6 +488,8 @@ function FormBody(props: {
   readonly now: number;
   readonly current: string | null;
   readonly setDraft: (item: FormItem, change: DraftChange) => void;
+  /** Answers that went and wait for Buddy, by item id. */
+  readonly waiting: SentAnswers;
 }) {
   const { form, words } = props;
   const items = form.sections.reduce((sum, section) => sum + section.items.length, 0);
@@ -500,6 +506,7 @@ function FormBody(props: {
               own={props.drafts[item.id]?.own ?? ""}
               other={props.drafts[item.id]?.other === true}
               current={props.current === item.id}
+              waiting={props.waiting[item.id] !== undefined}
               grouped={grouped}
               item={item}
               key={item.id}
@@ -530,6 +537,8 @@ function FormItemCard(props: {
   readonly grouped: boolean;
   /** The item "Další spěchající" went to last. */
   readonly current: boolean;
+  /** Its answer went and waits for Buddy: marked, with no call to send again. */
+  readonly waiting: boolean;
   readonly words: Words;
   readonly now: number;
   readonly setDraft: (value: DraftValue | null) => void;
@@ -555,6 +564,11 @@ function FormItemCard(props: {
           <DueMark at={item.deadlineAt} item={item} now={props.now} words={words} />
         ) : null}
         {item.done ? <span className="text-muted-foreground text-xs">{words.done}</span> : null}
+        {props.waiting ? (
+          <span className="text-muted-foreground text-xs" data-lazurio-control-plane-waiting="">
+            {words.waiting}
+          </span>
+        ) : null}
       </div>
       {item.tags.length > 0 ? (
         <div className="flex flex-wrap gap-1">

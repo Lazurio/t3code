@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   type Drafts,
+  awaitsBuddy,
   confirmable,
   draftsAfterSend,
   draftsFor,
@@ -303,6 +304,68 @@ describe("the Control Plane form", () => {
     const again = reopened(sent, {}, "2026-11-28-a1");
     expect(again.sent).toEqual({});
     expect(again.drafts["2026-11-28-a1"]).toEqual(drafts["2026-11-28-a1"]);
+  });
+
+  it("keeps an answer that waits for Buddy open: own text without a choice and Upravit znění; a choice settles", () => {
+    const item = parseControlPlaneForm({
+      schema: 1,
+      title: "Ranní přehled",
+      revision: "r7",
+      sections: [{ id: "ceka", title: "Čeká na vás", items: [decision] }],
+    })!.sections[0]!.items[0]!;
+    const d = (draft: object) => ({ digest: "d1", ...draft });
+    expect(awaitsBuddy(item, d({ own: "Proč?" }))).toBe(true);
+    expect(awaitsBuddy(item, d({ value: { kind: "decision", option: null }, own: "Proč?" }))).toBe(
+      true,
+    );
+    expect(awaitsBuddy(item, d({ value: { kind: "decision", option: "ano" }, other: true }))).toBe(
+      true,
+    );
+    expect(awaitsBuddy(item, d({ value: { kind: "decision", option: "ano" } }))).toBe(false);
+    expect(awaitsBuddy(item, d({ value: { kind: "decision", option: "ano" }, own: "dnes" }))).toBe(
+      false,
+    );
+    const message = { ...item, kind: "message" } as unknown as typeof item;
+    for (const [choice, waits] of [
+      ["approve", false],
+      ["reject", false],
+      ["edit", true],
+    ] as const)
+      expect(awaitsBuddy(message, d({ value: { kind: "message", choice, text: "" } }))).toBe(waits);
+
+    const view = parseControlPlaneForm({
+      schema: 1,
+      title: "Ranní přehled",
+      revision: "r7",
+      sections: [
+        { id: "ceka", title: "Čeká na vás", items: [decision] },
+        { id: "jine", title: "Jiné", items: [{ ...decision, id: "b1", contentDigest: "b1" }] },
+      ],
+    })!;
+    const went = (id: string, digest: string, draft: object) => ({
+      [id]: { digest, at: "2026-11-29T09:00:00Z", said: `- [${id}]`, draft: { digest, ...draft } },
+    });
+    const split = settledItems(view, {
+      ...went("2026-11-28-a1", "d1", { own: "Jaké jméno klíče?" }),
+      ...went("b1", "b1", { value: { kind: "decision", option: "ano" } }),
+    });
+    // The question stays open and waiting; the decided item settles and its section goes.
+    expect(split.open.sections.map((section) => section.id)).toEqual(["ceka"]);
+    expect(Object.keys(split.waiting)).toEqual(["2026-11-28-a1"]);
+    expect(split.settled.map(({ item: settled }) => settled.id)).toEqual(["b1"]);
+    expect(Object.keys(split.sent).toSorted()).toEqual(["2026-11-28-a1", "b1"]);
+    // Buddy closing the item settles it after all.
+    const closed = settledItems(
+      parseControlPlaneForm({
+        schema: 1,
+        title: "Ranní přehled",
+        revision: "r8",
+        sections: [{ id: "ceka", title: "Čeká na vás", items: [{ ...decision, state: "done" }] }],
+      })!,
+      went("2026-11-28-a1", "d1", { own: "Jaké jméno klíče?" }),
+    );
+    expect(closed.waiting).toEqual({});
+    expect(closed.settled.map(({ item: settled }) => settled.id)).toEqual(["2026-11-28-a1"]);
   });
 
   it("marks an item due today or past due, and counts the pressing ones still without an answer", () => {

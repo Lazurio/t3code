@@ -253,11 +253,8 @@ describe("the Control Plane form in a real browser", () => {
     await expect.element(screen.getByRole("button", { name: "Kopírovat" }).first()).toBeVisible();
   });
 
-  it("marks what is overdue or due today and counts what still needs an answer", async () => {
-    const threadId = "thread-buddy-pressing";
-    await page.viewport(390, 844);
-    // The form reads its clock as it mounts, so the clock is fake before the render.
-    using _timers = fakeTimers({ now: Date.parse("2026-11-29T10:00:00Z") });
+  // Two short paths (Lazurio/t3code#290): the clock alone, then the count and "Next pressing".
+  const pressingForm = async (threadId: string) => {
     const decisionDue = (id: string, deadlineAt: string) => ({
       id,
       kind: "decision",
@@ -290,7 +287,7 @@ describe("the Control Plane form in a real browser", () => {
         },
       }),
     );
-    await using screen = await render(
+    return render(
       <div style={{ height: 844, width: "100%" }}>
         <LazurioControlPlaneForm
           threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
@@ -298,25 +295,15 @@ describe("the Control Plane form in a real browser", () => {
       </div>,
       { router: false },
     );
+  };
+
+  it("marks what is overdue or due today, and moves the marks on by the clock alone", async () => {
+    await page.viewport(390, 844);
+    // The form reads its clock as it mounts, so the clock is fake before the render.
+    using _timers = fakeTimers({ now: Date.parse("2026-11-29T10:00:00Z") });
+    await using screen = await pressingForm("thread-buddy-pressing-clock");
     await expect.element(screen.getByText(/^Overdue · /)).toBeVisible();
     await expect.element(screen.getByText(/^Today /)).toBeVisible();
-    await expect
-      .element(screen.getByRole("button", { name: "Pressing: 2 · Next pressing" }))
-      .toBeVisible();
-    // "Next pressing" goes item by item and back to the first, also when nothing scrolls.
-    const next = screen.getByRole("button", { name: "Pressing: 2 · Next pressing" });
-    const item = (id: string) =>
-      screen.container.querySelector<HTMLElement>(`[data-lazurio-control-plane-item="${id}"]`)!;
-    await userEvent.click(next);
-    await expect.element(item("p1")).toHaveFocus();
-    await userEvent.click(next);
-    await expect.element(item("p2")).toHaveFocus();
-    await userEvent.click(next);
-    await expect.element(item("p1")).toHaveFocus();
-    await userEvent.click(screen.getByRole("button", { name: "Ano" }).first());
-    await expect
-      .element(screen.getByRole("button", { name: "Pressing: 1 · Next pressing" }))
-      .toBeVisible();
     // The form stays open: at p2's due time it goes overdue, and p3 becomes due today at its day.
     await act(() => vi.advanceTimersByTime(5 * 60 * 60 * 1000 + 60 * 1000));
     await vi.waitFor(() => expect(screen.container.textContent).not.toContain("Today"));
@@ -331,6 +318,27 @@ describe("the Control Plane form in a real browser", () => {
     for (let step = 0; step < steps; step++)
       await act(() => vi.advanceTimersByTime(step === steps - 1 ? last : day));
     await expect.element(screen.getByText(/^Today /)).toBeVisible();
+  });
+
+  it("counts what presses until its answer went, and Next pressing goes item by item", async () => {
+    await page.viewport(390, 844);
+    using _timers = fakeTimers({ now: Date.parse("2026-11-29T10:00:00Z") });
+    await using screen = await pressingForm("thread-buddy-pressing-next");
+    const next = screen.getByRole("button", { name: "Pressing: 2 · Next pressing" });
+    await expect.element(next).toBeVisible();
+    // Item by item and back to the first, also when nothing scrolls.
+    const item = (id: string) =>
+      screen.container.querySelector<HTMLElement>(`[data-lazurio-control-plane-item="${id}"]`)!;
+    await userEvent.click(next);
+    await expect.element(item("p1")).toHaveAttribute("aria-current", "true");
+    await userEvent.click(next);
+    await expect.element(item("p2")).toHaveAttribute("aria-current", "true");
+    await userEvent.click(next);
+    await expect.element(item("p1")).toHaveAttribute("aria-current", "true");
+    // A choice not sent yet still presses: the count holds until "Potvrdit".
+    await userEvent.click(screen.getByRole("button", { name: "Ano" }).first());
+    await expect.element(screen.getByText(/^Ready: 1/)).toBeVisible();
+    await expect.element(next).toBeVisible();
   });
 
   it("folds what went into Vyřízeno at the end, and Answer again opens it with that answer", async () => {
@@ -497,6 +505,100 @@ describe("the Control Plane form in a real browser", () => {
     await expect.element(screen.getByText("- [k1] Sent answer")).toBeVisible();
     expect(screen.container.textContent).toContain("Closed by Buddy");
     expect(screen.container.textContent).not.toContain("Answer again");
+  });
+
+  it("keeps a question and Edit wording open as waiting for Buddy, and drops a section whose items all settled", async () => {
+    const threadId = "thread-buddy-waiting";
+    const key = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
+    const went = (id: string, draft: object) => ({
+      digest: `${id}-a`,
+      at: "2026-11-29T09:00:00Z",
+      said: `- [${id}] Sent`,
+      draft: { digest: `${id}-a`, ...draft },
+    });
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        q1: went("q1", { own: "Which key name should I use?" }),
+        q2: went("q2", { value: { kind: "decision", option: "a" } }),
+        m1: went("m1", { value: { kind: "message", choice: "edit", text: "Shorter, please." } }),
+      }),
+    );
+    using _forget = { [Symbol.dispose]: () => localStorage.removeItem(key) };
+    await page.viewport(390, 844);
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-00000010-0000-4000-8000-000000000010-form",
+        title: "Control Plane",
+        revision: "r1",
+        form: {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "r1",
+          sections: [
+            {
+              id: "ceka",
+              title: "Čeká na vás",
+              items: [
+                {
+                  id: "q1",
+                  kind: "decision",
+                  title: "Klíč Kompasu",
+                  contentDigest: "q1-a",
+                  deadlineAt: "2026-11-29T08:00:00Z",
+                  options: [{ id: "a", label: "Ano" }],
+                },
+                {
+                  id: "m1",
+                  kind: "message",
+                  title: "Zpráva Aleně",
+                  contentDigest: "m1-a",
+                  to: "Alena",
+                  toKind: "direct",
+                  channel: "whatsapp",
+                  text: "Ahoj Aleno, posílám přehled.",
+                  attachments: [],
+                  messageDigest: "m1-w",
+                },
+              ],
+            },
+            {
+              id: "hotove",
+              title: "Rozhodnuto dnes",
+              items: [
+                {
+                  id: "q2",
+                  kind: "decision",
+                  title: "Přejmenovat?",
+                  contentDigest: "q2-a",
+                  options: [{ id: "a", label: "Ano" }],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await using screen = await render(
+      <div style={{ height: 844, width: "100%" }}>
+        <LazurioControlPlaneForm
+          threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+        />
+      </div>,
+      { router: false },
+    );
+    await expect.element(screen.getByRole("article", { name: "Klíč Kompasu" })).toBeVisible();
+    const waiting = screen.container.querySelectorAll("[data-lazurio-control-plane-waiting]");
+    expect([...waiting].map((mark) => mark.closest("article")?.getAttribute("aria-label"))).toEqual(
+      ["Klíč Kompasu", "Zpráva Aleně"],
+    );
+    expect(waiting[0]?.textContent).toBe("Waiting for Buddy");
+    // Its answer went: the overdue question waits for Buddy and does not press.
+    expect(screen.container.textContent).not.toContain("Pressing:");
+    // The decided item went to Settled, and its section heads nothing.
+    expect(screen.container.querySelector('section[aria-label="Rozhodnuto dnes"]')).toBeNull();
+    await expect.element(screen.getByText("Settled (1)")).toBeVisible();
   });
 
   it.each([
