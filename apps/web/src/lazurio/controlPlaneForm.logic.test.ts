@@ -11,6 +11,8 @@ import {
   groupedItems,
   outgoingMessage,
   normalizeDrafts,
+  nextBoundary,
+  nextPressingId,
   parseControlPlaneForm,
   pressingItems,
   urgencyOf,
@@ -358,5 +360,16 @@ describe("the Control Plane form", () => {
     expect(urgencyOf(late.sections[0]!.items[0]!, now, "Europe/Prague")).toBeNull();
     expect(pressingItems(view, [], now, "Europe/Prague")).toEqual(["a", "b"]);
     expect(pressingItems(view, ["a"], now, "Europe/Prague")).toEqual(["b"]);
+    // The clock next changes the form at item b's due time; item c's day starts after that.
+    expect(nextBoundary(view, now)).toBe(Date.parse("2026-11-29T15:00:00Z"));
+    const dayOfC = new Date(Date.parse("2026-11-30T08:00:00Z"));
+    dayOfC.setHours(0, 0, 0, 0);
+    expect(nextBoundary(view, Date.parse("2026-11-29T15:00:00Z"))).toBe(dayOfC.getTime());
+    // "Další spěchající" goes on from the last one, and back to the first after the last.
+    expect(nextPressingId(["a", "b"], null)).toBe("a");
+    expect(nextPressingId(["a", "b"], "a")).toBe("b");
+    expect(nextPressingId(["a", "b"], "b")).toBe("a");
+    expect(nextPressingId(["a", "b"], "gone")).toBe("a");
+    expect(nextPressingId([], "a")).toBeNull();
   });
 });

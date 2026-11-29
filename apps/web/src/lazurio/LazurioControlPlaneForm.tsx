@@ -43,7 +43,8 @@ import {
   textParts,
   withChange,
   groupedItems,
-  nextExpiry,
+  nextBoundary,
+  nextPressingId,
   outgoingMessage,
   parseControlPlaneForm,
   revertible,
@@ -245,10 +246,14 @@ export function LazurioControlPlaneForm(props: {
   const sending = useSyncExternalStore(subscribeSending, () =>
     thread === null ? false : isSending(thread),
   );
-  // The form's clock: it moves on at the next moment a reversible item stops offering "Vrátit".
-  const [now, setNow] = useState(() => Date.now());
-  const expiry = form === null ? null : nextExpiry(form, now);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer to the next expiry of "Vrátit"
+  // The form's clock: it moves on at the next moment the form looks different by the clock alone
+  // ("Vrátit" running out, an item becoming due today or overdue), and with every new revision.
+  const [ticked, setNow] = useState(() => Date.now());
+  const [currentPressing, setCurrentPressing] = useState<string | null>(null);
+  // A revision that arrived later is judged by when it arrived, not by when the form mounted.
+  const now = Math.max(ticked, snapshot?.receivedAt ?? 0);
+  const expiry = form === null ? null : nextBoundary(form, now);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer to the next moment the clock changes the form
   useEffect(() => {
     if (expiry === null || expiry <= now) return;
     // Measured from the real clock: `now` may be from long before (a revision with a new deadline
@@ -312,18 +317,15 @@ export function LazurioControlPlaneForm(props: {
   // Items due today or overdue that have no answer yet; the bar steps through them in order.
   const pressing = pressingItems(open, outgoing?.ids ?? [], now);
   const nextPressing = () => {
-    const container = document.querySelector<HTMLElement>("[data-lazurio-control-plane-form]");
-    const items = pressing.flatMap((id) => {
-      const element = container?.querySelector<HTMLElement>(
-        `[data-lazurio-control-plane-item="${CSS.escape(id)}"]`,
-      );
-      return element ? [element] : [];
-    });
-    // The first pressing item below the top of the list, else the first one again.
-    const list = container?.firstElementChild?.getBoundingClientRect().top ?? 0;
-    const next =
-      items.find((element) => element.getBoundingClientRect().top > list + 8) ?? items[0];
-    next?.scrollIntoView({ block: "start" });
+    // The pressing item after the last one the bar went to, whatever the scroll allows.
+    const id = nextPressingId(pressing, currentPressing);
+    if (id === null) return;
+    setCurrentPressing(id);
+    const element = document.querySelector<HTMLElement>(
+      `[data-lazurio-control-plane-form] [data-lazurio-control-plane-item="${CSS.escape(id)}"]`,
+    );
+    element?.scrollIntoView({ block: "start" });
+    element?.focus({ preventScroll: true });
   };
   const answerAgain = (id: string) => {
     if (sending) return;
@@ -351,7 +353,14 @@ export function LazurioControlPlaneForm(props: {
           </section>
         ) : (
           <>
-            <FormBody form={open} drafts={drafts} words={words} now={now} setDraft={setDraft} />
+            <FormBody
+              current={currentPressing}
+              drafts={drafts}
+              form={open}
+              now={now}
+              setDraft={setDraft}
+              words={words}
+            />
             <SettledSection
               answerAgain={answerAgain}
               now={now}
@@ -418,6 +427,7 @@ function FormBody(props: {
   readonly drafts: Drafts;
   readonly words: Words;
   readonly now: number;
+  readonly current: string | null;
   readonly setDraft: (item: FormItem, change: DraftChange) => void;
 }) {
   const { form, words } = props;
@@ -434,6 +444,7 @@ function FormBody(props: {
               draft={props.drafts[item.id]?.value}
               own={props.drafts[item.id]?.own ?? ""}
               other={props.drafts[item.id]?.other === true}
+              current={props.current === item.id}
               grouped={grouped}
               item={item}
               key={item.id}
@@ -462,6 +473,8 @@ function FormItemCard(props: {
   readonly own: string;
   readonly other: boolean;
   readonly grouped: boolean;
+  /** The item "Další spěchající" went to last. */
+  readonly current: boolean;
   readonly words: Words;
   readonly now: number;
   readonly setDraft: (value: DraftValue | null) => void;
@@ -473,8 +486,10 @@ function FormItemCard(props: {
   return (
     <article
       aria-label={item.title}
+      aria-current={props.current ? "true" : undefined}
       data-lazurio-control-plane-item={item.id}
-      className={`flex min-w-0 flex-col gap-2 rounded-lg border p-3 ${props.grouped ? "ml-3" : ""} ${tone ? `border-l-4 ${tone}` : ""} ${item.done ? "opacity-64" : ""}`}
+      tabIndex={-1}
+      className={`flex min-w-0 flex-col gap-2 rounded-lg border p-3 outline-none ${props.current ? "ring-2 ring-ring" : ""} ${props.grouped ? "ml-3" : ""} ${tone ? `border-l-4 ${tone}` : ""} ${item.done ? "opacity-64" : ""}`}
     >
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
         <h3 className="min-w-0 text-balance font-medium text-base wrap-anywhere">{item.title}</h3>
