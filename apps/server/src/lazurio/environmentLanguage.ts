@@ -24,9 +24,9 @@ export function languageOfPreferences(text: string): EnvironmentLanguage | undef
 
 /**
  * The Environment's language as the Folder of this server says it, or undefined where none does.
- * The configured Folder (`T3CODE_LAZURIO_FOLDER`) is read first: its own `.lazurio`, else the
- * one two levels up, since Buddy's own T3 Code is configured with Buddy's layer
- * (`<Folder>/.agents/buddy`). Only without a configured Folder is `~/Lazurio` read.
+ * The configured Folder (`T3CODE_LAZURIO_FOLDER`) is read: its own `.lazurio`, and for Buddy's
+ * layer (`<Folder>/.agents/buddy`, which Buddy's own T3 Code is configured with) its Folder's. Only
+ * without a configured Folder is `~/Lazurio` read.
  */
 export const languageOfFolder = Effect.fn("LazurioEnvironmentLanguage.languageOfFolder")(function* (
   folder: string | undefined,
@@ -34,9 +34,16 @@ export const languageOfFolder = Effect.fn("LazurioEnvironmentLanguage.languageOf
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const home = (yield* HostProcess.Environment).HOME;
+  // Only Buddy's layer reads the Folder above it; any other Folder is read alone.
+  const buddyLayer =
+    folder !== undefined &&
+    path.basename(folder) === "buddy" &&
+    path.basename(path.dirname(folder)) === ".agents";
   const roots =
     folder !== undefined
-      ? [folder, path.dirname(path.dirname(folder))]
+      ? buddyLayer
+        ? [folder, path.dirname(path.dirname(folder))]
+        : [folder]
       : home === undefined || home === ""
         ? []
         : [path.join(home, "Lazurio")];
