@@ -11,6 +11,7 @@ import {
   groupedItems,
   outgoingMessage,
   parseControlPlaneForm,
+  textParts,
 } from "./controlPlaneForm.logic";
 
 const form = (items: ReadonlyArray<Record<string, unknown>>) =>
@@ -216,5 +217,21 @@ describe("the Control Plane form", () => {
     expect(until).not.toMatch(/2026|T12|Z/);
     expect(formTime("2027-01-05T12:00:00Z", "en", now, "Europe/Prague")).toContain("2027");
     expect(formTime("příští pátek", "cs", now)).toBe("příští pátek");
+  });
+
+  it("links https addresses in a step's text and leaves the rest, and other schemes, as text", () => {
+    expect(textParts("Otevřete https://example.com/klic. Pak potvrďte.")).toEqual([
+      { text: "Otevřete " },
+      { url: "https://example.com/klic" },
+      { text: ". Pak potvrďte." },
+    ]);
+    expect(textParts("(viz https://example.com/a?b=1)")).toEqual([
+      { text: "(viz " },
+      { url: "https://example.com/a?b=1" },
+      { text: ")" },
+    ]);
+    expect(textParts("http://example.com javascript:alert(1)")).toEqual([
+      { text: "http://example.com javascript:alert(1)" },
+    ]);
   });
 });

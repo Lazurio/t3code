@@ -4,6 +4,7 @@
  * digest; "Co se odešle" shows the exact message and one "Potvrdit" sends it to Buddy's thread.
  * Nothing of the description runs: every text is shown as text.
  */
+import { ExternalLinkIcon } from "lucide-react";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -29,6 +30,7 @@ import {
   expiredRevert,
   expiryTimerDelay,
   formTime,
+  textParts,
   groupedItems,
   nextExpiry,
   outgoingMessage,
@@ -405,17 +407,36 @@ function FormItemCard(props: {
         </div>
       ) : null}
       {item.detail ? (
-        <p className="whitespace-pre-wrap text-pretty text-sm wrap-anywhere">{item.detail}</p>
+        <p className="whitespace-pre-wrap text-pretty text-sm wrap-anywhere">
+          <LinkedText text={item.detail} />
+        </p>
       ) : null}
       {item.kind === "decision" && item.steps.length > 0 ? (
         <ol className="list-decimal pl-5 text-sm">
           {item.steps.map((step, index) => (
             // oxlint-disable-next-line react/no-array-index-key -- the steps are a fixed list in their order
             <li className="wrap-anywhere" key={index}>
-              {step}
+              <LinkedText text={step} />
             </li>
           ))}
         </ol>
+      ) : null}
+      {/* Where a step says what to do, the place to do it is right under the steps. */}
+      {item.kind === "decision" && item.steps.length > 0 && item.links.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {item.links.map((link) => (
+            <Button
+              className="max-w-full"
+              key={link.url}
+              render={<a href={link.url} rel="noopener noreferrer" target="_blank" />}
+              size="sm-multiline"
+              variant="secondary"
+            >
+              <span className="min-w-0 text-left wrap-anywhere">{link.label}</span>
+              <ExternalLinkIcon aria-hidden className="size-3.5 shrink-0" />
+            </Button>
+          ))}
+        </div>
       ) : null}
       {item.kind === "reversible" ? (
         <div className="flex flex-col gap-1 text-sm">
@@ -435,7 +456,7 @@ function FormItemCard(props: {
           ) : null}
         </div>
       ) : null}
-      {item.links.length > 0 ? (
+      {item.links.length > 0 && !(item.kind === "decision" && item.steps.length > 0) ? (
         <ul className="flex flex-col gap-1 text-sm">
           {item.links.map((link) => (
             <li className="min-w-0" key={link.url}>
@@ -492,6 +513,26 @@ function FormItemCard(props: {
         />
       ) : null}
     </article>
+  );
+}
+
+/** Text with its https addresses as links that open in a new tab; nothing else of it is markup. */
+function LinkedText({ text }: { readonly text: string }) {
+  return textParts(text).map((part, index) =>
+    "url" in part ? (
+      <a
+        className="text-primary underline underline-offset-4 wrap-anywhere"
+        href={part.url}
+        // oxlint-disable-next-line react/no-array-index-key -- the parts are a fixed split of one text
+        key={index}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        {part.url}
+      </a>
+    ) : (
+      part.text
+    ),
   );
 }
 

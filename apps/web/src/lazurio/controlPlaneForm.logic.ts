@@ -442,3 +442,24 @@ export function formTime(iso: string, locale: string, now: number, timeZone?: st
     ...zone,
   }).format(at);
 }
+
+export type TextPart = { readonly text: string } | { readonly url: string };
+
+const HTTPS_IN_TEXT = /https:\/\/[^\s<>"'`]+/g;
+
+/** Text with its https addresses as links, so a step can carry the address the person needs; any
+ * other text, and an address that is not https, stays text. A trailing full stop or bracket is
+ * the sentence's, not the address's. */
+export function textParts(text: string): ReadonlyArray<TextPart> {
+  const parts: Array<TextPart> = [];
+  let at = 0;
+  for (const match of text.matchAll(HTTPS_IN_TEXT)) {
+    const url = match[0].replace(/[.,;:!?)\]}]+$/, "");
+    const start = match.index;
+    if (start > at) parts.push({ text: text.slice(at, start) });
+    parts.push(isHttps(url) ? { url } : { text: url });
+    at = start + url.length;
+  }
+  if (at < text.length) parts.push({ text: text.slice(at) });
+  return parts;
+}
