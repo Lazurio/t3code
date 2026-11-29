@@ -156,6 +156,129 @@ describe("the Control Plane form in a real browser", () => {
     expect(localStorage.getItem(key)).toBeNull();
   });
 
+  it("forgets an answer once its item changed, also when the old content comes back", async () => {
+    const threadId = "thread-buddy-settled-change";
+    const key = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
+    const sentAnswer = {
+      k1: {
+        digest: "k1-a",
+        at: "2026-11-29T09:00:00Z",
+        said: "- [k1] Sent answer",
+        draft: { digest: "k1-a", value: { kind: "decision", option: "a" } },
+      },
+    };
+    localStorage.setItem(key, JSON.stringify(sentAnswer));
+    using _forget = { [Symbol.dispose]: () => localStorage.removeItem(key) };
+    await page.viewport(390, 844);
+    const publish = (revision: string, digest: string, done: boolean) =>
+      act(() =>
+        receiveControlPlaneSnapshot(environmentId, {
+          threadId,
+          attachmentId: `buddy-0000000e-0000-4000-8000-00000000000e-${revision}-form`,
+          title: "Control Plane",
+          revision,
+          form: {
+            schema: 1,
+            title: "Ranní přehled",
+            revision,
+            sections: [
+              {
+                id: "ceka",
+                title: "Čeká na vás",
+                items: [
+                  {
+                    id: "k1",
+                    kind: "decision",
+                    title: "Přejmenovat?",
+                    contentDigest: digest,
+                    options: [{ id: "a", label: "Ano" }],
+                    ...(done ? { state: "done" } : {}),
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+    await publish("r1", "k1-a", false);
+    await using screen = await render(
+      <div style={{ height: 844, width: "100%" }}>
+        <LazurioControlPlaneForm
+          threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+        />
+      </div>,
+      { router: false },
+    );
+    await expect.element(screen.getByText("Settled (1)")).toBeInTheDocument();
+    // Buddy changed the item: it is open, and the answer is forgotten in storage too.
+    await publish("r2", "k1-b", false);
+    await vi.waitFor(() => expect(screen.container.querySelectorAll("article")).toHaveLength(1));
+    await vi.waitFor(() => expect(localStorage.getItem(key)).toBeNull());
+    // The old content is back: it stays open.
+    await publish("r3", "k1-a", false);
+    await vi.waitFor(() => expect(screen.container.querySelectorAll("article")).toHaveLength(1));
+    expect(screen.container.textContent).not.toContain("Settled (");
+  });
+
+  it("shows what went for an item Buddy closed after the answer, without Answer again", async () => {
+    const threadId = "thread-buddy-settled-closed";
+    const key = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        k1: {
+          digest: "k1-a",
+          at: "2026-11-29T09:00:00Z",
+          said: "- [k1] Sent answer",
+          draft: { digest: "k1-a", value: { kind: "decision", option: "a" } },
+        },
+      }),
+    );
+    using _forget = { [Symbol.dispose]: () => localStorage.removeItem(key) };
+    await page.viewport(390, 844);
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-0000000f-0000-4000-8000-00000000000f-form",
+        title: "Control Plane",
+        revision: "r1",
+        form: {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "r1",
+          sections: [
+            {
+              id: "ceka",
+              title: "Čeká na vás",
+              items: [
+                {
+                  id: "k1",
+                  kind: "decision",
+                  title: "Přejmenovat?",
+                  contentDigest: "k1-a",
+                  options: [{ id: "a", label: "Ano" }],
+                  state: "done",
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await using screen = await render(
+      <div style={{ height: 844, width: "100%" }}>
+        <LazurioControlPlaneForm
+          threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+        />
+      </div>,
+      { router: false },
+    );
+    await userEvent.click(screen.getByText("Settled (1)"));
+    await expect.element(screen.getByText("- [k1] Sent answer")).toBeVisible();
+    expect(screen.container.textContent).toContain("Closed by Buddy");
+    expect(screen.container.textContent).not.toContain("Answer again");
+  });
+
   it.each([
     ["a minute after the form opened", "2026-11-28T12:01:00Z", 0, 1, 61_000],
     // Over a browser timeout's 2^31 - 1 ms: the form reaches it in steps of a day.
