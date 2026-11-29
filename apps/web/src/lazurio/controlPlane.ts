@@ -21,6 +21,8 @@ export interface ControlPlaneSnapshot {
   readonly form?: unknown;
   /** The Environment's language, which the form speaks whatever the browser's is. */
   readonly lang?: "cs" | "en";
+  /** When Buddy's window received this revision (`Date.now()`), set on receipt. */
+  readonly receivedAt?: number;
 }
 
 const isText = (value: unknown): value is string => typeof value === "string" && value.length > 0;

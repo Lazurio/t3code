@@ -448,7 +448,7 @@ export function outgoingMessage(
 }
 
 /** The next moment a reversible item stops offering "Vrátit", so the open form updates then. */
-export function nextExpiry(form: ControlPlaneFormView, now: number): number | null {
+function nextExpiry(form: ControlPlaneFormView, now: number): number | null {
   let next: number | null = null;
   for (const section of form.sections)
     for (const item of section.items) {
@@ -642,3 +642,38 @@ export function pressingItems(
       .map((item) => item.id),
   );
 }
+
+/** The start of the local day of `at`, where "Dnes" begins for an item due that day. */
+const startOfLocalDay = (at: number): number => {
+  const day = new Date(at);
+  day.setHours(0, 0, 0, 0);
+  return day.getTime();
+};
+
+/**
+ * The next moment the open form looks different by the clock alone: a "Vrátit" running out, an item
+ * becoming due today at its day's start, or going overdue at its due time.
+ */
+export function nextBoundary(form: ControlPlaneFormView, now: number): number | null {
+  let next = nextExpiry(form, now);
+  const consider = (at: number) => {
+    if (at > now && (next === null || at < next)) next = at;
+  };
+  for (const section of form.sections)
+    for (const item of section.items) {
+      if (item.done || item.deadlineAt === undefined) continue;
+      const due = Date.parse(item.deadlineAt);
+      consider(startOfLocalDay(due));
+      consider(due);
+    }
+  return next;
+}
+
+/** The pressing item after `current` in reading order, back to the first after the last. */
+export const nextPressingId = (
+  pressing: ReadonlyArray<string>,
+  current: string | null,
+): string | null =>
+  pressing.length === 0
+    ? null
+    : (pressing[(pressing.indexOf(current ?? "") + 1) % pressing.length] ?? null);

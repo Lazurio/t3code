@@ -36,7 +36,8 @@ const subscribeSnapshots = (listener: () => void) => {
 
 /** A revision Buddy's window received; the panel's form reads the thread's latest one. */
 export function receiveControlPlaneSnapshot(environmentId: string, snapshot: ControlPlaneSnapshot) {
-  snapshots.set(`${environmentId}:${snapshot.threadId}`, snapshot);
+  // When it arrived, so an open form judges its due times by then at the latest.
+  snapshots.set(`${environmentId}:${snapshot.threadId}`, { ...snapshot, receivedAt: Date.now() });
   for (const listener of snapshotListeners) listener();
 }
 

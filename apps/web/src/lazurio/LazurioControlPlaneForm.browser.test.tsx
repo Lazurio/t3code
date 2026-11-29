@@ -105,6 +105,55 @@ async function setup(width: number, height: number, lang?: "cs" | "en") {
 }
 
 describe("the Control Plane form in a real browser", () => {
+  it("judges a revision that arrives later by when it arrived", async () => {
+    const threadId = "thread-buddy-pressing-later";
+    await page.viewport(390, 844);
+    using _timers = fakeTimers({ now: Date.parse("2026-11-29T10:00:00Z") });
+    const publish = (revision: string) =>
+      act(() =>
+        receiveControlPlaneSnapshot(environmentId, {
+          threadId,
+          attachmentId: `buddy-00000011-0000-4000-8000-000000000011-${revision}-form`,
+          title: "Control Plane",
+          revision,
+          form: {
+            schema: 1,
+            title: "Ranní přehled",
+            revision,
+            sections: [
+              {
+                id: "ceka",
+                title: "Čeká na vás",
+                items: [
+                  {
+                    id: "q1",
+                    kind: "info",
+                    title: "Zavolat Kompasu",
+                    contentDigest: revision,
+                    deadlineAt: "2026-11-29T11:00:00Z",
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+    await publish("r1");
+    await using screen = await render(
+      <div style={{ height: 844, width: "100%" }}>
+        <LazurioControlPlaneForm
+          threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+        />
+      </div>,
+      { router: false },
+    );
+    await expect.element(screen.getByText(/^Today /)).toBeVisible();
+    // The clock moves on without any of the form's timers firing; then a new revision arrives.
+    vi.setSystemTime(Date.parse("2026-11-29T12:00:00Z"));
+    await publish("r2");
+    await expect.element(screen.getByText(/^Overdue · /)).toBeVisible();
+  });
+
   it("speaks the Environment's language the server sends, whatever the browser's is", async () => {
     // The test browser speaks English.
     await using screen = await setup(390, 844, "cs");
@@ -163,10 +212,34 @@ describe("the Control Plane form in a real browser", () => {
     await expect
       .element(screen.getByRole("button", { name: "Pressing: 2 · Next pressing" }))
       .toBeVisible();
+    // "Next pressing" goes item by item and back to the first, also when nothing scrolls.
+    const next = screen.getByRole("button", { name: "Pressing: 2 · Next pressing" });
+    const item = (id: string) =>
+      screen.container.querySelector<HTMLElement>(`[data-lazurio-control-plane-item="${id}"]`)!;
+    await userEvent.click(next);
+    await expect.element(item("p1")).toHaveFocus();
+    await userEvent.click(next);
+    await expect.element(item("p2")).toHaveFocus();
+    await userEvent.click(next);
+    await expect.element(item("p1")).toHaveFocus();
     await userEvent.click(screen.getByRole("button", { name: "Ano" }).first());
     await expect
       .element(screen.getByRole("button", { name: "Pressing: 1 · Next pressing" }))
       .toBeVisible();
+    // The form stays open: at p2's due time it goes overdue, and p3 becomes due today at its day.
+    await act(() => vi.advanceTimersByTime(5 * 60 * 60 * 1000 + 60 * 1000));
+    await vi.waitFor(() => expect(screen.container.textContent).not.toContain("Today"));
+    // One step at a time to p3's day: each step's render schedules the next timer.
+    const startOfP3Day = new Date(Date.parse("2026-12-04T08:00:00Z"));
+    startOfP3Day.setHours(0, 0, 0, 0);
+    const day = 24 * 60 * 60 * 1000;
+    // From the fake clock's 15:01Z to just past p3's day start, in steps a timer can hold.
+    const from = Date.parse("2026-11-29T15:01:00Z");
+    const steps = Math.ceil((startOfP3Day.getTime() + 1000 - from) / day);
+    const last = startOfP3Day.getTime() + 1000 - from - (steps - 1) * day;
+    for (let step = 0; step < steps; step++)
+      await act(() => vi.advanceTimersByTime(step === steps - 1 ? last : day));
+    await expect.element(screen.getByText(/^Today /)).toBeVisible();
   });
 
   it("folds what went into Vyřízeno at the end, and Answer again opens it with that answer", async () => {
