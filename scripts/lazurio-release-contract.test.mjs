@@ -3838,6 +3838,22 @@ NodeTest.test("the Control Plane is an isolated page of Buddy's thread only", as
   NodeAssert.equal(overlay.match(/Layer\.provide\(controlPlane\)/g)?.length, 2);
 });
 
+NodeTest.test("no way leads from the Control Plane's page into the app", async () => {
+  // The page is a sandboxed agent page; the app listens to no message from it, and nothing in the
+  // panel or the form treats a page's activation as the person's (review of Lazurio/t3code#270).
+  // Answers are only the form's, sent by the person's click on "Potvrdit".
+  for (const file of [
+    "apps/web/src/lazurio/LazurioControlPlane.tsx",
+    "apps/web/src/lazurio/controlPlane.ts",
+    "apps/web/src/lazurio/LazurioControlPlaneForm.tsx",
+  ])
+    NodeAssert.doesNotMatch(
+      await read(file),
+      /addEventListener\("message"|onmessage|postMessage|userActivation/,
+      `${file} must not listen to the page`,
+    );
+});
+
 NodeTest.test(
   "the Control Plane opens in upstream's file surface as a sandboxed agent page",
   async () => {
