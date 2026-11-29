@@ -26,11 +26,14 @@ import {
   type Outgoing,
   confirmable,
   draftsAfterSend,
+  type DraftChange,
   draftsFor,
   expiredRevert,
   expiryTimerDelay,
   formTime,
+  normalizeDrafts,
   textParts,
+  withChange,
   groupedItems,
   nextExpiry,
   outgoingMessage,
@@ -118,9 +121,12 @@ const EMPTY: Drafts = {};
 function readStoredDrafts(thread: string): Drafts {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(draftsKey(thread)) ?? "null");
-    return typeof value === "object" && value !== null && !Array.isArray(value)
-      ? (value as Drafts)
-      : EMPTY;
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return EMPTY;
+    // Drafts kept in an earlier shape are stored again in today's, once.
+    const drafts = normalizeDrafts(value as Drafts);
+    if (JSON.stringify(drafts) !== JSON.stringify(value))
+      localStorage.setItem(draftsKey(thread), JSON.stringify(drafts));
+    return drafts;
   } catch {
     return EMPTY;
   }
@@ -231,35 +237,9 @@ export function LazurioControlPlaneForm(props: {
     return <p className="p-4 text-muted-foreground text-sm">{words.loading}</p>;
 
   const outgoing = outgoingMessage(form, snapshot.revision, drafts, czech, now);
-  // A choice and the person's own text are kept together; an item with neither has no draft.
-  const setDraft = (
-    item: FormItem,
-    change:
-      | { readonly value: DraftValue | null }
-      | { readonly own: string }
-      | { readonly other: boolean },
-  ) => {
+  const setDraft = (item: FormItem, change: DraftChange) => {
     if (sending) return;
-    const before = drafts[item.id];
-    // An option and "Jiná odpověď" exclude each other; the own text stays with either, as a note
-    // to the option or as the other answer.
-    const other =
-      "other" in change
-        ? change.other
-        : "value" in change && change.value !== null
-          ? false
-          : (before?.other ?? false);
-    const value = "value" in change ? change.value : other ? null : (before?.value ?? null);
-    const own = "own" in change ? change.own : (before?.own ?? "");
-    const next: Record<string, Drafts[string]> = { ...drafts };
-    if (value === null && own === "" && !other) delete next[item.id];
-    else
-      next[item.id] = {
-        digest: item.contentDigest,
-        ...(value === null ? {} : { value }),
-        ...(own === "" ? {} : { own }),
-        ...(other ? { other } : {}),
-      };
+    const next = withChange(drafts, item, change);
     setStatus("idle");
     setDrafts(thread, next);
   };
@@ -324,13 +304,7 @@ function FormBody(props: {
   readonly drafts: Drafts;
   readonly words: Words;
   readonly now: number;
-  readonly setDraft: (
-    item: FormItem,
-    change:
-      | { readonly value: DraftValue | null }
-      | { readonly own: string }
-      | { readonly other: boolean },
-  ) => void;
+  readonly setDraft: (item: FormItem, change: DraftChange) => void;
 }) {
   const { form, words } = props;
   const items = form.sections.reduce((sum, section) => sum + section.items.length, 0);

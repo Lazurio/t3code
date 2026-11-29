@@ -260,11 +260,54 @@ const isAnswerable = (item: FormItem): boolean => !item.done;
 
 // A decision's note from before every item had its own text becomes that text.
 const withOwn = (draft: Draft): Draft => {
-  const note: unknown = (draft.value as { readonly note?: unknown } | undefined)?.note;
-  return draft.own === undefined && typeof note === "string" && note.length > 0
-    ? { ...draft, own: note }
-    : draft;
+  const value = draft.value as (DraftValue & { readonly note?: unknown }) | undefined;
+  if (value?.kind !== "decision" || !("note" in value)) return draft;
+  const { note, ...rest } = value;
+  return {
+    ...draft,
+    value: rest,
+    ...(draft.own === undefined && typeof note === "string" && note.length > 0
+      ? { own: note }
+      : {}),
+  };
 };
+
+/** Drafts as stored before every item had its own text, in today's shape: read once and kept. */
+export function normalizeDrafts(drafts: Drafts): Drafts {
+  return Object.fromEntries(Object.entries(drafts).map(([id, draft]) => [id, withOwn(draft)]));
+}
+
+export type DraftChange =
+  | { readonly value: DraftValue | null }
+  | { readonly own: string }
+  | { readonly other: boolean };
+
+/**
+ * The drafts after one change to an item. An option and "Jiná odpověď" exclude each other; the
+ * own text stays with either, as a note to the option or as the other answer. An item with none
+ * of them has no draft.
+ */
+export function withChange(drafts: Drafts, item: FormItem, change: DraftChange): Drafts {
+  const before = drafts[item.id];
+  const other =
+    "other" in change
+      ? change.other
+      : "value" in change && change.value !== null
+        ? false
+        : (before?.other ?? false);
+  const value = "value" in change ? change.value : other ? null : (before?.value ?? null);
+  const own = "own" in change ? change.own : (before?.own ?? "");
+  const next: Record<string, Draft> = { ...drafts };
+  if (value === null && own === "" && !other) delete next[item.id];
+  else
+    next[item.id] = {
+      digest: item.contentDigest,
+      ...(value === null ? {} : { value }),
+      ...(own === "" ? {} : { own }),
+      ...(other ? { other } : {}),
+    };
+  return next;
+}
 
 /**
  * The drafts that still apply to a form: the same item id with the same content digest. Anything
@@ -379,10 +422,12 @@ export function outgoingMessage(
       const draft = drafts[item.id];
       if (!draft || draft.digest !== item.contentDigest) continue;
       const answer = answerOf(item, draft.value, czech, now);
-      const own = (draft.own ?? "").trim();
-      if (answer === null && own === "") continue;
+      // The person's words go as written; trimming only decides whether there are any.
+      const own = draft.own ?? "";
+      const said = own.trim() !== "";
+      if (answer === null && !said) continue;
       lines.push(`- [${item.id}] ${answer ?? ownOnly(item, czech)}`);
-      if (own !== "") lines.push(ownLine(own, czech));
+      if (said) lines.push(ownLine(own, czech));
       ids.push(item.id);
       used[item.id] = draft;
     }
@@ -443,6 +488,28 @@ export function formTime(iso: string, locale: string, now: number, timeZone?: st
   }).format(at);
 }
 
+const CLOSING: Readonly<Record<string, string>> = { ")": "(", "]": "[", "}": "{" };
+const occurrences = (text: string, char: string) => text.split(char).length - 1;
+
+/** An address without the sentence's punctuation after it: a full stop, comma or the like, and a
+ * closing bracket the address did not open, as in "(see https://example.com/a)". A bracket the
+ * address opened is its own, as in "https://en.wikipedia.org/wiki/Function_(mathematics)". */
+function withoutTrailingPunctuation(url: string): string {
+  let end = url.length;
+  while (end > 0) {
+    const last = url[end - 1]!;
+    const opening = CLOSING[last];
+    const body = url.slice(0, end);
+    if (
+      ".,;:!?".includes(last) ||
+      (opening !== undefined && occurrences(body, last) > occurrences(body, opening))
+    )
+      end -= 1;
+    else break;
+  }
+  return url.slice(0, end);
+}
+
 export type TextPart = { readonly text: string } | { readonly url: string };
 
 const HTTPS_IN_TEXT = /https:\/\/[^\s<>"'`]+/g;
@@ -454,7 +521,7 @@ export function textParts(text: string): ReadonlyArray<TextPart> {
   const parts: Array<TextPart> = [];
   let at = 0;
   for (const match of text.matchAll(HTTPS_IN_TEXT)) {
-    const url = match[0].replace(/[.,;:!?)\]}]+$/, "");
+    const url = withoutTrailingPunctuation(match[0]);
     const start = match.index;
     if (start > at) parts.push({ text: text.slice(at, start) });
     parts.push(isHttps(url) ? { url } : { text: url });
