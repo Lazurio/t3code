@@ -373,6 +373,8 @@ function answerOf(
 export interface Outgoing {
   readonly text: string;
   readonly ids: ReadonlyArray<string>;
+  /** Each answered item's lines of the message, as "Vyřízeno" shows what went. */
+  readonly said: Readonly<Record<string, string>>;
   /** The drafts the message was written from, to keep answers the person changed after it. */
   readonly drafts: Drafts;
 }
@@ -415,6 +417,7 @@ export function outgoingMessage(
 ): Outgoing | null {
   const lines: Array<string> = [];
   const ids: Array<string> = [];
+  const saidOf: Record<string, string> = {};
   const used: Record<string, Draft> = {};
   for (const section of form.sections)
     for (const item of section.items) {
@@ -426,8 +429,10 @@ export function outgoingMessage(
       const own = draft.own ?? "";
       const said = own.trim() !== "";
       if (answer === null && !said) continue;
-      lines.push(`- [${item.id}] ${answer ?? ownOnly(item, czech)}`);
-      if (said) lines.push(ownLine(own, czech));
+      const itemLines = [`- [${item.id}] ${answer ?? ownOnly(item, czech)}`];
+      if (said) itemLines.push(ownLine(own, czech));
+      lines.push(...itemLines);
+      saidOf[item.id] = itemLines.join("\n");
       ids.push(item.id);
       used[item.id] = draft;
     }
@@ -435,7 +440,7 @@ export function outgoingMessage(
   const head = czech
     ? `Odpovědi z Control Plane (${form.title}, revize ${form.revision}, ${revision}):`
     : `Answers from the Control Plane (${form.title}, revision ${form.revision}, ${revision}):`;
-  return { text: [head, ...lines].join("\n"), ids, drafts: used };
+  return { text: [head, ...lines].join("\n"), ids, said: saidOf, drafts: used };
 }
 
 /** The next moment a reversible item stops offering "Vrátit", so the open form updates then. */
@@ -529,4 +534,65 @@ export function textParts(text: string): ReadonlyArray<TextPart> {
   }
   if (at < text.length) parts.push({ text: text.slice(at) });
   return parts;
+}
+
+/** An answer that went: the item content it answered, when, its lines and the draft it came from,
+ * so "Odpovědět znovu" starts from it. */
+export interface Sent {
+  readonly digest: string;
+  readonly at: string;
+  readonly said: string;
+  readonly draft: Draft;
+}
+export type SentAnswers = Readonly<Record<string, Sent>>;
+
+/** The answers that went, after a send at `at`. */
+export function sentAfter(sent: SentAnswers, outgoing: Outgoing, at: string): SentAnswers {
+  const next: Record<string, Sent> = { ...sent };
+  for (const id of outgoing.ids) {
+    const draft = outgoing.drafts[id];
+    if (draft) next[id] = { digest: draft.digest, at, said: outgoing.said[id] ?? "", draft };
+  }
+  return next;
+}
+
+/**
+ * The form's items split for the person: open ones, and settled ones in "Vyřízeno": an answer that
+ * went for exactly this content, or an item Buddy marked done. Buddy changing an item's content
+ * opens it again, and an answer to content that is gone is forgotten.
+ */
+export function settledItems(
+  form: ControlPlaneFormView,
+  sent: SentAnswers,
+): {
+  readonly open: ControlPlaneFormView;
+  readonly settled: ReadonlyArray<{ readonly item: FormItem; readonly sent: Sent | null }>;
+  readonly sent: SentAnswers;
+} {
+  const kept: Record<string, Sent> = {};
+  const settled: Array<{ readonly item: FormItem; readonly sent: Sent | null }> = [];
+  const sections = form.sections.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => {
+      const answer = sent[item.id];
+      const went = answer !== undefined && answer.digest === item.contentDigest ? answer : null;
+      if (went) kept[item.id] = went;
+      if (!item.done && went === null) return true;
+      settled.push({ item, sent: went });
+      return false;
+    }),
+  }));
+  return { open: { ...form, sections }, settled, sent: kept };
+}
+
+/** "Odpovědět znovu": the item opens again with the answer that went, to change and send again. */
+export function reopened(
+  sent: SentAnswers,
+  drafts: Drafts,
+  id: string,
+): { readonly sent: SentAnswers; readonly drafts: Drafts } {
+  const answer = sent[id];
+  if (answer === undefined) return { sent, drafts };
+  const { [id]: _gone, ...rest } = sent;
+  return { sent: rest, drafts: { ...drafts, [id]: answer.draft } };
 }
