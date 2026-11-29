@@ -52,6 +52,9 @@ const TEXT = {
     recommended: "doporučeno",
     own: "Vlastní odpověď nebo poznámka",
     writeOwn: "Napsat vlastní odpověď",
+    other: "Jiná odpověď",
+    otherAnswer: "Vaše odpověď",
+    addNote: "Přidat poznámku",
     answer: "Vaše odpověď",
     keep: "Ponechat",
     revert: "Vrátit",
@@ -80,6 +83,9 @@ const TEXT = {
     recommended: "recommended",
     own: "Your own answer or note",
     writeOwn: "Write your own answer",
+    other: "Other answer",
+    otherAnswer: "Your answer",
+    addNote: "Add a note",
     answer: "Your answer",
     keep: "Keep",
     revert: "Revert",
@@ -226,19 +232,31 @@ export function LazurioControlPlaneForm(props: {
   // A choice and the person's own text are kept together; an item with neither has no draft.
   const setDraft = (
     item: FormItem,
-    change: { readonly value: DraftValue | null } | { readonly own: string },
+    change:
+      | { readonly value: DraftValue | null }
+      | { readonly own: string }
+      | { readonly other: boolean },
   ) => {
     if (sending) return;
     const before = drafts[item.id];
-    const value = "value" in change ? change.value : (before?.value ?? null);
+    // An option and "Jiná odpověď" exclude each other; the own text stays with either, as a note
+    // to the option or as the other answer.
+    const other =
+      "other" in change
+        ? change.other
+        : "value" in change && change.value !== null
+          ? false
+          : (before?.other ?? false);
+    const value = "value" in change ? change.value : other ? null : (before?.value ?? null);
     const own = "own" in change ? change.own : (before?.own ?? "");
     const next: Record<string, Drafts[string]> = { ...drafts };
-    if (value === null && own === "") delete next[item.id];
+    if (value === null && own === "" && !other) delete next[item.id];
     else
       next[item.id] = {
         digest: item.contentDigest,
         ...(value === null ? {} : { value }),
         ...(own === "" ? {} : { own }),
+        ...(other ? { other } : {}),
       };
     setStatus("idle");
     setDrafts(thread, next);
@@ -306,7 +324,10 @@ function FormBody(props: {
   readonly now: number;
   readonly setDraft: (
     item: FormItem,
-    change: { readonly value: DraftValue | null } | { readonly own: string },
+    change:
+      | { readonly value: DraftValue | null }
+      | { readonly own: string }
+      | { readonly other: boolean },
   ) => void;
 }) {
   const { form, words } = props;
@@ -322,12 +343,14 @@ function FormBody(props: {
             <FormItemCard
               draft={props.drafts[item.id]?.value}
               own={props.drafts[item.id]?.own ?? ""}
+              other={props.drafts[item.id]?.other === true}
               grouped={grouped}
               item={item}
               key={item.id}
               now={props.now}
               setDraft={(value) => props.setDraft(item, { value })}
               setOwn={(own) => props.setDraft(item, { own })}
+              setOther={(other) => props.setDraft(item, { other })}
               words={words}
             />
           ))}
@@ -347,11 +370,13 @@ function FormItemCard(props: {
   readonly item: FormItem;
   readonly draft: DraftValue | undefined;
   readonly own: string;
+  readonly other: boolean;
   readonly grouped: boolean;
   readonly words: Words;
   readonly now: number;
   readonly setDraft: (value: DraftValue | null) => void;
   readonly setOwn: (own: string) => void;
+  readonly setOther: (other: boolean) => void;
 }) {
   const { item, words } = props;
   const tone = item.kind === "info" && item.tone ? TONE[item.tone] : "";
@@ -434,14 +459,38 @@ function FormItemCard(props: {
           draft={props.draft}
           item={item}
           now={props.now}
+          other={props.other}
           setDraft={props.setDraft}
+          setOther={props.setOther}
           words={words}
         />
       )}
       {/* A text item's answer is already the person's own words. */}
-      {item.done || item.kind === "text" ? null : (
-        <OwnAnswer own={props.own} setOwn={props.setOwn} title={item.title} words={words} />
-      )}
+      {item.done || item.kind === "text" ? null : item.kind === "info" ? (
+        <OwnAnswer
+          folded={props.words.writeOwn}
+          label={words.own}
+          own={props.own}
+          setOwn={props.setOwn}
+          title={item.title}
+        />
+      ) : props.other ? (
+        <OwnText
+          autoFocus
+          label={words.otherAnswer}
+          own={props.own}
+          setOwn={props.setOwn}
+          title={item.title}
+        />
+      ) : props.draft !== undefined || props.own !== "" ? (
+        <OwnAnswer
+          folded={words.addNote}
+          label={words.own}
+          own={props.own}
+          setOwn={props.setOwn}
+          title={item.title}
+        />
+      ) : null}
     </article>
   );
 }
@@ -475,11 +524,13 @@ function CopyRow(props: {
   );
 }
 
-/** The person's own answer or note: folded to one line until opened, so a long form stays short. */
+/** The person's own words: an info item's answer, or a note to a chosen option; folded to one line
+ * until opened, so a long form stays short. */
 function OwnAnswer(props: {
+  readonly folded: string;
+  readonly label: string;
   readonly own: string;
   readonly title: string;
-  readonly words: Words;
   readonly setOwn: (own: string) => void;
 }) {
   const [opened, setOpened] = useState(false);
@@ -492,16 +543,26 @@ function OwnAnswer(props: {
         size="sm"
         variant="ghost"
       >
-        {props.words.writeOwn}
+        {props.folded}
       </Button>
     );
+  return <OwnText autoFocus={opened} {...props} />;
+}
+
+function OwnText(props: {
+  readonly autoFocus: boolean;
+  readonly label: string;
+  readonly own: string;
+  readonly title: string;
+  readonly setOwn: (own: string) => void;
+}) {
   return (
     <Textarea
-      aria-label={`${props.words.own}: ${props.title}`}
-      autoFocus={opened && props.own === ""}
+      aria-label={`${props.label}: ${props.title}`}
+      autoFocus={props.autoFocus && props.own === ""}
       maxLength={2000}
       onChange={(event) => props.setOwn(event.target.value)}
-      placeholder={props.words.own}
+      placeholder={props.label}
       value={props.own}
     />
   );
@@ -512,9 +573,25 @@ function ItemAnswer(props: {
   readonly draft: DraftValue | undefined;
   readonly words: Words;
   readonly now: number;
+  readonly other: boolean;
   readonly setDraft: (value: DraftValue | null) => void;
+  readonly setOther: (other: boolean) => void;
 }) {
   const { item, draft, words, setDraft } = props;
+  // "Jiná odpověď": the last option of every item with options, shaped like the others.
+  const otherOption = (role: "radio" | "pressed", size: "sm-multiline" | "default") => (
+    <Button
+      {...(role === "pressed"
+        ? { "aria-pressed": props.other }
+        : { "aria-checked": props.other, role: "radio" })}
+      className={size === "sm-multiline" ? "w-full justify-start" : undefined}
+      onClick={() => props.setOther(!props.other)}
+      size={size}
+      variant={props.other ? "default" : "outline"}
+    >
+      {words.other}
+    </Button>
+  );
   switch (item.kind) {
     case "decision": {
       const value =
@@ -553,6 +630,7 @@ function ItemAnswer(props: {
                 </Button>
               );
             })}
+            {otherOption(single ? "pressed" : "radio", "sm-multiline")}
           </div>
         </div>
       );
@@ -592,6 +670,7 @@ function ItemAnswer(props: {
               </Button>
             );
           })}
+          {otherOption("pressed", "sm-multiline")}
         </div>
       );
     }
@@ -635,6 +714,7 @@ function ItemAnswer(props: {
               {words.revert}
             </Button>
           ) : null}
+          {otherOption("radio", "default")}
           {expiredRevert(item, draft, props.now) ? (
             <p className="w-full text-destructive text-sm" role="alert">
               {words.expired}

@@ -70,6 +70,10 @@ describe("the Control Plane form", () => {
     const info = form([{ id: "i1", kind: "info", title: "Běží zálohy", contentDigest: "d4" }]);
     const ownOnly: Drafts = { i1: { digest: "d4", own: "Zálohy padají v noci." } };
     expect(draftsFor(info, ownOnly)).toEqual(ownOnly);
+    const otherChosen: Drafts = { "2026-11-28-a1": { digest: "d1", other: true } };
+    expect(draftsFor(form([decision]), otherChosen)).toEqual(otherChosen);
+    // "Jiná odpověď" chosen without text sends nothing yet.
+    expect(outgoingMessage(form([decision]), "x", otherChosen, true, 0)).toBeNull();
     const legacy = { digest: "d1", value: { kind: "decision", option: "ano", note: "jen dnes" } };
     expect(draftsFor(form([decision]), { "2026-11-28-a1": legacy } as Drafts)).toMatchObject({
       "2026-11-28-a1": { own: "jen dnes" },
