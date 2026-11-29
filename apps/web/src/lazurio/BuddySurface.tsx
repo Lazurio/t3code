@@ -8,7 +8,16 @@ import type { LegendListRef } from "@legendapp/list/react";
 import { useAtomValue } from "@effect/atom-react";
 import type { RuntimeMode } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { CalendarDays, CircleAlert, Maximize2, MessageSquare, Minimize2, X } from "lucide-react";
+import {
+  CalendarDays,
+  CircleAlert,
+  Maximize2,
+  MessageSquare,
+  Minimize2,
+  PanelLeftCloseIcon,
+  PanelLeftIcon,
+  X,
+} from "lucide-react";
 import {
   type ComponentProps,
   type CSSProperties,
@@ -37,11 +46,19 @@ import { Sheet, SheetHeader, SheetPopup, SheetTitle } from "~/components/ui/shee
 import { Spinner } from "~/components/ui/spinner";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { useStableCallback } from "~/hooks/useStableCallback";
+import {
+  isRichTextBoldShortcut,
+  resolveShortcutCommand,
+  shortcutLabelForCommand,
+} from "~/keybindings";
+import { isPreviewFocused } from "~/lib/previewFocus";
+import { isTerminalFocused } from "~/lib/terminalFocus";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { subscribeRenderedAppearance, syncBrowserChromeTheme, useTheme } from "~/hooks/useTheme";
 import { applyThemePalette } from "~/themePalette";
 import { selectThreadRightPanelState } from "~/rightPanelStore";
-import { primaryServerConfigAtom } from "~/state/server";
+import { primaryServerConfigAtom, primaryServerKeybindingsAtom } from "~/state/server";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 import { ControlPlaneButton, useControlPlane } from "./LazurioControlPlane";
 import {
@@ -211,6 +228,8 @@ const TEXT = {
     panel: "Zmenšit do panelu",
     close: "Zavřít",
     days: "Dny",
+    hideDays: "Skrýt dny",
+    showDays: "Ukázat dny",
     today: "Dnes",
     yesterday: "Včera",
     opening: "Otevírám Buddyho…",
@@ -232,6 +251,8 @@ const TEXT = {
     panel: "Back to the panel",
     close: "Close",
     days: "Days",
+    hideDays: "Hide days",
+    showDays: "Show days",
     today: "Today",
     yesterday: "Yesterday",
     opening: "Opening Buddy…",
@@ -591,7 +612,15 @@ type DaySheet = { readonly open: boolean; readonly setOpen: (open: boolean) => v
 const BUDDY_THREAD_RETRIES = 5;
 const BUDDY_THREAD_RETRY_MS = 5000;
 
-function BuddyHeader({ daySheet }: { readonly daySheet: DaySheet | null }) {
+type DayPaneToggle = { readonly shown: boolean; readonly toggle: () => void };
+
+function BuddyHeader({
+  daySheet,
+  dayPane,
+}: {
+  readonly daySheet: DaySheet | null;
+  readonly dayPane: DayPaneToggle | null;
+}) {
   const { framed, layout, requestLayout } = useBuddyFrame(true);
   const { offered } = useBuddyPanels();
   const czech = useCzech(true);
@@ -619,6 +648,7 @@ function BuddyHeader({ daySheet }: { readonly daySheet: DaySheet | null }) {
   const controlPlane = useControlPlane(threadRef);
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+      {dayPane === null ? null : <DayPaneButton {...dayPane} />}
       <img alt="" className="size-8 shrink-0 rounded-full bg-muted object-contain" src={AVATAR} />
       <span className="min-w-0 flex-1 truncate font-medium text-sm">Buddy</span>
       {daySheet === null ? null : <BuddyDaySheet {...daySheet} />}
@@ -737,6 +767,85 @@ function BuddyDayPane() {
   );
 }
 
+/** Hides and shows the day pane beside the conversation, as T3's own button does its sidebar. */
+function DayPaneButton({ shown, toggle }: DayPaneToggle) {
+  const text = useCzech(true) ? TEXT.cs : TEXT.en;
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const shortcut = shortcutLabelForCommand(keybindings, "sidebar.toggle");
+  const label = shown ? text.hideDays : text.showDays;
+  return (
+    <Button
+      aria-label={label}
+      aria-pressed={shown}
+      onClick={toggle}
+      size="icon-sm"
+      title={shortcut ? `${label} (${shortcut})` : label}
+      variant="ghost"
+    >
+      {shown ? <PanelLeftCloseIcon /> : <PanelLeftIcon />}
+    </Button>
+  );
+}
+
+const DAY_PANE_KEY = "lazurio:buddy-day-pane:v1";
+
+/** The person's last choice to show or hide the day pane, or null when they made none. */
+function readDayPane(): boolean | null {
+  try {
+    const value = localStorage.getItem(DAY_PANE_KEY);
+    return value === "shown" ? true : value === "hidden" ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The day pane beside the conversation: shown by default where a wide window has room for it and
+ * the right panel too, else hidden; the person's choice is kept and wins. T3's sidebar shortcut
+ * toggles it, since Buddy's window has no T3 sidebar.
+ */
+function useDayPane(room: boolean): DayPaneToggle | null {
+  const wide = useMediaQuery("lg");
+  const [choice, setChoice] = useState(readDayPane);
+  const shown = choice ?? wide;
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const toggle = useStableCallback(() => {
+    const next = !shown;
+    setChoice(next);
+    try {
+      localStorage.setItem(DAY_PANE_KEY, next ? "shown" : "hidden");
+    } catch {
+      // Without storage the choice lasts until the page reloads.
+    }
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window keydown listener for the sidebar shortcut, which toggles the day pane here
+  useEffect(() => {
+    if (!room) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.target instanceof HTMLElement && event.target.closest("[data-keybinding-capture]"))
+        return;
+      // The rich-text composer claims Mod+B only to bold selected text.
+      if (
+        isRichTextBoldShortcut(event, window.getSelection()) &&
+        event.target instanceof HTMLElement &&
+        event.target.closest('[data-composer-rich-text="true"]')
+      )
+        return;
+      const command = resolveShortcutCommand(event, keybindings, {
+        context: { terminalFocus: isTerminalFocused(), previewFocus: isPreviewFocused() },
+      });
+      if (command !== "sidebar.toggle") return;
+      event.preventDefault();
+      event.stopPropagation();
+      toggle();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [room, keybindings, toggle]);
+  return room ? { shown, toggle } : null;
+}
+
 /** Where the conversation has no room beside it, the days open from the header over it. */
 function BuddyDaySheet({ open, setOpen }: DaySheet) {
   const text = useCzech(true) ? TEXT.cs : TEXT.en;
@@ -848,6 +957,7 @@ export function BuddySurfaceLayout({ children }: { readonly children: ReactNode 
   const controlPlane = useBuddyHermesControls(usePrimaryEnvironmentId() ?? undefined) ? 0 : 1;
   const ownControls = controlPlane + (roomForDays ? 0 : 1) + (framed ? 2 : 0);
   const [daysOpen, setDaysOpen] = useState(false);
+  const dayPane = useDayPane(roomForDays);
   return (
     <div
       className="flex h-dvh w-full min-w-0 flex-col bg-background [--workspace-controls-right:calc(env(safe-area-inset-right)+0.75rem+var(--buddy-own-controls)*2.5rem)] sm:[--workspace-controls-right:calc(env(safe-area-inset-right)+0.75rem+var(--buddy-own-controls)*2.25rem)] [&[data-buddy-days-open]_[data-workspace-titlebar-controls]]:hidden"
@@ -861,9 +971,12 @@ export function BuddySurfaceLayout({ children }: { readonly children: ReactNode 
         } as CSSProperties
       }
     >
-      <BuddyHeader daySheet={roomForDays ? null : { open: daysOpen, setOpen: setDaysOpen }} />
+      <BuddyHeader
+        dayPane={dayPane}
+        daySheet={roomForDays ? null : { open: daysOpen, setOpen: setDaysOpen }}
+      />
       <div className="flex min-h-0 flex-1">
-        {roomForDays ? <BuddyDayPane /> : null}
+        {dayPane?.shown ? <BuddyDayPane /> : null}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
       </div>
     </div>
