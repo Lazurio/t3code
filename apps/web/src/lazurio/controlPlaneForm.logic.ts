@@ -25,6 +25,8 @@ interface FormItemBase {
   readonly contentDigest: string;
   readonly detail?: string;
   readonly deadline?: string;
+  /** When the item is due, as a time; the form marks it today or overdue. */
+  readonly deadlineAt?: string;
   readonly links: ReadonlyArray<FormLink>;
   readonly copy: ReadonlyArray<FormCopy>;
   readonly tags: ReadonlyArray<string>;
@@ -125,6 +127,7 @@ function itemOf(value: unknown): FormItem | null {
   if (!item || !isText(item.id) || !isText(item.title) || !isText(item.contentDigest)) return null;
   const detail = optionalText(item.detail);
   const deadline = optionalText(item.deadline);
+  const deadlineAt = optionalText(item.deadlineAt);
   const about = optionalText(item.about);
   const base: FormItemBase = {
     id: item.id,
@@ -132,6 +135,7 @@ function itemOf(value: unknown): FormItem | null {
     contentDigest: item.contentDigest,
     ...(detail ? { detail } : {}),
     ...(deadline ? { deadline } : {}),
+    ...(deadlineAt && !Number.isNaN(Date.parse(deadlineAt)) ? { deadlineAt } : {}),
     links: linksOf(item.links),
     copy: copyOf(item.copy),
     tags: list(item.tags).filter(isText),
@@ -603,4 +607,38 @@ export function reopened(
   if (answer === undefined) return { sent, drafts };
   const { [id]: _gone, ...rest } = sent;
   return { sent: rest, drafts: { ...drafts, [id]: answer.draft } };
+}
+
+export type Urgency = "overdue" | "today";
+
+const dayOf = (at: number, timeZone?: string) =>
+  new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    ...(timeZone ? { timeZone } : {}),
+  }).format(at);
+
+/** Whether an item presses: its due time has passed, or it is due later today in the person's zone. */
+export function urgencyOf(item: FormItem, now: number, timeZone?: string): Urgency | null {
+  if (item.done || item.deadlineAt === undefined) return null;
+  const due = Date.parse(item.deadlineAt);
+  if (due <= now) return "overdue";
+  return dayOf(due, timeZone) === dayOf(now, timeZone) ? "today" : null;
+}
+
+/** The open items that press and have no answer yet, in reading order. */
+export function pressingItems(
+  form: ControlPlaneFormView,
+  answered: ReadonlyArray<string>,
+  now: number,
+  timeZone?: string,
+): ReadonlyArray<string> {
+  const done = new Set(answered);
+  return form.sections.flatMap((section) =>
+    groupedItems(section)
+      .map(({ item }) => item)
+      .filter((item) => !done.has(item.id) && urgencyOf(item, now, timeZone) !== null)
+      .map((item) => item.id),
+  );
 }

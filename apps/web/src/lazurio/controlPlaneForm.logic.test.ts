@@ -12,6 +12,8 @@ import {
   outgoingMessage,
   normalizeDrafts,
   parseControlPlaneForm,
+  pressingItems,
+  urgencyOf,
   reopened,
   sentAfter,
   settledItems,
@@ -299,5 +301,62 @@ describe("the Control Plane form", () => {
     const again = reopened(sent, {}, "2026-11-28-a1");
     expect(again.sent).toEqual({});
     expect(again.drafts["2026-11-28-a1"]).toEqual(drafts["2026-11-28-a1"]);
+  });
+
+  it("marks an item due today or past due, and counts the pressing ones still without an answer", () => {
+    const now = Date.parse("2026-11-29T10:00:00Z");
+    const view = form([
+      {
+        id: "a",
+        kind: "info",
+        title: "Po termínu",
+        contentDigest: "a",
+        deadlineAt: "2026-11-29T08:00:00Z",
+      },
+      {
+        id: "b",
+        kind: "info",
+        title: "Dnes",
+        contentDigest: "b",
+        deadlineAt: "2026-11-29T15:00:00Z",
+      },
+      {
+        id: "c",
+        kind: "info",
+        title: "Zítra",
+        contentDigest: "c",
+        deadlineAt: "2026-11-30T08:00:00Z",
+      },
+      { id: "d", kind: "info", title: "Bez termínu", contentDigest: "d" },
+      {
+        id: "e",
+        kind: "info",
+        title: "Uzavřené",
+        contentDigest: "e",
+        deadlineAt: "2026-11-29T08:00:00Z",
+        state: "done",
+      },
+    ]);
+    const items = view.sections[0]!.items;
+    expect(items.map((item) => urgencyOf(item, now, "Europe/Prague"))).toEqual([
+      "overdue",
+      "today",
+      null,
+      null,
+      null,
+    ]);
+    // 23:30 in Prague is already tomorrow there.
+    const late = form([
+      {
+        id: "f",
+        kind: "info",
+        title: "Pozdě",
+        contentDigest: "f",
+        deadlineAt: "2026-11-29T23:30:00Z",
+      },
+    ]);
+    expect(urgencyOf(late.sections[0]!.items[0]!, now, "Europe/Prague")).toBeNull();
+    expect(pressingItems(view, [], now, "Europe/Prague")).toEqual(["a", "b"]);
+    expect(pressingItems(view, ["a"], now, "Europe/Prague")).toEqual(["b"]);
   });
 });
