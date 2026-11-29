@@ -562,8 +562,9 @@ export function outgoingMessage(
     readonly answer: string | null;
     readonly lines: string;
   }> = [];
+  // In reading order, as the form draws it: the irreversible step that goes alone is the first seen.
   for (const section of form.sections)
-    for (const item of section.items) {
+    for (const { item } of groupedItems(section)) {
       if (!isAnswerable(item)) continue;
       const draft = drafts[item.id];
       if (!draft || draft.digest !== item.contentDigest) continue;
