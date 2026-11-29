@@ -34,6 +34,7 @@ import {
   formTime,
   normalizeDrafts,
   pressingItems,
+  answeredWaiting,
   urgencyOf,
   reopened,
   type SettledItem,
@@ -358,8 +359,8 @@ export function LazurioControlPlaneForm(props: {
 
   const outgoing = outgoingMessage(open, snapshot.revision, drafts, czech, now);
   // Items due today or overdue that have no answer yet; the bar steps through them in order.
-  // A draft not sent yet still presses; an answer that went and waits for Buddy does not.
-  const pressing = pressingItems(open, Object.keys(split.waiting), now);
+  // A draft not sent yet still presses, also on an item whose earlier answer waits for Buddy.
+  const pressing = pressingItems(open, answeredWaiting(split.waiting, outgoing), now);
   const nextPressing = () => {
     // The pressing item after the last one the bar went to, whatever the scroll allows.
     const id = nextPressingId(pressing, currentPressing);

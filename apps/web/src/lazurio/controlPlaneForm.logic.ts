@@ -750,8 +750,17 @@ export function urgencyOf(item: FormItem, now: number, timeZone?: string): Urgen
   return dayOf(due, timeZone) === dayOf(now, timeZone) ? "today" : null;
 }
 
-/** The open items that press, in reading order, but those in `answered`, whose answer went and
- * waits for Buddy. A draft not sent yet still presses. */
+/** The waiting items that press no more: their answer went and no new answer is drafted since. */
+export function answeredWaiting(
+  waiting: SentAnswers,
+  outgoing: Outgoing | null,
+): ReadonlyArray<string> {
+  const drafted = new Set(outgoing?.ids ?? []);
+  return Object.keys(waiting).filter((id) => !drafted.has(id));
+}
+
+/** The open items that press, in reading order, but those in `answered` (`answeredWaiting`). A
+ * draft not sent yet still presses. */
 export function pressingItems(
   form: ControlPlaneFormView,
   answered: ReadonlyArray<string>,

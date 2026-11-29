@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   type Drafts,
+  answeredWaiting,
   awaitsBuddy,
   confirmable,
   draftsAfterSend,
@@ -366,6 +367,36 @@ describe("the Control Plane form", () => {
     );
     expect(closed.waiting).toEqual({});
     expect(closed.settled.map(({ item: settled }) => settled.id)).toEqual(["2026-11-28-a1"]);
+
+    // An overdue question that went waits for Buddy and presses no more, until a new answer is
+    // drafted on it: that one presses again until it is sent.
+    const now = Date.parse("2026-11-29T10:00:00Z");
+    const overdue = parseControlPlaneForm({
+      schema: 1,
+      title: "Ranní přehled",
+      revision: "r9",
+      sections: [
+        {
+          id: "ceka",
+          title: "Čeká na vás",
+          items: [{ ...decision, deadlineAt: "2026-11-29T08:00:00Z" }],
+        },
+      ],
+    })!;
+    const asked = settledItems(overdue, went("2026-11-28-a1", "d1", { own: "Jaké jméno klíče?" }));
+    const quiet = answeredWaiting(asked.waiting, outgoingMessage(asked.open, "r9", {}, true, now));
+    expect(pressingItems(asked.open, quiet, now)).toEqual([]);
+    const drafted = outgoingMessage(
+      asked.open,
+      "r9",
+      { "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano" } } },
+      true,
+      now,
+    );
+    expect(drafted?.ids).toEqual(["2026-11-28-a1"]);
+    expect(pressingItems(asked.open, answeredWaiting(asked.waiting, drafted), now)).toEqual([
+      "2026-11-28-a1",
+    ]);
   });
 
   it("marks an item due today or past due, and counts the pressing ones still without an answer", () => {
