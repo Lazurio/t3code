@@ -19,6 +19,8 @@ export interface ControlPlaneSnapshot {
   readonly revision: string;
   /** A form revision (C7): the description as the server checked it, drawn by the app. */
   readonly form?: unknown;
+  /** The Environment's language, which the form speaks whatever the browser's is. */
+  readonly lang?: "cs" | "en";
 }
 
 const isText = (value: unknown): value is string => typeof value === "string" && value.length > 0;
@@ -26,13 +28,22 @@ const isText = (value: unknown): value is string => typeof value === "string" &&
 /** A server-sent snapshot, or null for anything else. */
 export function parseControlPlaneSnapshot(data: unknown): ControlPlaneSnapshot | null {
   if (typeof data !== "object" || data === null) return null;
-  const { threadId, attachmentId, title, revision, form } = data as Record<string, unknown>;
+  const { threadId, attachmentId, title, revision, form, lang } = data as Record<string, unknown>;
   if (!isText(threadId) || !isText(attachmentId) || !isText(title) || !isText(revision))
     return null;
   // A form revision's id ends in `-form` and it has no page; a page's ends in `-html`, which the
   // asset route serves as a sandboxed document.
   if (attachmentId.endsWith(FORM_SUFFIX))
-    return form === undefined ? null : { threadId, attachmentId, title, revision, form };
+    return form === undefined
+      ? null
+      : {
+          threadId,
+          attachmentId,
+          title,
+          revision,
+          form,
+          ...(lang === "cs" || lang === "en" ? { lang } : {}),
+        };
   if (!attachmentId.endsWith("-html")) return null;
   return { threadId, attachmentId, title, revision };
 }

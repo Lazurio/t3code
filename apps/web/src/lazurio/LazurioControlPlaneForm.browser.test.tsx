@@ -82,8 +82,8 @@ const worstForm = () => ({
 });
 
 // Each test its own thread: the answers in progress are kept per thread.
-async function setup(width: number, height: number) {
-  const threadId = `thread-buddy-${width}`;
+async function setup(width: number, height: number, lang?: "cs" | "en") {
+  const threadId = `thread-buddy-${width}${lang ?? ""}`;
   await page.viewport(width, height);
   await act(() =>
     receiveControlPlaneSnapshot(environmentId, {
@@ -92,6 +92,7 @@ async function setup(width: number, height: number) {
       title: "Control Plane",
       revision: "rev-a",
       form: worstForm(),
+      ...(lang === undefined ? {} : { lang }),
     }),
   );
   return render(
@@ -104,6 +105,14 @@ async function setup(width: number, height: number) {
 }
 
 describe("the Control Plane form in a real browser", () => {
+  it("speaks the Environment's language the server sends, whatever the browser's is", async () => {
+    // The test browser speaks English.
+    await using screen = await setup(390, 844, "cs");
+    await expect.element(screen.getByRole("button", { name: "Co se odešle" })).toBeVisible();
+    await expect.element(screen.getByText("Zatím nic nevyplněno")).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Kopírovat" }).first()).toBeVisible();
+  });
+
   it.each([
     ["a minute after the form opened", "2026-11-28T12:01:00Z", 0, 1, 61_000],
     // Over a browser timeout's 2^31 - 1 ms: the form reaches it in steps of a day.

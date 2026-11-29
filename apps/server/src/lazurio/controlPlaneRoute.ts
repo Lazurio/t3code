@@ -14,6 +14,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { requiredScopeForRpcMethod } from "../auth/RpcAuthorization.ts";
 import * as ControlPlane from "./controlPlane.ts";
+import { type EnvironmentLanguage, environmentLanguage } from "./environmentLanguage.ts";
 import { authenticateOverlayRoute as authenticate } from "./routeAuth.ts";
 import * as ThreadLifecycle from "./threadLifecycle.ts";
 
@@ -25,9 +26,17 @@ const decodeThreadId = Schema.decodeUnknownOption(ThreadId);
 const refused = (error: "invalid-request" | "thread-not-found" | "none", status: number) =>
   HttpServerResponse.jsonUnsafe({ error }, { status });
 
+/** The snapshot with the Environment's language, which the form speaks whatever the browser's is. */
+const withLanguage = (
+  snapshot: ControlPlane.ControlPlaneSnapshot,
+  lang: EnvironmentLanguage | undefined,
+) => (lang === undefined ? snapshot : { ...snapshot, lang });
+
 /** One server-sent event: the page as published now. */
-const controlPlaneEvent = (snapshot: ControlPlane.ControlPlaneSnapshot) =>
-  `event: snapshot\ndata: ${JSON.stringify(snapshot)}\n\n`;
+const controlPlaneEvent = (
+  snapshot: ControlPlane.ControlPlaneSnapshot,
+  lang: EnvironmentLanguage | undefined,
+) => `event: snapshot\ndata: ${JSON.stringify(withLanguage(snapshot, lang))}\n\n`;
 
 export const layer = HttpRouter.use((router) =>
   Effect.gen(function* () {
@@ -56,7 +65,8 @@ export const layer = HttpRouter.use((router) =>
         const thread = yield* liveThreadOfQuery;
         if ("refusal" in thread) return thread.refusal;
         const snapshot = yield* controlPlane.read(thread.threadId);
-        return snapshot === null ? refused("none", 404) : HttpServerResponse.jsonUnsafe(snapshot);
+        if (snapshot === null) return refused("none", 404);
+        return HttpServerResponse.jsonUnsafe(withLanguage(snapshot, yield* environmentLanguage));
       }),
     );
 
@@ -67,7 +77,11 @@ export const layer = HttpRouter.use((router) =>
         yield* authenticate(readScope);
         const thread = yield* liveThreadOfQuery;
         if ("refusal" in thread) return thread.refusal;
-        const events = controlPlane.follow(thread.threadId).pipe(Stream.map(controlPlaneEvent));
+        // Read as the stream opens: a changed language reaches the form when it connects again.
+        const lang = yield* environmentLanguage;
+        const events = controlPlane
+          .follow(thread.threadId)
+          .pipe(Stream.map((snapshot) => controlPlaneEvent(snapshot, lang)));
         const heartbeat = Stream.tick(HEARTBEAT).pipe(
           Stream.drop(1),
           Stream.map(() => ": keep-alive\n\n"),

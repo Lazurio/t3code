@@ -26,6 +26,13 @@ describe("the Control Plane in the right panel", () => {
     expect(parseControlPlaneSnapshot({ ...snapshot("a"), attachmentId: "buddy-x" })).toBeNull();
     expect(parseControlPlaneSnapshot({ ...snapshot("a"), revision: 1 })).toBeNull();
     expect(parseControlPlaneSnapshot(null)).toBeNull();
+    const form = {
+      ...snapshot("a"),
+      attachmentId: "buddy-0000000a-0000-4000-8000-00000000000a-form",
+      form: { schema: 1 },
+    };
+    expect(parseControlPlaneSnapshot({ ...form, lang: "cs" })?.lang).toBe("cs");
+    expect(parseControlPlaneSnapshot({ ...form, lang: "de" })).toEqual(form);
   });
 
   it("puts a new revision in the open tab at its place, without opening or focusing the panel", () => {

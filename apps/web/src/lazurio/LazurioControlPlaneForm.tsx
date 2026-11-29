@@ -157,9 +157,11 @@ export function LazurioControlPlaneForm(props: {
   readonly threadRef: ScopedThreadRef | undefined;
 }) {
   const threadRef = props.threadRef ?? null;
-  const czech = useCzech(true);
-  const words = TEXT[czech ? "cs" : "en"];
   const snapshot = useControlPlaneSnapshot(threadRef);
+  // The Environment's language where the server knows it; else the window's, as elsewhere in Buddy.
+  const windowCzech = useCzech(true);
+  const czech = snapshot?.lang === undefined ? windowCzech : snapshot.lang === "cs";
+  const words = TEXT[czech ? "cs" : "en"];
   const form = snapshot?.form === undefined ? null : parseControlPlaneForm(snapshot.form);
   const thread = threadRef === null ? null : `${threadRef.environmentId}:${threadRef.threadId}`;
   const stored = useSyncExternalStore(subscribeDrafts, () =>
