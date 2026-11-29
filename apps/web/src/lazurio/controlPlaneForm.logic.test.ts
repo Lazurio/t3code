@@ -10,8 +10,10 @@ import {
   formTime,
   groupedItems,
   outgoingMessage,
+  normalizeDrafts,
   parseControlPlaneForm,
   textParts,
+  withChange,
 } from "./controlPlaneForm.logic";
 
 const form = (items: ReadonlyArray<Record<string, unknown>>) =>
@@ -75,10 +77,29 @@ describe("the Control Plane form", () => {
     expect(draftsFor(form([decision]), otherChosen)).toEqual(otherChosen);
     // "Jiná odpověď" chosen without text sends nothing yet.
     expect(outgoingMessage(form([decision]), "x", otherChosen, true, 0)).toBeNull();
-    const legacy = { digest: "d1", value: { kind: "decision", option: "ano", note: "jen dnes" } };
-    expect(draftsFor(form([decision]), { "2026-11-28-a1": legacy } as Drafts)).toMatchObject({
-      "2026-11-28-a1": { own: "jen dnes" },
+    // A decision's note from before every item had its own text: moved to the own text, once.
+    const single = form([decision]);
+    const item = single.sections[0]!.items[0]!;
+    const stored = {
+      "2026-11-28-a1": {
+        digest: "d1",
+        value: { kind: "decision", option: "ano", note: "jen dnes" },
+      },
+    } as unknown as Drafts;
+    const migrated = normalizeDrafts(stored);
+    expect(migrated).toEqual({
+      "2026-11-28-a1": {
+        digest: "d1",
+        value: { kind: "decision", option: "ano" },
+        own: "jen dnes",
+      },
     });
+    // Cleared, the old note does not come back.
+    const cleared = withChange(migrated, item, { own: "" });
+    expect(draftsFor(single, cleared)["2026-11-28-a1"]?.own).toBeUndefined();
+    // Sent unchanged, it is not ready to send again.
+    const sent = outgoingMessage(single, "x", draftsFor(single, migrated), true, 0)!;
+    expect(draftsAfterSend(migrated, sent)).toEqual({});
     const done = form([{ ...decision, state: "done" }]);
     expect(draftsFor(done, drafts)).toEqual({});
   });
@@ -116,8 +137,8 @@ describe("the Control Plane form", () => {
       text: [
         "Odpovědi z Control Plane (Ranní přehled, revize r7, abc123):",
         "- [2026-11-28-a1] Nejdřív oprava?: Ne",
-        "  Vlastní text: Krok 2 prošel,",
-        "    ale hlásil varování.",
+        "  Vlastní text:  Krok 2 prošel,",
+        "    ale hlásil varování. ",
         "- [c1] Kdo?: Anna; Bob to vezme.",
         "- [i1] Běží zálohy: bez volby, jen vlastní text.",
         "  Vlastní text: Zálohy padají v noci.",
@@ -229,6 +250,12 @@ describe("the Control Plane form", () => {
       { text: "(viz " },
       { url: "https://example.com/a?b=1" },
       { text: ")" },
+    ]);
+    // A bracket the address opened is its own; the sentence's full stop is not.
+    expect(textParts("Viz https://en.wikipedia.org/wiki/Function_(mathematics).")).toEqual([
+      { text: "Viz " },
+      { url: "https://en.wikipedia.org/wiki/Function_(mathematics)" },
+      { text: "." },
     ]);
     expect(textParts("http://example.com javascript:alert(1)")).toEqual([
       { text: "http://example.com javascript:alert(1)" },
