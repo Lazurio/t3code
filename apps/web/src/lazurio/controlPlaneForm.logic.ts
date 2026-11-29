@@ -251,6 +251,8 @@ export interface Draft {
   readonly digest: string;
   readonly value?: DraftValue;
   readonly own?: string;
+  /** "Jiná odpověď" is chosen: none of the options, the own text is the answer. */
+  readonly other?: boolean;
 }
 export type Drafts = Readonly<Record<string, Draft>>;
 
