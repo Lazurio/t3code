@@ -125,7 +125,11 @@ export const ControlPlaneItem = Schema.Union([
   IrreversibleItem,
   MessageItem,
   MetricItem,
-]);
+]).annotate({
+  // Only when no kind matches; a known kind with a wrong field reports that field instead.
+  message:
+    'kind must be one of decision, choice, text, reversible, info, irreversible, message, metric. Leave an item of another kind out, or send it as kind "info".',
+});
 export type ControlPlaneItem = typeof ControlPlaneItem.Type;
 
 export const ControlPlaneSection = Schema.Struct({
