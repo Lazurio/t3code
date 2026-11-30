@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   buddyHostOfWindow,
+  buddyKnownLayout,
   buddyPanelOpensItself,
   buddyPanelOverWholeWindow,
   buddyFrameAllowsNativePdf,
@@ -243,6 +244,16 @@ describe("Buddy's frame", () => {
     buddyWholeWindowForPanel(frame(null, null, "panel"));
     buddyWholeWindowForPanel(null);
     expect(asked).toEqual(["fullscreen", "fullscreen"]);
+    // The whole path with an older host, which follows the request but never says its size: the
+    // phone-width window then offers the panel, so the opened file shows.
+    const { win } = frameWindow();
+    const real = startBuddyFrame(win as unknown as Window);
+    expect(buddyPanelsOffered(true, buddyKnownLayout(real.mode(), real.layout()), true)).toBe(
+      false,
+    );
+    buddyWholeWindowForPanel(real);
+    expect(buddyPanelsOffered(true, buddyKnownLayout(real.mode(), real.layout()), true)).toBe(true);
+    real.stop();
   });
 
   it("reads the right panel over the whole window as maximized, the same object for the same state", () => {

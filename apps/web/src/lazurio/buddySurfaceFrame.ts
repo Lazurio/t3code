@@ -53,6 +53,15 @@ export const buddyPanelsOffered = (
 ): boolean => !framed || (mode === null ? !narrow : mode === "fullscreen");
 
 /**
+ * The window's size as far as the frame knows it: what the host says, or else the full screen the
+ * frame asked for itself, since an older host follows the request without saying its size.
+ */
+export const buddyKnownLayout = (
+  mode: BuddyLayout | null,
+  layout: Exclude<BuddyLayout, "closed">,
+): BuddyLayout | null => mode ?? (layout === "fullscreen" ? "fullscreen" : null);
+
+/**
  * Whether the right panel covers Buddy's whole window: only where the window offers it and is narrow,
  * as a phone's (the Owner's decision of 2026-11-25). A wide window keeps T3's column beside the chat.
  */
