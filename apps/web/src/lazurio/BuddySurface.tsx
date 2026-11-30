@@ -156,7 +156,7 @@ export function useBuddyPanels() {
 }
 
 /**
- * A file or folder opened in Buddy's small window (`opened` changes to its surface and reveal)
+ * A file or folder opened in Buddy's small window (`opened` changes with each open, `buddyOpenedPanel.ts`)
  * takes his window to full screen, where the right panel shows it; elsewhere nothing.
  */
 export function useBuddyWholeWindowForOpenedFile(opened: string | null) {
