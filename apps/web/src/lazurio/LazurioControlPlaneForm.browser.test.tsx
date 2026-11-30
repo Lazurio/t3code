@@ -341,6 +341,33 @@ describe("the Control Plane form in a real browser", () => {
     await expect.element(next).toBeVisible();
   });
 
+  it("folds an open section, keeps the fold across a remount, and Next pressing opens it again", async () => {
+    await page.viewport(390, 844);
+    using _timers = fakeTimers({ now: Date.parse("2026-11-29T10:00:00Z") });
+    const threadId = "thread-buddy-pressing-folded";
+    const key = `lazurio:control-plane-folded:v1:${environmentId}:${threadId}`;
+    using _forget = { [Symbol.dispose]: () => localStorage.removeItem(key) };
+    const section = (container: HTMLElement) =>
+      container.querySelector<HTMLDetailsElement>('[data-lazurio-control-plane-section="ceka"]')!;
+    {
+      await using screen = await pressingForm(threadId);
+      await userEvent.click(screen.getByText("Čeká na vás"));
+      await expect.element(screen.getByText("Čeká na vás (3)")).toBeVisible();
+      expect(section(screen.container).open).toBe(false);
+      await vi.waitFor(() => expect(localStorage.getItem(key)).toBe('["ceka"]'));
+    }
+    await using screen = await pressingForm(threadId);
+    expect(section(screen.container).open).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Pressing: 2 · Next pressing" }));
+    const item = screen.container.querySelector<HTMLElement>(
+      '[data-lazurio-control-plane-item="p1"]',
+    )!;
+    await expect.element(item).toHaveAttribute("aria-current", "true");
+    await expect.element(item).toBeVisible();
+    expect(section(screen.container).open).toBe(true);
+    await vi.waitFor(() => expect(localStorage.getItem(key)).toBeNull());
+  });
+
   it("folds what went into Vyřízeno at the end, and Answer again opens it with that answer", async () => {
     const threadId = "thread-buddy-settled";
     // An answer that went for exactly item 0's content, as the form stored it after a send.

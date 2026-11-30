@@ -22,7 +22,9 @@ import {
   sentAfter,
   settledItems,
   textParts,
+  unfoldedFor,
   withChange,
+  withFolded,
 } from "./controlPlaneForm.logic";
 
 const form = (items: ReadonlyArray<Record<string, unknown>>) =>
@@ -641,5 +643,23 @@ describe("the Control Plane form", () => {
     expect(
       awaitsBuddy(item!, { digest: "ds", value: { kind: "irreversible", choice: "approve" } }),
     ).toBe(false);
+  });
+
+  it("folds open sections by id, and unfolds the one that holds the item Next pressing goes to", () => {
+    const view = parseControlPlaneForm({
+      schema: 1,
+      title: "Ranní přehled",
+      revision: "r8",
+      sections: [
+        { id: "noc", title: "Noc", items: [{ ...decision, id: "n1" }] },
+        { id: "ceka", title: "Čeká na vás", items: [{ ...decision, id: "c1" }] },
+      ],
+    })!;
+    expect(withFolded([], "noc", true)).toEqual(["noc"]);
+    expect(withFolded(["noc"], "noc", true)).toEqual(["noc"]);
+    expect(withFolded(["noc", "ceka"], "noc", false)).toEqual(["ceka"]);
+    expect(unfoldedFor(["noc", "ceka"], view, "c1")).toEqual(["noc"]);
+    // An item no section holds leaves every fold as it is.
+    expect(unfoldedFor(["noc"], view, "gone")).toEqual(["noc"]);
   });
 });
