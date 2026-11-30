@@ -8,6 +8,7 @@ import { ExternalLinkIcon } from "lucide-react";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -44,7 +45,9 @@ import {
   type MessageChannel,
   type IrreversibleCategory,
   textParts,
+  unfoldedFor,
   withChange,
+  withFolded,
   groupedItems,
   nextBoundary,
   nextPressingId,
@@ -279,6 +282,36 @@ function setSent(thread: string, sent: SentAnswers) {
   for (const listener of draftListeners) listener();
 }
 
+// The open sections the person folded, per thread, kept in this browser beside the drafts.
+const foldedKey = (thread: string) => `lazurio:control-plane-folded:v1:${thread}`;
+const foldedByThread = new Map<string, ReadonlyArray<string>>();
+const NOTHING_FOLDED: ReadonlyArray<string> = [];
+
+function foldedOf(thread: string): ReadonlyArray<string> {
+  if (!foldedByThread.has(thread)) {
+    let read = NOTHING_FOLDED;
+    try {
+      const value: unknown = JSON.parse(localStorage.getItem(foldedKey(thread)) ?? "null");
+      if (Array.isArray(value)) read = value.filter((id): id is string => typeof id === "string");
+    } catch {
+      // Unreadable storage: every section open.
+    }
+    foldedByThread.set(thread, read);
+  }
+  return foldedByThread.get(thread) ?? NOTHING_FOLDED;
+}
+
+function setFolded(thread: string, folded: ReadonlyArray<string>) {
+  foldedByThread.set(thread, folded);
+  try {
+    if (folded.length === 0) localStorage.removeItem(foldedKey(thread));
+    else localStorage.setItem(foldedKey(thread), JSON.stringify(folded));
+  } catch {
+    // Without storage a fold lasts until the page reloads.
+  }
+  for (const listener of draftListeners) listener();
+}
+
 const subscribeDrafts = (listener: () => void) => {
   draftListeners.add(listener);
   return () => draftListeners.delete(listener);
@@ -300,6 +333,9 @@ export function LazurioControlPlaneForm(props: {
   );
   const storedSent = useSyncExternalStore(subscribeDrafts, () =>
     thread === null ? NOTHING_SENT : sentOf(thread),
+  );
+  const folded = useSyncExternalStore(subscribeDrafts, () =>
+    thread === null ? NOTHING_FOLDED : foldedOf(thread),
   );
   // What went for exactly this content is settled; the rest is open and answered below.
   const split = form === null ? null : settledItems(form, storedSent);
@@ -397,6 +433,9 @@ export function LazurioControlPlaneForm(props: {
     const id = nextPressingId(pressing, currentPressing);
     if (id === null) return;
     setCurrentPressing(id);
+    // A folded section opens first, so the item it holds can be scrolled to.
+    const unfolded = unfoldedFor(folded, open, id);
+    if (unfolded !== folded) flushSync(() => setFolded(thread, unfolded));
     const element = document.querySelector<HTMLElement>(
       `[data-lazurio-control-plane-form] [data-lazurio-control-plane-item="${CSS.escape(id)}"]`,
     );
@@ -461,9 +500,11 @@ export function LazurioControlPlaneForm(props: {
             <FormBody
               current={currentPressing}
               drafts={drafts}
+              folded={folded}
               form={open}
               now={now}
               setDraft={setDraft}
+              setFold={(sectionId, fold) => setFolded(thread, withFolded(folded, sectionId, fold))}
               waiting={split.waiting}
               words={words}
             />
@@ -535,6 +576,9 @@ function FormBody(props: {
   readonly now: number;
   readonly current: string | null;
   readonly setDraft: (item: FormItem, change: DraftChange) => void;
+  /** The open sections the person folded, by section id. */
+  readonly folded: ReadonlyArray<string>;
+  readonly setFold: (sectionId: string, fold: boolean) => void;
   /** Answers that went and wait for Buddy, by item id. */
   readonly waiting: SentAnswers;
 }) {
@@ -544,28 +588,47 @@ function FormBody(props: {
     <div className="flex flex-col gap-5 p-4">
       <h1 className="text-balance font-semibold text-lg">{form.title}</h1>
       {items === 0 ? <p className="text-muted-foreground text-sm">{words.empty}</p> : null}
-      {form.sections.map((section) => (
-        <section aria-label={section.title} className="flex flex-col gap-3" key={section.id}>
-          <h2 className="font-medium text-muted-foreground text-sm">{section.title}</h2>
-          {groupedItems(section).map(({ item, grouped }) => (
-            <FormItemCard
-              draft={props.drafts[item.id]?.value}
-              own={props.drafts[item.id]?.own ?? ""}
-              other={props.drafts[item.id]?.other === true}
-              current={props.current === item.id}
-              waiting={props.waiting[item.id] !== undefined}
-              grouped={grouped}
-              item={item}
-              key={item.id}
-              now={props.now}
-              setDraft={(value) => props.setDraft(item, { value })}
-              setOwn={(own) => props.setDraft(item, { own })}
-              setOther={(other) => props.setDraft(item, { other })}
-              words={words}
-            />
-          ))}
-        </section>
-      ))}
+      {form.sections.map((section) => {
+        const isFolded = props.folded.includes(section.id);
+        return (
+          <section aria-label={section.title} key={section.id}>
+            <details
+              data-lazurio-control-plane-section={section.id}
+              onToggle={(event) => {
+                const fold = !event.currentTarget.open;
+                if (fold !== isFolded) props.setFold(section.id, fold);
+              }}
+              open={!isFolded}
+            >
+              <summary className="cursor-pointer touch-manipulation py-1 font-medium text-muted-foreground text-sm">
+                <h2 className="inline">
+                  {section.title}
+                  {isFolded ? ` (${section.items.length})` : null}
+                </h2>
+              </summary>
+              <div className="mt-2 flex flex-col gap-3">
+                {groupedItems(section).map(({ item, grouped }) => (
+                  <FormItemCard
+                    draft={props.drafts[item.id]?.value}
+                    own={props.drafts[item.id]?.own ?? ""}
+                    other={props.drafts[item.id]?.other === true}
+                    current={props.current === item.id}
+                    waiting={props.waiting[item.id] !== undefined}
+                    grouped={grouped}
+                    item={item}
+                    key={item.id}
+                    now={props.now}
+                    setDraft={(value) => props.setDraft(item, { value })}
+                    setOwn={(own) => props.setDraft(item, { own })}
+                    setOther={(other) => props.setDraft(item, { other })}
+                    words={words}
+                  />
+                ))}
+              </div>
+            </details>
+          </section>
+        );
+      })}
     </div>
   );
 }

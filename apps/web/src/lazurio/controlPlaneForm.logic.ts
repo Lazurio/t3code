@@ -901,3 +901,23 @@ export const nextPressingId = (
   pressing.length === 0
     ? null
     : (pressing[(pressing.indexOf(current ?? "") + 1) % pressing.length] ?? null);
+
+/** The open sections the person folded, by section id, with `sectionId` folded or unfolded. */
+export function withFolded(
+  folded: ReadonlyArray<string>,
+  sectionId: string,
+  fold: boolean,
+): ReadonlyArray<string> {
+  const rest = folded.filter((id) => id !== sectionId);
+  return fold ? [...rest, sectionId] : rest;
+}
+
+/** `folded` with the section that holds `itemId` unfolded, so the item can be shown. */
+export function unfoldedFor(
+  folded: ReadonlyArray<string>,
+  form: ControlPlaneFormView,
+  itemId: string,
+): ReadonlyArray<string> {
+  const section = form.sections.find((s) => s.items.some((item) => item.id === itemId));
+  return section === undefined ? folded : withFolded(folded, section.id, false);
+}
