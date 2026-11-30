@@ -195,6 +195,7 @@ import {
   useBuddyPanels,
   useBuddyQueuedRunCount,
   useBuddyWindowInView,
+  useBuddyWholeWindowForOpenedFile,
   useBuddyHermesControls,
 } from "../lazurio/BuddySurface";
 import { buddyPanelOpensItself } from "../lazurio/buddySurfaceFrame";
@@ -1133,6 +1134,12 @@ export default function ChatView(props: ChatViewProps) {
   const shouldUsePlanSidebarSheet = prefersPlanSidebarSheet && rightPanelState.maximized !== true;
   const activeRightPanelSurface = useRightPanelStore((state) =>
     selectActiveRightPanelSurface(state.byThreadKey, activeThreadRef),
+  );
+  // Lazurio overlay: a file opened in Buddy's small window takes it to full screen (BuddySurface.tsx).
+  useBuddyWholeWindowForOpenedFile(
+    activeRightPanelSurface?.kind === "file"
+      ? `${activeRightPanelSurface.id}:${activeRightPanelSurface.revealRequestId}`
+      : null,
   );
   const activePreviewState = useThreadPreviewState(activeThreadRef);
   const activePreviewServerEpoch = activePreviewState.serverEpoch;

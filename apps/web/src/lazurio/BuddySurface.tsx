@@ -92,10 +92,11 @@ import {
   buddyHostOfWindow,
   buddyPanelOverWholeWindow,
   buddyPanelOverWindow,
+  buddyKnownLayout,
   buddyPanelsOffered,
   buddyWindowInView,
 } from "./buddySurfaceFrame";
-import { useBuddyFrame } from "./useBuddyFrame";
+import { buddyOpensPanel, useBuddyFrame } from "./useBuddyFrame";
 
 type BuddyConfig = { readonly lazurioBuddy?: true; readonly lazurioBuddyOrigin?: string } | null;
 
@@ -143,15 +144,29 @@ export function useBuddyWindowInView(environmentId: string): boolean {
 export function useBuddyPanels() {
   const framed = buddyHostOfWindow(window) !== null;
   const narrow = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
-  const { mode } = useBuddyFrame(framed);
+  const { mode, layout } = useBuddyFrame(framed);
   const czech = useCzech(framed);
-  const offered = buddyPanelsOffered(framed, mode, narrow);
+  const offered = buddyPanelsOffered(framed, buddyKnownLayout(mode, layout), narrow);
   return {
     framed,
     offered,
     wholeWindow: buddyPanelOverWindow(framed, offered, narrow),
     backLabel: TEXT[czech ? "cs" : "en"].backToConversation,
   };
+}
+
+/**
+ * A file or folder opened in Buddy's small window (`opened` changes to its surface and reveal)
+ * takes his window to full screen, where the right panel shows it; elsewhere nothing.
+ */
+export function useBuddyWholeWindowForOpenedFile(opened: string | null) {
+  const last = useRef(opened);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the host page, outside React, for full screen when a file opens
+  useEffect(() => {
+    if (opened === last.current) return;
+    last.current = opened;
+    if (opened !== null) buddyOpensPanel();
+  }, [opened]);
 }
 
 /** In Buddy's window, the way from the right panel over the whole window back to the conversation. */
