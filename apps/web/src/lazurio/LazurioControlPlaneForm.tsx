@@ -445,6 +445,8 @@ export function LazurioControlPlaneForm(props: {
   const answerAgain = (id: string) => {
     if (sending) return;
     const next = reopened(sentOf(thread), draftsOf(thread), id);
+    // Its section opens too, also one that left the form when its last item settled.
+    if (form !== null) setFolded(thread, unfoldedFor(folded, form, id));
     setStatus("idle");
     setDrafts(thread, next.drafts);
     setSent(thread, next.sent);
