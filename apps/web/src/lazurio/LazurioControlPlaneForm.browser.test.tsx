@@ -384,6 +384,10 @@ describe("the Control Plane form in a real browser", () => {
       }),
     );
     using _forget = { [Symbol.dispose]: () => localStorage.removeItem(key) };
+    // Its section was folded before: Answer again opens it, so the answer shows where it is edited.
+    const foldedKey = `lazurio:control-plane-folded:v1:${environmentId}:${threadId}`;
+    localStorage.setItem(foldedKey, JSON.stringify(["ceka"]));
+    using _unfold = { [Symbol.dispose]: () => localStorage.removeItem(foldedKey) };
     await page.viewport(390, 844);
     await act(() =>
       receiveControlPlaneSnapshot(environmentId, {
@@ -409,6 +413,80 @@ describe("the Control Plane form in a real browser", () => {
     await userEvent.click(screen.getByRole("button", { name: "Answer again" }));
     await vi.waitFor(() => expect(screen.container.querySelectorAll("article")).toHaveLength(120));
     expect(localStorage.getItem(key)).toBeNull();
+    await expect
+      .element(
+        screen.container.querySelector<HTMLElement>(
+          '[data-lazurio-control-plane-item="2026-11-28-a0"]',
+        )!,
+      )
+      .toBeVisible();
+    expect(localStorage.getItem(foldedKey)).toBeNull();
+  });
+
+  it("opens a folded section again when Answer again brings back its only item", async () => {
+    const threadId = "thread-buddy-settled-folded-gone";
+    const sentKey = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
+    const foldedKey = `lazurio:control-plane-folded:v1:${environmentId}:${threadId}`;
+    localStorage.setItem(
+      sentKey,
+      JSON.stringify({
+        n1: {
+          digest: "n1",
+          at: "2026-11-29T09:00:00Z",
+          said: "- [n1] Ano",
+          draft: { digest: "n1", value: { kind: "decision", option: "a" } },
+        },
+      }),
+    );
+    localStorage.setItem(foldedKey, JSON.stringify(["noc"]));
+    using _forget = {
+      [Symbol.dispose]: () => {
+        localStorage.removeItem(sentKey);
+        localStorage.removeItem(foldedKey);
+      },
+    };
+    await page.viewport(390, 844);
+    const decision = (id: string) => ({
+      id,
+      kind: "decision",
+      title: `Rozhodnutí ${id}`,
+      contentDigest: id,
+      options: [{ id: "a", label: "Ano" }],
+    });
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-0000000f-0000-4000-8000-00000000000f-form",
+        title: "Control Plane",
+        revision: "rev-f",
+        form: {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "rev-f",
+          sections: [
+            { id: "noc", title: "Noc", items: [decision("n1")] },
+            { id: "ceka", title: "Čeká na vás", items: [decision("c1")] },
+          ],
+        },
+      }),
+    );
+    await using screen = await render(
+      <div style={{ height: 844, width: "100%" }}>
+        <LazurioControlPlaneForm
+          threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+        />
+      </div>,
+      { router: false },
+    );
+    // Its only item settled, so the section left the form.
+    expect(screen.container.querySelector('[data-lazurio-control-plane-section="noc"]')).toBeNull();
+    await userEvent.click(screen.getByText("Settled (1)"));
+    await userEvent.click(screen.getByRole("button", { name: "Answer again" }));
+    const item = () =>
+      screen.container.querySelector<HTMLElement>('[data-lazurio-control-plane-item="n1"]');
+    await vi.waitFor(() => expect(item()).not.toBeNull());
+    await expect.element(item()!).toBeVisible();
+    expect(localStorage.getItem(foldedKey)).toBeNull();
   });
 
   it("forgets an answer once its item changed, also when the old content comes back", async () => {
