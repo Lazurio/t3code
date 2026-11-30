@@ -24,8 +24,9 @@ Na začátku si od Operátora ujasni rozsah (bez něj platí jen etapy 2–5, vi
 - co chce u řádků overlaye určitě zachovat a co posoudíš sám;
 - komu patří Ring 0 a kdo tam ještě pracuje (domluv se s těmi vlákny dřív, než něco nasadíš).
 
-Rozhodnutí, která by schvaloval Admin, smíš brát jako schválená jen tehdy, když to zadání výslovně
-říká; i pak je zapiš do issue přestavby s citací a zdrojem.
+Rozhodnutí, která by schvaloval Admin, za něj neber jako schválená, ani když to zadání říká:
+předlož je Operátorovi (oddíl „Kdy se zeptat Operátora“) a v issue přestavby je veď jako otevřená,
+dokud neodpoví. Jeho odpověď tam zapiš s citací a zdrojem.
 
 ## Průběh
 
