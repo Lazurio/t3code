@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from "react";
 
-import { type BuddyFrame, startBuddyFrame } from "./buddySurfaceFrame";
+import { type BuddyFrame, buddyWholeWindowForPanel, startBuddyFrame } from "./buddySurfaceFrame";
 
 let frame: BuddyFrame | null = null;
 
@@ -14,6 +14,9 @@ export function buddyFrame(): BuddyFrame {
   frame ??= startBuddyFrame(window);
   return frame;
 }
+
+/** A link opens the right panel: Buddy's small window goes to full screen first; elsewhere nothing. */
+export const buddyOpensPanel = (): void => buddyWholeWindowForPanel(frame);
 
 /** Outside Buddy's T3 Code the page never talks to a host, even when it is framed. */
 const NO_FRAME: Omit<BuddyFrame, "stop"> = {

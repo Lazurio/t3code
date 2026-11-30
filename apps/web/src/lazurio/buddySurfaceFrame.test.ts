@@ -7,6 +7,7 @@ import {
   buddyFrameAllowsNativePdf,
   buddyPanelOverWindow,
   buddyPanelsOffered,
+  buddyWholeWindowForPanel,
   buddyWindowInView,
   startBuddyFrame,
 } from "./buddySurfaceFrame";
@@ -219,6 +220,29 @@ describe("Buddy's frame", () => {
     expect(buddyPanelsOffered(framed, null, false)).toBe(true);
     // Chat on its own page, also a narrow one, keeps T3's own layout.
     expect(buddyPanelsOffered(false, null, true)).toBe(true);
+  });
+
+  it("takes the small window to full screen before a link opens the panel, and nothing elsewhere", () => {
+    const asked: string[] = [];
+    const frame = (
+      hostOrigin: string | null,
+      mode: "panel" | "fullscreen" | null,
+      layout: "panel" | "fullscreen",
+    ) => ({
+      hostOrigin,
+      mode: () => mode,
+      layout: () => layout,
+      requestLayout: (to: "panel" | "fullscreen" | "closed") => void asked.push(to),
+    });
+    buddyWholeWindowForPanel(frame(HOST, "panel", "panel"));
+    buddyWholeWindowForPanel(frame(HOST, null, "panel"));
+    expect(asked).toEqual(["fullscreen", "fullscreen"]);
+    // Already full screen, not framed, or not Buddy's window: nothing is asked.
+    buddyWholeWindowForPanel(frame(HOST, "fullscreen", "panel"));
+    buddyWholeWindowForPanel(frame(HOST, null, "fullscreen"));
+    buddyWholeWindowForPanel(frame(null, null, "panel"));
+    buddyWholeWindowForPanel(null);
+    expect(asked).toEqual(["fullscreen", "fullscreen"]);
   });
 
   it("reads the right panel over the whole window as maximized, the same object for the same state", () => {
