@@ -24,9 +24,11 @@ Na začátku si od Operátora ujasni rozsah (bez něj platí jen etapy 2–5, vi
 - co chce u řádků overlaye určitě zachovat a co posoudíš sám;
 - komu patří Ring 0 a kdo tam ještě pracuje (domluv se s těmi vlákny dřív, než něco nasadíš).
 
-Rozhodnutí, která by schvaloval Admin, za něj neber jako schválená, ani když to zadání říká:
-předlož je Operátorovi (oddíl „Kdy se zeptat Operátora“) a v issue přestavby je veď jako otevřená,
-dokud neodpoví. Jeho odpověď tam zapiš s citací a zdrojem.
+Rozhodnutí, která schvaluje Organization Admin (mění chování nebo kontrakt s Lazuriem), za něj
+neber jako schválená, ani když to zadání říká. V issue přestavby je veď jako otevřená, dokud
+nemáš dohledatelný souhlas Organization Admina: jeho vlastní slova s časem a zdrojem, i když ti
+je předá Operátor. Odpověď Operátora, který Adminem není, rozhodnutí neuzavírá. Souhlas zapiš do
+issue s citací a zdrojem.
 
 ## Průběh
 
@@ -90,8 +92,9 @@ dokud neodpoví. Jeho odpověď tam zapiš s citací a zdrojem.
 
 Jen když odpověď nenajdeš v runbooku, rozhodovacím registru, issue ani kódu, nebo když bez něj
 nejde pokračovat bezpečně: přihlášení člověka, rozhodnutí mimo mandát (nové chování, které zadání
-nepokrývá), nasazení mimo Ring 0, a selhání, které vyžaduje volbu mezi dvěma mechanismy. Ptej se
-jednou a sdruženě.
+nepokrývá), nasazení mimo Ring 0, a selhání, které vyžaduje volbu mezi dvěma mechanismy. Vždy
+sem patří i rozhodnutí, která schvaluje Organization Admin (oddíl Mandát): Operátor je Adminovi
+předá, nebo přinese jeho souhlas. Ptej se jednou a sdruženě.
 
 ## Handoff
 

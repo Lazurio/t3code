@@ -2413,8 +2413,9 @@ Mandát (ponech jen, co platí):
 - Vydání smíš spustit mým účtem podle Schválení (komentář `Release dispatch request:`, pak
   dispatch), vždy jen na přesné SHA a verzi, které jsi sám ověřil. Schvaluje ho persona
   (prevent_self_review); mým účtem schvaluješ jen při přechodu podle Schválení.
-- Rozhodnutí, která by schvaloval Admin, mi předlož ke schválení a do té doby je v issue veď
-  jako otevřená. Za Admina nic neschvaluj.
+- Rozhodnutí, která schvaluje Organization Admin, mi předlož a v issue je veď jako otevřená,
+  dokud nemáš dohledatelný souhlas Admina (jeho slova s časem a zdrojem, i když je předám já).
+  Za Admina nic neschvaluj.
 - Na Ring 0 smíš instalovat preview a stable bez souhlasu lidí, kteří ho používají. Než tam
   začneš, domluv se s vlákny, která tam pracují.
 - Mimo Ring 0 nic nenasazuj: plán dalších vln mi předlož ke schválení.
