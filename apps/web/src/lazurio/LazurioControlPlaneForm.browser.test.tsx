@@ -280,7 +280,7 @@ describe("the Control Plane form in a real browser", () => {
               items: [
                 decisionDue("p1", "2026-11-29T08:00:00Z"),
                 decisionDue("p2", "2026-11-29T15:00:00Z"),
-                decisionDue("p3", "2026-12-04T08:00:00Z"),
+                decisionDue("p3", "2026-12-01T08:00:00Z"),
               ],
             },
           ],
@@ -308,7 +308,7 @@ describe("the Control Plane form in a real browser", () => {
     await act(() => vi.advanceTimersByTime(5 * 60 * 60 * 1000 + 60 * 1000));
     await vi.waitFor(() => expect(screen.container.textContent).not.toContain("Today"));
     // One step at a time to p3's day: each step's render schedules the next timer.
-    const startOfP3Day = new Date(Date.parse("2026-12-04T08:00:00Z"));
+    const startOfP3Day = new Date(Date.parse("2026-12-01T08:00:00Z"));
     startOfP3Day.setHours(0, 0, 0, 0);
     const day = 24 * 60 * 60 * 1000;
     // From the fake clock's 15:01Z to just past p3's day start, in steps a timer can hold.
