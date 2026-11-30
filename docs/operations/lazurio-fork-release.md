@@ -1362,10 +1362,6 @@ schváleného zařízení, jako v každé Organizaci.
   Organizací, přijde až po akceptaci v prohlížeči na Environmentech této
   Organizace (root rozhodnutí 0178): Chat se otevře, spárování funguje a,
   jakmile tam je AI, projde neškodný agentní turn.
-- **Environmenty pro návštěvníky** (`try-*`) dnes neběží: sdílené `try-01`
-  bylo vyřazeno 2026-11-12. Kdyby takový Environment znovu vznikl, vrací se do
-  stavu posledního reviewovaného nasazení, takže se na něm databáze před
-  `t3 update` nezálohuje.
 - **Vstup přes tailnet** se ověřuje už na Ring 0: akceptace v prohlížeči na
   Environmentech této Organizace jde přes její tailnet.
 
@@ -2011,7 +2007,7 @@ ověřené. Rozdíl mezi bázemi ukáže
   (etapa 8).
 - **Databáze.** Migrace jsou jednosměrné, starší server nemá down migrace.
   Před aktualizací trvalého canary Environmentu zálohujte databázi
-  (`try-*` ne; Testování před vydáním, krok 3). Soubory
+  (Testování před vydáním, krok 3). Soubory
   `apps/server/src/config.ts` (`dbPath`) a `apps/server/src/persistence/`:
   když nová báze databázi přesouvá nebo zakládá novou, upravte zálohu
   a [Rollback](#rollback) ve stejné přestavbě a do issue zapište, co s daty
@@ -2190,7 +2186,7 @@ Z nového `main` vydejte preview `X.Y.Z-preview.YYYYMMDD.1`
 [Ověření publikovaného vydání](#ověření-publikovaného-vydání))
 a nainstalujte ho na canary Environmenty
 ([Ring 0](#ring-0-lazurioexampleorganization)) po záloze databáze na trvalých
-Environmentech (`try-*` bez zálohy)
+Environmentech
 ([Testování před vydáním](#testování-před-vydáním), krok 3). Projděte
 všechny kontroly kroku 3 a navíc to, čeho se přestavba dotkla v každém
 řádku:
@@ -2497,8 +2493,8 @@ stavem tabulky rozhodnutí a bran.
    až po akceptaci v prohlížeči na nich. Lokální
    `t3 update` nejde přes launcherův trial ani zálohu databáze (ty má jen
    tlačítko Update, #22), proto na trvalých Environmentech nejdřív zálohujte
-   databázi a nastavení (Environmenty pro návštěvníky `try-*` bez zálohy, viz
-   Ring 0). Záloha bere každý soubor databáze, který existuje: `statev2.sqlite`
+   databázi a nastavení. Záloha bere každý soubor databáze, který existuje:
+   `statev2.sqlite`
    (živá databáze od v0.1.0) i `state.sqlite` (databáze 0.0.45 a zdroj kopie
    při přechodu na v0.1.0), a k nim `settings.json`:
 
