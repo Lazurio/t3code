@@ -66,6 +66,18 @@ export const buddyPanelOverWindow = (framed: boolean, offered: boolean, narrow: 
 export const buddyPanelOpensItself = (inlinePanel: boolean, framed: boolean): boolean =>
   inlinePanel && !framed;
 
+/**
+ * A file or folder the person opens from a link in Buddy's small window shows in the right panel,
+ * which only his full-screen window offers (`buddyPanelsOffered`): his window goes there first.
+ */
+export function buddyWholeWindowForPanel(
+  frame: Pick<BuddyFrame, "hostOrigin" | "mode" | "layout" | "requestLayout"> | null,
+): void {
+  if (frame === null || frame.hostOrigin === null) return;
+  if ((frame.mode() ?? frame.layout()) === "fullscreen") return;
+  frame.requestLayout("fullscreen");
+}
+
 const overWholeWindow = new WeakMap<object, object>();
 
 /**
