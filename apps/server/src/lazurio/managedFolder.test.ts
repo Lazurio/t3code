@@ -118,4 +118,14 @@ it("gives clients the managed Folder and the tools page only when they are set",
       lazurioChatOrigin: "https://t3code.example.test",
     },
   );
+  // A dev server's Chat is its dev URL.
+  assert.strictEqual(
+    managedFolderClientConfig({
+      lazurioFolder: folder,
+      lazurioBuddyFolder: `${folder}/Buddy`,
+      lazurioBuddyOrigin: "http://127.0.0.1:5733",
+      devUrl: new URL("http://localhost:5733/"),
+    }).lazurioChatOrigin,
+    "http://localhost:5733",
+  );
 });
