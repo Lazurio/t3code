@@ -3,8 +3,11 @@
 // stays in the window, and a folder link still opens the file panel.
 import { expect } from "e2e";
 
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+
 import { startBuddyStack } from "./buddy-stack.ts";
-import { test, WEB } from "./t3.ts";
+import { runPromise, test, WEB } from "./t3.ts";
 
 test(
   "a link to another thread in Buddy's window opens it in Chat, in a new tab",
@@ -18,6 +21,11 @@ test(
         messages: ["Start"],
       });
 
+      await runPromise(
+        Effect.flatMap(FileSystem.FileSystem, (fs) =>
+          fs.writeFileString(`${stack.folder}/notes.md`, "# Notes\n"),
+        ),
+      );
       // Chat signed in first, so the tab the window opens there shows the thread.
       await app.open(await stack.pairingUrl(stack.chatOrigin));
       await expect(browser).not.toHaveURL(/\/pair(?:[?#]|$)/, { timeout: 60_000 });
@@ -35,6 +43,7 @@ test(
             `[Target](t3-thread://v2/${environmentId}/${target.threadId})`,
             `[Buddy](t3-thread://v2/${environmentId}/${buddysThread})`,
             `[Folder](${stack.folder})`,
+            `[Notes](${stack.folder}/notes.md)`,
           ].join(" "),
         );
       await browser.keyboard.press("Enter");
@@ -76,6 +85,12 @@ test(
         timeout: 10_000,
       });
       await app.screenshot("folder-panel");
+      // A file link opens the file in the same panel.
+      await screen.getByRole("link", "notes.md").tap();
+      await expect(screen.getByRole("region", "Workspace panel: notes.md")).toBeVisible({
+        timeout: 10_000,
+      });
+      await app.screenshot("file-panel");
     } finally {
       await stack.stop();
     }
