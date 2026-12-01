@@ -175,3 +175,42 @@ export function isBuddyWindowOrigin(
 ): boolean {
   return config?.lazurioBuddyOrigin !== undefined && config.lazurioBuddyOrigin === origin;
 }
+
+/**
+ * In Buddy's window, the address in Chat of a link to another thread of Buddy's Environment, as a
+ * thread chip writes it on this page's origin (`/<environmentId>/<threadId>`, or `/threads/…`):
+ * the window shows only Buddy's thread and leads every other one back to it. Null for any other
+ * link, Buddy's own thread, another Environment's, or without Chat's origin.
+ */
+export function chatThreadLinkUrl(
+  href: string,
+  here: {
+    readonly pageOrigin: string;
+    readonly chatOrigin: string | undefined;
+    readonly environmentId: string | null;
+    readonly buddysThreadId: string | null;
+  },
+): string | null {
+  if (here.chatOrigin === undefined || here.environmentId === null) return null;
+  let url: URL;
+  try {
+    url = new URL(href, here.pageOrigin);
+  } catch {
+    return null;
+  }
+  if (url.origin !== here.pageOrigin) return null;
+  const segments = url.pathname.split("/").filter((segment) => segment !== "");
+  const [environmentId, threadId, ...rest] =
+    segments[0] === "threads" ? segments.slice(1) : segments;
+  if (environmentId === undefined || threadId === undefined || rest.length > 0) return null;
+  const decoded = (segment: string) => {
+    try {
+      return decodeURIComponent(segment);
+    } catch {
+      return null;
+    }
+  };
+  if (decoded(environmentId) !== here.environmentId) return null;
+  if (here.buddysThreadId !== null && decoded(threadId) === here.buddysThreadId) return null;
+  return `${here.chatOrigin}/${environmentId}/${threadId}`;
+}

@@ -10,6 +10,7 @@ import {
   buddySpeedOf,
   buddySpeedOption,
   buddySpeedSelection,
+  chatThreadLinkUrl,
   isBuddyWindowOrigin,
   leadsToBuddysThread,
   personsQueuedRuns,
@@ -109,6 +110,34 @@ describe("Buddy's window on the shared server", () => {
     expect(isBuddyWindowOrigin(config, "https://t3code.example.test")).toBe(false);
     expect(isBuddyWindowOrigin({}, "https://buddy.example.test")).toBe(false);
     expect(isBuddyWindowOrigin(null, "https://buddy.example.test")).toBe(false);
+  });
+});
+
+describe("a link to a thread in Buddy's window", () => {
+  const here = {
+    pageOrigin: "https://buddy.example.test",
+    chatOrigin: "https://t3code.example.test",
+    environmentId: "env-1",
+    buddysThreadId: "mcp:buddy",
+  };
+  it("opens another thread of his Environment in Chat, where this window would lead it back", () => {
+    expect(chatThreadLinkUrl("/env-1/thread-2", here)).toBe(
+      "https://t3code.example.test/env-1/thread-2",
+    );
+    expect(chatThreadLinkUrl("/threads/env-1/mcp%3Alaunch%3Aabc", here)).toBe(
+      "https://t3code.example.test/env-1/mcp%3Alaunch%3Aabc",
+    );
+    expect(chatThreadLinkUrl("https://buddy.example.test/env-1/thread-2", here)).toBe(
+      "https://t3code.example.test/env-1/thread-2",
+    );
+  });
+  it("leaves Buddy's own thread, another Environment, a file and any other link alone", () => {
+    expect(chatThreadLinkUrl("/env-1/mcp%3Abuddy", here)).toBeNull();
+    expect(chatThreadLinkUrl("/env-2/thread-2", here)).toBeNull();
+    expect(chatThreadLinkUrl("/home/bob/Buddy/archiv/", here)).toBeNull();
+    expect(chatThreadLinkUrl("/home/bob", here)).toBeNull();
+    expect(chatThreadLinkUrl("https://example.test/env-1/thread-2", here)).toBeNull();
+    expect(chatThreadLinkUrl("/env-1/thread-2", { ...here, chatOrigin: undefined })).toBeNull();
   });
 });
 

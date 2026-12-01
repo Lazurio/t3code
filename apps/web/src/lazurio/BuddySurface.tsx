@@ -73,6 +73,7 @@ import {
   buddySpeedOf,
   buddySpeedOption,
   buddySpeedSelection,
+  chatThreadLinkUrl,
   type ChatShortcutsInput,
   isBuddySpeed,
   isBuddyWindowOrigin,
@@ -938,8 +939,26 @@ const isWebLink = (link: HTMLAnchorElement) =>
  * would take the link into the app: the chat's own, and the Environment browser's on the document.
  */
 function useLinksInNewTab() {
+  const environmentId = usePrimaryEnvironmentId();
+  const chatOrigin = useAtomValue(primaryServerConfigAtom)?.lazurioChatOrigin;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a window capture listener that must run before T3's own link handlers
   useEffect(() => {
+    // A link to another thread opens it in Chat, in a new tab: this window leads it back to Buddy's.
+    const toChat = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return;
+      const link = event.target.closest("a[href]");
+      if (!(link instanceof HTMLAnchorElement)) return;
+      const url = chatThreadLinkUrl(link.getAttribute("href") ?? "", {
+        pageOrigin: window.location.origin,
+        chatOrigin,
+        environmentId,
+        buddysThreadId: knownBuddysThread(),
+      });
+      if (url === null) return;
+      event.stopPropagation();
+      event.preventDefault();
+      window.open(url, "_blank", "noopener,noreferrer");
+    };
     const open = (event: MouseEvent) => {
       if (!(event.target instanceof Element)) return;
       const link = event.target.closest("a[href]");
@@ -950,9 +969,15 @@ function useLinksInNewTab() {
       event.preventDefault();
       window.open(link.href, "_blank", "noopener,noreferrer");
     };
+    window.addEventListener("click", toChat, true);
+    window.addEventListener("auxclick", toChat, true);
     window.addEventListener("click", open, true);
-    return () => window.removeEventListener("click", open, true);
-  }, []);
+    return () => {
+      window.removeEventListener("click", toChat, true);
+      window.removeEventListener("auxclick", toChat, true);
+      window.removeEventListener("click", open, true);
+    };
+  }, [chatOrigin, environmentId]);
 }
 
 /**

@@ -78,6 +78,7 @@ export const managedFolderClientConfig = (config: {
   readonly lazurioBuddyFolder?: string;
   readonly lazurioBuddyOrigin?: string;
   readonly lazurioToolsUrl?: string;
+  readonly externalOrigin?: URL | undefined;
 }) => ({
   ...(config.lazurioFolder === undefined ? {} : { lazurioFolder: config.lazurioFolder }),
   ...(config.lazurioFolder === undefined || config.lazurioBuddyFolder === undefined
@@ -88,5 +89,12 @@ export const managedFolderClientConfig = (config: {
   config.lazurioBuddyOrigin === undefined
     ? {}
     : { lazurioBuddyOrigin: config.lazurioBuddyOrigin }),
+  // Chat's origin goes with Buddy's window, the one client that opens other threads elsewhere.
+  ...(config.lazurioFolder === undefined ||
+  config.lazurioBuddyFolder === undefined ||
+  config.lazurioBuddyOrigin === undefined ||
+  config.externalOrigin === undefined
+    ? {}
+    : { lazurioChatOrigin: config.externalOrigin.origin }),
   ...(config.lazurioToolsUrl === undefined ? {} : { lazurioToolsUrl: config.lazurioToolsUrl }),
 });
