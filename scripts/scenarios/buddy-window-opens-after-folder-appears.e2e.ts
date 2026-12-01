@@ -6,8 +6,10 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import { expect } from "e2e";
+import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -117,7 +119,15 @@ function startManagedStack() {
       Effect.provide([NodeServices.layer, NodeCrypto.layer, NetService.layer]),
     ),
   );
-  fiber.addObserver(() => started.reject(new Error("The managed stack stopped.")));
+  fiber.addObserver((exit) =>
+    started.reject(
+      new Error(
+        Exit.isFailure(exit)
+          ? `The managed stack stopped: ${Cause.pretty(exit.cause)}`
+          : "The managed stack stopped.",
+      ),
+    ),
+  );
   return { ready: started.promise, stop: () => Effect.runPromise(Fiber.interrupt(fiber)) };
 }
 
