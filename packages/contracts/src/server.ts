@@ -695,6 +695,8 @@ export const ServerConfig = Schema.Struct({
   lazurioBuddyFolder: Schema.optionalKey(TrimmedNonEmptyString),
   /** The origin of Buddy's window on this server; a client there shows Buddy's thread. */
   lazurioBuddyOrigin: Schema.optionalKey(TrimmedNonEmptyString),
+  /** Chat's own origin, beside Buddy's window: a link to another thread opens there. */
+  lazurioChatOrigin: Schema.optionalKey(TrimmedNonEmptyString),
   lazurioToolsUrl: Schema.optionalKey(TrimmedNonEmptyString),
   /** Buddy's own T3 Code (T3CODE_LAZURIO_BUDDY=1): the web shows Buddy's one conversation. */
   lazurioBuddy: Schema.optionalKey(Schema.Literal(true)),
