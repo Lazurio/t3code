@@ -18,6 +18,9 @@ test(
         messages: ["Start"],
       });
 
+      // Chat signed in first, so the tab the window opens there shows the thread.
+      await app.open(await stack.pairingUrl(stack.chatOrigin));
+      await expect(browser).not.toHaveURL(/\/pair(?:[?#]|$)/, { timeout: 60_000 });
       await app.open(await stack.pairingUrl(stack.buddyOrigin));
       await expect(browser).not.toHaveURL(/\/pair(?:[?#]|$)/, { timeout: 60_000 });
       await expect(screen.getByRole("textbox")).toBeVisible({ timeout: 60_000 });
@@ -36,44 +39,43 @@ test(
         );
       await browser.keyboard.press("Enter");
       await expect(screen.getByRole("link", /Target thread/)).toBeVisible({ timeout: 30_000 });
-      // The browser opens the tab; the page also notes each request, so the scenario reads where.
-      await browser.evaluate(() => {
-        const opened: Array<string> = [];
-        (window as unknown as { opened: Array<string> }).opened = opened;
-        const open = window.open.bind(window);
-        window.open = ((url?: string | URL, target?: string, features?: string) => {
-          opened.push(`${String(url)} ${target ?? ""} ${features ?? ""}`.trim());
-          return open(url, target, features);
-        }) as typeof window.open;
-        return true;
+
+      // e2e follows only the tab it opened, but routes and init scripts cover every tab: a page on
+      // Chat's origin reports once it shows the target thread, and the route notes from where.
+      const shown: Array<string> = [];
+      await browser.route(/\/__scenario\/shown\?/, async (route) => {
+        shown.push(new URL(route.request.url).searchParams.get("at") ?? "");
+        await route.fulfill({ status: 204 });
       });
-      const opened = () =>
-        browser.evaluate(() => (window as unknown as { opened: Array<string> }).opened);
+      // Source text: it runs in each page, not in this test's runtime.
+      await browser.addInitScript(`(() => {
+        if (location.origin !== ${JSON.stringify(stack.chatOrigin)}) return;
+        const timer = setInterval(() => {
+          if (!document.body || !document.body.innerText.includes("Target thread")) return;
+          clearInterval(timer);
+          void fetch("/__scenario/shown?at=" + encodeURIComponent(location.href));
+        }, 200);
+      })();`);
 
       await screen.getByRole("link", /Target thread/).tap();
       await app.screenshot("after-target-tap");
+      // The tab the tap opened is Chat's, at the thread, and shows it.
       await expect
-        .poll(opened, { timeout: 10_000 })
-        .toEqual([
-          `${stack.chatOrigin}/${environmentId}/${encodeURIComponent(target.threadId)} _blank noopener,noreferrer`,
-        ]);
+        .poll(() => shown, { timeout: 30_000 })
+        .toEqual([`${stack.chatOrigin}/${environmentId}/${encodeURIComponent(target.threadId)}`]);
+      // Buddy's window stays on Buddy's thread.
       await expect(browser).toHaveURL(new RegExp(`${buddyPath}$`));
 
       await screen.getByRole("link", "Thread, Buddy").tap();
       await expect(browser).toHaveURL(new RegExp(`${buddyPath}$`));
-      expect(await opened()).toHaveLength(1);
+      expect(shown).toHaveLength(1);
 
       // A folder link draws as a chip named after the folder.
       await screen.getByRole("link", "Lazurio").tap();
       await expect(screen.getByRole("region", "Workspace panel: Lazurio")).toBeVisible({
         timeout: 10_000,
       });
-
-      await app.open(await stack.pairingUrl(stack.chatOrigin));
-      await expect(browser).not.toHaveURL(/\/pair(?:[?#]|$)/, { timeout: 60_000 });
-      await app.open(`${stack.chatOrigin}/${environmentId}/${target.threadId}`);
-      await expect(screen.getByText("Target thread").first()).toBeVisible({ timeout: 30_000 });
-      await app.screenshot("target-in-chat");
+      await app.screenshot("folder-panel");
     } finally {
       await stack.stop();
     }
