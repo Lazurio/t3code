@@ -13,6 +13,7 @@ import {
   chatThreadLinkUrl,
   isBuddyWindowOrigin,
   leadsToBuddysThread,
+  opensLink,
   personsQueuedRuns,
   withoutUnusedShortcuts,
 } from "./buddySurfaceControls";
@@ -138,6 +139,12 @@ describe("a link to a thread in Buddy's window", () => {
     expect(chatThreadLinkUrl("/home/bob", here)).toBeNull();
     expect(chatThreadLinkUrl("https://example.test/env-1/thread-2", here)).toBeNull();
     expect(chatThreadLinkUrl("/env-1/thread-2", { ...here, chatOrigin: undefined })).toBeNull();
+  });
+  it("opens on a primary or a middle click, and leaves the right click to the browser's menu", () => {
+    expect(opensLink({ type: "click", button: 0 })).toBe(true);
+    expect(opensLink({ type: "auxclick", button: 1 })).toBe(true);
+    expect(opensLink({ type: "auxclick", button: 2 })).toBe(false);
+    expect(opensLink({ type: "click", button: 2 })).toBe(false);
   });
 });
 

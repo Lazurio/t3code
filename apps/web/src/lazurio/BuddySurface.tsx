@@ -78,6 +78,7 @@ import {
   isBuddySpeed,
   isBuddyWindowOrigin,
   leadsToBuddysThread,
+  opensLink,
   personsQueuedRuns,
   type QueueMessage,
   withoutUnusedShortcuts,
@@ -945,7 +946,7 @@ function useLinksInNewTab() {
   useEffect(() => {
     // A link to another thread opens it in Chat, in a new tab: this window leads it back to Buddy's.
     const toChat = (event: MouseEvent) => {
-      if (!(event.target instanceof Element)) return;
+      if (!opensLink(event) || !(event.target instanceof Element)) return;
       const link = event.target.closest("a[href]");
       if (!(link instanceof HTMLAnchorElement)) return;
       const url = chatThreadLinkUrl(link.getAttribute("href") ?? "", {
