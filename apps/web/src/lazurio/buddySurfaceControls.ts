@@ -214,3 +214,11 @@ export function chatThreadLinkUrl(
   if (here.buddysThreadId !== null && decoded(threadId) === here.buddysThreadId) return null;
   return `${here.chatOrigin}/${environmentId}/${threadId}`;
 }
+
+/**
+ * The clicks that open a link: the primary button's `click` and the middle button's `auxclick`.
+ * A right click (`auxclick` with button 2) keeps the browser's own menu.
+ */
+export const opensLink = (event: { readonly type: string; readonly button: number }): boolean =>
+  (event.type === "click" && event.button === 0) ||
+  (event.type === "auxclick" && event.button === 1);
