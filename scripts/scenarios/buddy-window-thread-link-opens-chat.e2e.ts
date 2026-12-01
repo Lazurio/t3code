@@ -36,13 +36,14 @@ test(
         );
       await browser.keyboard.press("Enter");
       await expect(screen.getByRole("link", /Target thread/)).toBeVisible({ timeout: 30_000 });
-      // Opening a tab is the browser's; the page's request for it is what the window decides.
+      // The browser opens the tab; the page also notes each request, so the scenario reads where.
       await browser.evaluate(() => {
         const opened: Array<string> = [];
         (window as unknown as { opened: Array<string> }).opened = opened;
-        window.open = ((url?: string | URL) => {
-          opened.push(String(url));
-          return null;
+        const open = window.open.bind(window);
+        window.open = ((url?: string | URL, target?: string, features?: string) => {
+          opened.push(`${String(url)} ${target ?? ""} ${features ?? ""}`.trim());
+          return open(url, target, features);
         }) as typeof window.open;
         return true;
       });
@@ -53,7 +54,9 @@ test(
       await app.screenshot("after-target-tap");
       await expect
         .poll(opened, { timeout: 10_000 })
-        .toEqual([`${stack.chatOrigin}/${environmentId}/${encodeURIComponent(target.threadId)}`]);
+        .toEqual([
+          `${stack.chatOrigin}/${environmentId}/${encodeURIComponent(target.threadId)} _blank noopener,noreferrer`,
+        ]);
       await expect(browser).toHaveURL(new RegExp(`${buddyPath}$`));
 
       await screen.getByRole("link", "Thread, Buddy").tap();
