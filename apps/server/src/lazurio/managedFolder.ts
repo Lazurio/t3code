@@ -72,6 +72,9 @@ export const makeFolderGuard = Effect.gen(function* () {
   };
 });
 
+const chatOriginOf = (chat: URL | undefined) =>
+  chat === undefined ? {} : { lazurioChatOrigin: chat.origin };
+
 /** The managed Folder in the config the server gives its clients (`server.getConfig`), if any. */
 export const managedFolderClientConfig = (config: {
   readonly lazurioFolder?: string;
@@ -79,6 +82,7 @@ export const managedFolderClientConfig = (config: {
   readonly lazurioBuddyOrigin?: string;
   readonly lazurioToolsUrl?: string;
   readonly externalOrigin?: URL | undefined;
+  readonly devUrl?: URL | undefined;
 }) => ({
   ...(config.lazurioFolder === undefined ? {} : { lazurioFolder: config.lazurioFolder }),
   ...(config.lazurioFolder === undefined || config.lazurioBuddyFolder === undefined
@@ -90,11 +94,11 @@ export const managedFolderClientConfig = (config: {
     ? {}
     : { lazurioBuddyOrigin: config.lazurioBuddyOrigin }),
   // Chat's origin goes with Buddy's window, the one client that opens other threads elsewhere.
+  // A dev server's Chat is its dev URL, as it has no external origin.
   ...(config.lazurioFolder === undefined ||
   config.lazurioBuddyFolder === undefined ||
-  config.lazurioBuddyOrigin === undefined ||
-  config.externalOrigin === undefined
+  config.lazurioBuddyOrigin === undefined
     ? {}
-    : { lazurioChatOrigin: config.externalOrigin.origin }),
+    : chatOriginOf(config.externalOrigin ?? config.devUrl)),
   ...(config.lazurioToolsUrl === undefined ? {} : { lazurioToolsUrl: config.lazurioToolsUrl }),
 });
