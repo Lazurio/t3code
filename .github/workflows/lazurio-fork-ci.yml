@@ -454,6 +454,11 @@ jobs:
             # scripts/scenarios/, beside the fixtures and the dependencies they import, so this new
             # file is there; it starts its own stack with start-app.ts's exports, unchanged.
             scripts/scenarios/buddy-window-opens-after-folder-appears.e2e.ts
+            # Buddy's window on its own origin beside Chat's (two loopback names, one dev stack), for
+            # changes to the window proven in the real app; first, a link to another thread opening
+            # in Chat (Lazurio/t3code#298). Beside the fixtures for the same reason as above.
+            scripts/scenarios/buddy-stack.ts
+            scripts/scenarios/buddy-window-thread-link-opens-chat.e2e.ts
             # A thread waiting on a question wakes whoever waits on it (row 39): t3_thread_wait's
             # untilQuestion in the contract and ThreadManagementService (listed above), and the
             # remote delegation follower that wakes the parent here, which the orchestrator keeps.

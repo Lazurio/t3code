@@ -44,6 +44,7 @@ test(
           opened.push(String(url));
           return null;
         }) as typeof window.open;
+        return true;
       });
       const opened = () =>
         browser.evaluate(() => (window as unknown as { opened: Array<string> }).opened);

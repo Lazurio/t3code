@@ -1,7 +1,6 @@
-// Lazurio overlay: a managed Environment's dev stack with Buddy's window on an origin of its own
-// beside Chat's, as on a hosted Environment (two origins in front of one server). The web dev
-// server answers both loopback names; the server takes Chat's as its dev URL and Buddy's as
-// T3CODE_LAZURIO_BUDDY_ORIGIN. It runs on its own T3 home, since the managed Folder would change
+// Lazurio overlay: a managed Environment's dev stack with Buddy's window on its own origin beside
+// Chat's, as on a hosted Environment: Chat at `localhost` (the dev URL) and Buddy's window at
+// `127.0.0.1`, both served by one web dev server. Its own T3 home: the managed Folder would change
 // every other scenario's server.
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
