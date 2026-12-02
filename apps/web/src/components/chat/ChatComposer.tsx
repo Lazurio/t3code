@@ -3437,6 +3437,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       <div className="relative">
         <ComposerSurface.Main
           ref={composerMainSurfaceRef}
+          data-composer-multiline={hasMultilinePrompt || undefined}
           data-inline-resting-controls="true"
           className={composerProviderState.composerFrameClassName}
         >

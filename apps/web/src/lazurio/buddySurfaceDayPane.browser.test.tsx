@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import "~/index.css";
 
 import { render } from "../../test/render";
+import { ComposerSurface } from "../components/chat/ComposerSurface";
 import { BuddySurfaceLayout } from "./BuddySurface";
 
 vi.mock(import("./useBuddyFrame"), async (original) => ({
@@ -61,4 +62,45 @@ describe("the day pane in Buddy's window", () => {
     await userEvent.click(screen.getByRole("button", { name: "Show days" }));
     await vi.waitFor(() => expect(dayPane()).not.toBeNull());
   });
+});
+
+describe("Buddy's window appearance", () => {
+  it.each([390, 1280])(
+    "keeps the clean header, message cards and the composer usable at %ipx",
+    async (width) => {
+      await page.viewport(width, 844);
+      const conversation = (multiline: boolean) => (
+        <BuddySurfaceLayout>
+          <div className="flex min-w-0 flex-col" data-thread-conversation>
+            <div data-message-role="assistant">
+              <div data-assistant-citation-source>{"dlouhá".repeat(90)}</div>
+            </div>
+            <ComposerSurface.Shell>
+              <ComposerSurface.Host>
+                <ComposerSurface.Main data-composer-multiline={multiline || undefined}>
+                  <label>
+                    Message Buddy
+                    <textarea defaultValue={multiline ? "A\nB" : ""} />
+                  </label>
+                </ComposerSurface.Main>
+              </ComposerSurface.Host>
+            </ComposerSurface.Shell>
+          </div>
+        </BuddySurfaceLayout>
+      );
+      await using screen = await render(conversation(false));
+      const header = document.querySelector("[data-buddy-window-header]")!;
+      const body = document.querySelector("[data-thread-conversation]")!;
+      const card = body.querySelector("[data-assistant-citation-source]")!;
+      const composer = body.querySelector('[data-slot="composer-host"]')!;
+      expect(header.querySelector("img")).toBeNull();
+      expect(getComputedStyle(body).backgroundImage).toContain("linear-gradient");
+      expect(Math.round(card.getBoundingClientRect().width)).toBeLessThanOrEqual(width);
+      expect(getComputedStyle(card).overflowWrap).toBe("anywhere");
+      expect(parseFloat(getComputedStyle(composer).borderTopLeftRadius)).toBeGreaterThan(100);
+      await screen.rerender(conversation(true));
+      expect(parseFloat(getComputedStyle(composer).borderTopLeftRadius)).toBeLessThan(30);
+      await expect.element(screen.getByRole("textbox", { name: "Message Buddy" })).toBeVisible();
+    },
+  );
 });

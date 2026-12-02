@@ -1,9 +1,16 @@
-import { EnvironmentId, MessageId, RunId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  GuestMessageId,
+  MessageId,
+  RunId,
+  RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { LegendListRef } from "@legendapp/list/react";
-import { createRef, Fragment, type ComponentProps } from "react";
+import { createRef, Fragment, type ComponentProps, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
@@ -34,7 +41,12 @@ const RUN = RunId.make("run-1");
 type TimelineProps = ComponentProps<typeof MessagesTimeline>;
 type Entry = TimelineProps["timelineEntries"][number];
 
-function message(id: string, role: "user" | "assistant", text: string, streaming = false): Entry {
+function message(
+  id: string,
+  role: "user" | "assistant",
+  text: string,
+  streaming = false,
+): Extract<Entry, { kind: "message" }> {
   return {
     id,
     kind: "message",
@@ -131,7 +143,7 @@ async function renderTimeline(
 ) {
   const container = document.createElement("div");
   container.style.cssText = "height: 900px; width: 700px; display: flex; flex-direction: column;";
-  const Shell = inSurface ? BuddySurfaceLayout : Fragment;
+  const Shell = inSurface ? BuddyConversation : Fragment;
   const screen = await render(
     <Shell>
       <MessagesTimeline
@@ -172,11 +184,71 @@ async function renderTimeline(
   });
 }
 
+function BuddyConversation({ children }: { children: ReactNode }) {
+  return (
+    <BuddySurfaceLayout>
+      <div className="flex min-h-0 flex-1 flex-col" data-thread-conversation>
+        {children}
+      </div>
+    </BuddySurfaceLayout>
+  );
+}
+
 const QUESTION = "What is on my calendar today?";
 const COMMENTARY = "Let me look at your calendar.";
 const ANSWER = "You have two meetings today, at ten and at three.";
 const WORKING = "Buddy is on it…";
 const RUNNING = { isWorking: true, latestRun: run("running") };
+
+describe("the message bubbles in Buddy's conversation", () => {
+  it("preserves the guest palette and gives direct messages the same card as replies", async () => {
+    setup(true);
+    const guestText = "Could you include my meeting in the summary?";
+    const sentText = "I’ll include it.";
+    const guest = message("guest-1", "user", guestText);
+    const entries: Entry[] = [
+      message("user-1", "user", QUESTION),
+      {
+        ...guest,
+        message: {
+          ...guest.message,
+          context: {
+            version: 1,
+            records: [],
+            guest: { guestMessageId: GuestMessageId.make("guest-1"), name: "Sam", text: guestText },
+          },
+        },
+      },
+      { id: "sent-1", kind: "sent-message", createdAt: CREATED_AT, runId: RUN, text: sentText },
+      message("assistant-1", "assistant", ANSWER),
+    ];
+    await using screen = await renderTimeline(entries, { latestRun: run("completed") }, true);
+    await expect.element(screen.getByText(ANSWER)).toBeVisible();
+    await expect.element(screen.getByText(sentText)).toBeVisible();
+
+    const guestBubble = screen
+      .getByText(guestText)
+      .element()
+      .closest("[data-user-message-bubble]")!;
+    const surface = screen.container.querySelector("[data-buddy-window-design]")!;
+    const guestStyle = () => {
+      const { color, backgroundColor } = getComputedStyle(guestBubble);
+      return { color, backgroundColor };
+    };
+    const styledGuest = guestStyle();
+    surface.removeAttribute("data-buddy-window-design");
+    expect(styledGuest).toEqual(guestStyle());
+    surface.setAttribute("data-buddy-window-design", "");
+
+    const cardStyle = (text: string) => {
+      const card = screen.getByText(text).element().closest("[data-assistant-citation-source]")!;
+      const { backgroundColor, borderTopStyle, overflowWrap } = getComputedStyle(card);
+      return { backgroundColor, borderTopStyle, overflowWrap };
+    };
+    expect(cardStyle(ANSWER)).toMatchObject({ borderTopStyle: "solid", overflowWrap: "anywhere" });
+    expect(cardStyle(sentText)).toEqual(cardStyle(ANSWER));
+  });
+});
 
 describe("Buddy's conversation", () => {
   it("shows one quiet line while Buddy's turn with tool calls runs, and none of the work", async () => {
