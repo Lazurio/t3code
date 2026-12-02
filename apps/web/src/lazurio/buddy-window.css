@@ -30,19 +30,19 @@
   );
 }
 
-[data-buddy-window-design] [data-user-message-bubble] {
+[data-buddy-window-design] [data-user-message-bubble].bg-message {
   --message-surface: var(--buddy-window-accent);
   --contrast-message-foreground: var(--buddy-window-on-accent);
 }
 
-[data-buddy-window-design] [data-user-message-bubble] .chat-markdown a {
+[data-buddy-window-design] [data-user-message-bubble].bg-message .chat-markdown a {
   color: inherit;
   text-decoration: underline;
 }
 
 [data-buddy-window-design]
   [data-thread-conversation]
-  [data-message-role="assistant"]
+  :is([data-message-role="assistant"], [data-timeline-row-kind="sent-message"])
   [data-assistant-citation-source] {
   width: fit-content;
   max-width: 100%;
