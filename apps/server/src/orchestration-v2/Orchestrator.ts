@@ -240,6 +240,11 @@ import {
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
+import {
+  isSessionDecision,
+  sessionApprovalsAllowed,
+  sessionDecisionRefusal,
+} from "../policy/sessionApprovals.ts";
 
 const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
@@ -1820,6 +1825,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const nativeImportLocks = yield* KeyedLock.make<ProviderThreadId>();
   // Read once: the policy is fixed for the server's life, and dispatch takes it as an input.
   const { managedPolicy } = serverSettings;
+  const sessionApprovals = sessionApprovalsAllowed(managedPolicy);
   const runtimeModeCeiling: RuntimeModeCeiling | undefined =
     managedPolicy?.limits?.maxRuntimeMode === undefined
       ? undefined
@@ -12411,6 +12417,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           commandId: command.commandId,
           commandType: command.type,
           cause: runtimeRequest.responseCapability.reason,
+        });
+      }
+      if (!sessionApprovals && isSessionDecision(command.decision)) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: sessionDecisionRefusal(managedPolicy),
         });
       }
       if (

@@ -49,6 +49,8 @@ import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ManagedPolicySummary } from "@t3tools/contracts";
+import * as ServerSettings from "../serverSettings.ts";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import {
   makeProviderEventRoutingState,
@@ -78,6 +80,7 @@ const layerEmptyInstances = Layer.mock(ProviderInstanceRegistry.ProviderInstance
 const makeLayerTest = <E>(
   ingestorEventSink: Layer.Layer<EventSink.EventSinkV2, E>,
   instances = layerEmptyInstances,
+  managedPolicy?: ManagedPolicySummary,
 ) =>
   Layer.mergeAll(
     instances,
@@ -87,6 +90,7 @@ const makeLayerTest = <E>(
     IdAllocator.layer,
     ThreadCommandExecutor.layer,
     layerGit,
+    ServerSettings.ServerSettingsService.layerTest({}, managedPolicy),
     ProviderEventIngestor.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
@@ -96,6 +100,7 @@ const makeLayerTest = <E>(
           IdAllocator.layer,
           ThreadCommandExecutor.layer,
           layerGit,
+          ServerSettings.ServerSettingsService.layerTest({}, managedPolicy),
         ),
       ),
     ),
@@ -224,6 +229,80 @@ function threadCreatedEvent(
 }
 
 const layer = it.layer(layerTest);
+
+// Lazurio overlay: under `limits.sessionApprovals: false` an approval request reaches clients
+// without "allow for this session" or "always allow", and one without options gets an explicit
+// single-decision list, since clients fall back to a list that offers the session.
+it.effect.each([
+  {
+    name: "its own options",
+    options: [
+      { decision: "accept", label: "Approve" },
+      { decision: "acceptForSession", label: "Always allow this session" },
+      { decision: "acceptAlways", label: "Always allow" },
+      { decision: "decline", label: "Decline" },
+    ] as const,
+    expected: ["accept", "decline"],
+  },
+  { name: "no options", options: undefined, expected: ["cancel", "decline", "accept"] },
+])(
+  "under the session-approval limit an approval request keeps $name without the session",
+  ({ options, expected }) =>
+    Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const ingestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const threadEvent = yield* threadCreatedEvent(now);
+      const threadId = threadEvent.threadId;
+      yield* eventSink.write({ events: [threadEvent] });
+      const providerSessionId = yield* idAllocator.allocate.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+        threadId,
+      });
+      const item: OrchestrationV2TurnItem = {
+        id: TurnItemId.make(`${threadId}:approval`),
+        threadId,
+        runId: null,
+        nodeId: NodeId.make(`${threadId}:approval`),
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 1,
+        status: "waiting",
+        title: null,
+        startedAt: now,
+        completedAt: null,
+        updatedAt: now,
+        type: "approval_request",
+        requestId: RuntimeRequestId.make(`${threadId}:approval`),
+        requestKind: "command",
+        ...(options === undefined ? {} : { options }),
+      };
+      const stored = yield* ingestor.ingestNormalized({
+        providerSessionId,
+        providerInstanceId: modelSelection.instanceId,
+        threadId,
+        event: { type: "turn_item.updated", driver: CODEX_DRIVER, turnItem: item },
+      });
+      const payload = stored[0]?.event.payload as OrchestrationV2TurnItem | undefined;
+      assert.equal(payload?.type, "approval_request");
+      if (payload?.type === "approval_request")
+        assert.deepEqual(
+          payload.options?.map((option) => option.decision),
+          expected,
+        );
+    }).pipe(
+      Effect.provide(
+        makeLayerTest(layerTestEventSink, layerEmptyInstances, {
+          organization: "Example",
+          lockedSettings: [],
+          limits: { sessionApprovals: false },
+        }),
+      ),
+    ),
+);
 
 layer("ProviderEventIngestorV2", (it) => {
   it.effect("normalizes provider events through the real event log and projection store", () =>

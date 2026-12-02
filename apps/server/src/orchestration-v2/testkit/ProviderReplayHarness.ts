@@ -395,6 +395,7 @@ export function layerWithRegistry<Error>(
   const layerProviderEventIngestorProvided = ProviderEventIngestor.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
+        layerServerSettings,
         Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)(
           options.providerInstances ?? { getInstance: () => Effect.undefined },
         ),

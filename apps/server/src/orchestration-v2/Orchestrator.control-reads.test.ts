@@ -504,6 +504,124 @@ it.effect("a change to a thread's tool overrides waits for its work and replaces
   }).pipe(Effect.provide(layerTest)),
 );
 
+// Lazurio overlay: `limits.sessionApprovals: false` (Citlivé Prostředí). A decision for the rest of
+// the session, or for good, is refused for every caller; one decision at a time still goes
+// through, and without the limit nothing changes.
+it.effect.each([
+  { sessionApprovals: false, refused: ["acceptForSession", "acceptAlways"] as const },
+  { sessionApprovals: undefined, refused: [] as const },
+])("session approvals under the policy ($sessionApprovals)", ({ sessionApprovals, refused }) => {
+  const layerPolicy = Layer.mergeAll(
+    layerDatabase,
+    ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(layerDatabase)),
+    EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
+    ProviderReplayHarness.layerWithRegistry(
+      { name: "session-approvals" },
+      ProviderAdapterRegistry.layerFromAdapters([adapter]),
+      {
+        databaseLayer: layerDatabase,
+        runEffectWorker: false,
+        managedPolicy: {
+          schemaVersion: 1,
+          organization: "Example",
+          limits: sessionApprovals === undefined ? {} : { sessionApprovals },
+        },
+      },
+    ),
+  );
+  return Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const outbox = yield* EffectOutbox.EffectOutboxV2;
+    const threadId = ThreadId.make("thread:session-approvals");
+    const sessionId = ProviderSessionId.make("session:session-approvals");
+    const now = yield* DateTime.now;
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-session-approvals"),
+      threadId,
+      projectId: ProjectId.make("project:session-approvals"),
+      title: "Session approvals",
+      modelSelection,
+      runtimeMode: "approval-required",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    yield* projections.apply({
+      id: EventId.make("session:session-approvals"),
+      type: "provider-session.attached",
+      threadId,
+      occurredAt: now,
+      payload: {
+        id: sessionId,
+        driver: adapter.driver,
+        providerInstanceId: instanceId,
+        status: "ready",
+        cwd: "/repo",
+        model: modelSelection.model,
+        capabilities: CodexProviderCapabilitiesV2,
+        createdAt: now,
+        updatedAt: now,
+        lastError: null,
+      },
+    });
+    const decisions = ["acceptForSession", "acceptAlways", "accept"] as const;
+    for (const decision of decisions) {
+      yield* projections.apply({
+        id: EventId.make(`request:${decision}`),
+        type: "runtime-request.updated",
+        threadId,
+        occurredAt: now,
+        payload: {
+          id: RuntimeRequestId.make(decision),
+          nodeId: NodeId.make(`node:${decision}`),
+          providerTurnId: null,
+          nativeRequestRef: null,
+          kind: "command",
+          status: "pending",
+          responseCapability: {
+            type: "live",
+            providerSessionId: sessionId,
+            supportsFeedback: false,
+          },
+          createdAt: now,
+          resolvedAt: null,
+        },
+      });
+      const commandId = CommandId.make(`respond:${decision}`);
+      const outcome = yield* orchestrator
+        .dispatch({
+          type: "runtime-request.respond",
+          commandId,
+          threadId,
+          requestId: RuntimeRequestId.make(decision),
+          decision,
+        })
+        .pipe(Effect.result);
+      const sent = (yield* outbox.listByCommandId(commandId)).map((effect) => effect.request);
+      if ((refused as ReadonlyArray<string>).includes(decision)) {
+        assert.isTrue(Result.isFailure(outcome));
+        if (Result.isFailure(outcome))
+          assert.include(String(outcome.failure.cause), "Example's policy");
+        assert.deepEqual(sent, []);
+      } else {
+        assert.isTrue(Result.isSuccess(outcome));
+        assert.deepEqual(sent, [
+          {
+            type: "runtime-request.respond",
+            providerSessionId: sessionId,
+            requestId: RuntimeRequestId.make(decision),
+            decision,
+          },
+        ]);
+      }
+    }
+  }).pipe(Effect.provide(layerPolicy));
+});
+
 it.effect("marks a never-visited thread's first completion unread", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
