@@ -1,0 +1,80 @@
+/* Buddy's presentation is scoped to his GEN4 window. The chat continues to
+ * use its existing composer, transcript and accessible controls. */
+[data-buddy-window-design] {
+  --buddy-window-accent: var(--primary);
+  --buddy-window-on-accent: var(--primary-foreground);
+  --buddy-window-card-radius: var(--lz-radius-lg, 1rem);
+}
+
+:root[data-lazurio-theme="light"]:not([data-theme-id]):is(:not(.dark), [data-lazurio-theme-dark])
+  [data-buddy-window-design] {
+  --buddy-window-accent: var(--lz-accent, var(--primary));
+  --buddy-window-on-accent: var(--lz-on-accent, var(--primary-foreground));
+}
+
+[data-buddy-window-design] [data-buddy-window-header] {
+  /* Keep the same centre line as the adjacent workspace controls. */
+  border-bottom-color: transparent;
+}
+
+[data-buddy-window-design] [data-buddy-window-title] {
+  font-family: var(--lz-font-heading, var(--font-sans));
+  font-weight: 600;
+}
+
+[data-buddy-window-design] [data-thread-conversation] {
+  background-image: linear-gradient(
+    to bottom,
+    var(--background) 60%,
+    color-mix(in srgb, var(--buddy-window-accent) 9%, var(--background))
+  );
+}
+
+[data-buddy-window-design] [data-user-message-bubble] {
+  --message-surface: var(--buddy-window-accent);
+  --contrast-message-foreground: var(--buddy-window-on-accent);
+}
+
+[data-buddy-window-design] [data-user-message-bubble] .chat-markdown a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+[data-buddy-window-design]
+  [data-thread-conversation]
+  [data-message-role="assistant"]
+  [data-assistant-citation-source] {
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.625rem 0.875rem;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  border-radius: var(--buddy-window-card-radius);
+  background-color: var(--card);
+  color: var(--card-foreground);
+}
+
+[data-buddy-window-design] [data-slot="composer-shell"] {
+  --chat-composer-glass-surface: var(--card);
+  --chat-composer-outline: var(--border);
+  --buddy-composer-radius: var(--buddy-window-card-radius);
+}
+
+[data-buddy-window-design]
+  [data-slot="composer-shell"]:has([data-chat-composer-main-surface]):not(
+    :has(
+      [data-composer-multiline],
+      [data-chat-composer-top-drawer],
+      [data-composer-banner-surface="attached"]
+    )
+  ) {
+  --buddy-composer-radius: var(--lz-radius-pill, 999px);
+}
+
+[data-buddy-window-design] [data-slot="composer-shell"]::before,
+[data-buddy-window-design] [data-slot="composer-host"],
+[data-buddy-window-design] [data-slot="composer-host"]::before,
+[data-buddy-window-design] [data-chat-composer-main-surface],
+[data-buddy-window-design] [data-chat-composer-surface] {
+  border-radius: var(--buddy-composer-radius);
+}

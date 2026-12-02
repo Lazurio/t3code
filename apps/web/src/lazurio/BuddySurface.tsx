@@ -60,6 +60,7 @@ import { applyThemePalette } from "~/themePalette";
 import { selectThreadRightPanelState } from "~/rightPanelStore";
 import { primaryServerConfigAtom, primaryServerKeybindingsAtom } from "~/state/server";
 import { usePrimaryEnvironmentId } from "~/state/environments";
+import "./buddy-window.css";
 import { ControlPlaneButton, useControlPlane } from "./LazurioControlPlane";
 import {
   knowBuddysThread,
@@ -664,10 +665,17 @@ function BuddyHeader({
       : scopeThreadRef(environmentId, threadId as ThreadId);
   const controlPlane = useControlPlane(threadRef);
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+    <header
+      className="flex h-12 shrink-0 items-center gap-2 border-b px-3"
+      data-buddy-window-header
+    >
       {dayPane === null ? null : <DayPaneButton {...dayPane} />}
-      <img alt="" className="size-8 shrink-0 rounded-full bg-muted object-contain" src={AVATAR} />
-      <span className="min-w-0 flex-1 truncate font-medium text-sm">Buddy</span>
+      {panelsKept ? (
+        <img alt="" className="size-8 shrink-0 rounded-full bg-muted object-contain" src={AVATAR} />
+      ) : null}
+      <span className="min-w-0 flex-1 truncate font-medium text-sm" data-buddy-window-title>
+        Buddy
+      </span>
       {daySheet === null ? null : <BuddyDaySheet {...daySheet} />}
       {panelsKept ? null : (
         <ControlPlaneButton
@@ -995,8 +1003,8 @@ export function BuddySurfaceLayout({ children }: { readonly children: ReactNode 
   // Buddy's own buttons there (Control Plane, days, size, close: an icon-sm button and the header's
   // gap each), and the open day sheet
   // covers them. Their row moves up to the header's centre line, so both sets sit at one height.
-  const controlPlane = useBuddyHermesControls(usePrimaryEnvironmentId() ?? undefined) ? 0 : 1;
-  const ownControls = controlPlane + (roomForDays ? 0 : 1) + (framed ? 2 : 0);
+  const legacy = useBuddyHermesControls(usePrimaryEnvironmentId() ?? undefined);
+  const ownControls = (legacy ? 0 : 1) + (roomForDays ? 0 : 1) + (framed ? 2 : 0);
   const [daysOpen, setDaysOpen] = useState(false);
   const dayPane = useDayPane(roomForDays);
   return (
@@ -1004,6 +1012,7 @@ export function BuddySurfaceLayout({ children }: { readonly children: ReactNode 
       className="flex h-dvh w-full min-w-0 flex-col bg-background [--workspace-controls-right:calc(env(safe-area-inset-right)+0.75rem+var(--buddy-own-controls)*2.5rem)] sm:[--workspace-controls-right:calc(env(safe-area-inset-right)+0.75rem+var(--buddy-own-controls)*2.25rem)] [&[data-buddy-days-open]_[data-workspace-titlebar-controls]]:hidden"
       data-buddy-days-open={daysOpen && !roomForDays ? "" : undefined}
       data-lazurio-buddy-surface
+      data-buddy-window-design={legacy ? undefined : ""}
       style={
         {
           "--buddy-own-controls": ownControls,
