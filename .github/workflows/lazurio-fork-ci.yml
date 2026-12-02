@@ -459,6 +459,9 @@ jobs:
             # in Chat (Lazurio/t3code#298). Beside the fixtures for the same reason as above.
             scripts/scenarios/buddy-stack.ts
             scripts/scenarios/buddy-window-thread-link-opens-chat.e2e.ts
+            # On the same stack, a message to approve on Buddy's Control Plane shows its whole
+            # wording; the form is the stored record a publish leaves.
+            scripts/scenarios/control-plane-message-shows-whole-wording.e2e.ts
             # A thread waiting on a question wakes whoever waits on it (row 39): t3_thread_wait's
             # untilQuestion in the contract and ThreadManagementService (listed above), and the
             # remote delegation follower that wakes the parent here, which the orchestrator keeps.

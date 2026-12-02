@@ -108,8 +108,6 @@ const TEXT = {
     held: (n: number) =>
       `Nevratný krok se odešle sám. ${n === 1 ? "Další odpověď zůstává" : n < 5 ? `Další ${n} odpovědi zůstávají` : `Dalších ${n} odpovědí zůstává`} na další odeslání.`,
     edited: "Upravené znění",
-    wholeWording: "Celé znění",
-    shorterWording: "Zkrátit",
     wordingToApprove: "Znění ke schválení",
     editedWording: "Upravené znění ke schválení",
     revert: "Vrátit",
@@ -183,8 +181,6 @@ const TEXT = {
     held: (n: number) =>
       `The irreversible step goes alone. ${n === 1 ? "One more answer waits" : `${n} more answers wait`} for the next send.`,
     edited: "Edited wording",
-    wholeWording: "Whole wording",
-    shorterWording: "Shorten",
     wordingToApprove: "Wording to approve",
     editedWording: "Edited wording to approve",
     revert: "Revert",
@@ -905,35 +901,19 @@ function IrreversibleStep(props: {
   );
 }
 
-/** A message to people as it would go: its header and its wording, folded to a few lines on the
- * card; "Co se odešle" shows the wording whole before anything is approved. */
+/** A message to people as it would go: its header and its whole wording, never folded, since the
+ * person approves what they read. */
 function MessageWording(props: {
   readonly item: Extract<FormItem, { kind: "message" }>;
   readonly words: Words;
 }) {
   const { item, words } = props;
-  const [whole, setWhole] = useState(false);
-  const long = item.text.length > 400 || item.text.split("\n").length > 6;
   return (
     <div className="flex flex-col gap-2">
       <MessageHeader message={item} words={words} />
       <blockquote className="rounded-md border-l-4 bg-muted/40 px-3 py-2 text-sm">
-        {/* The clamp is on the text, not the padded box, so no half line shows under it. */}
-        <p className={`whitespace-pre-wrap wrap-anywhere ${long && !whole ? "line-clamp-6" : ""}`}>
-          {item.text}
-        </p>
+        <p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p>
       </blockquote>
-      {long ? (
-        <Button
-          aria-expanded={whole}
-          className="self-start"
-          onClick={() => setWhole(!whole)}
-          size="sm"
-          variant="ghost"
-        >
-          {whole ? words.shorterWording : words.wholeWording}
-        </Button>
-      ) : null}
     </div>
   );
 }
