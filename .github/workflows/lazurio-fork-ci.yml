@@ -388,6 +388,18 @@ jobs:
             apps/server/src/git/detachedProgressStream.ts
             apps/server/src/git/detachedProgressStream.test.ts
             packages/client-runtime/src/state/vcsAction.ts
+            # `limits.sessionApprovals: false` keeps every approval to one decision (row 41): the
+            # policy key and its summary (managedPolicy.ts, ManagedPolicy.ts), the options an
+            # approval request offers (ProviderEventIngestor.ts) and the refusal of a session
+            # decision (Orchestrator.ts, above), with their tests and the replay harness that
+            # provides the settings. Its code lives in apps/server/src/lazurio/sessionApprovals.ts.
+            apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts
+            apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts
+            apps/server/src/orchestration-v2/ProviderEventIngestor.ts
+            apps/server/src/orchestration-v2/ProviderSessionManager.test.ts
+            apps/server/src/orchestration-v2/testkit/ProviderReplayHarness.ts
+            apps/server/src/policy/ManagedPolicy.ts
+            packages/contracts/src/managedPolicy.ts
             packages/client-runtime/src/state/vcsAction.test.ts
             # Native pairing reaches the socket with only requests a Lazurio workspace gateway
             # admits, a copy of APPLICATION_PUBLIC_PATHS in HumanAndMachine-ai/Machines (row 34,

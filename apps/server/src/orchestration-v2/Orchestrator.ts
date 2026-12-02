@@ -244,7 +244,7 @@ import {
   isSessionDecision,
   sessionApprovalsAllowed,
   sessionDecisionRefusal,
-} from "../policy/sessionApprovals.ts";
+} from "../lazurio/sessionApprovals.ts";
 
 const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
