@@ -161,8 +161,20 @@ describe("the Control Plane form in a real browser", () => {
       const form = document.querySelector<HTMLElement>("[data-lazurio-control-plane-form]")!;
       expect(form.scrollWidth).toBeLessThanOrEqual(form.clientWidth);
       await expect.element(screen.getByText("Tým Kompas · a group · Email")).toBeVisible();
-      await userEvent.click(screen.getByRole("button", { name: "Whole wording" }));
-      await expect.element(screen.getByRole("button", { name: "Shorten" })).toBeVisible();
+      // The card shows the wording whole, with nothing to unfold, and the answer under its end.
+      const quote = document.querySelector<HTMLElement>(
+        "[data-lazurio-control-plane-form] blockquote",
+      )!;
+      const text = quote.querySelector("p")!;
+      expect(text.textContent).toBe(wording);
+      expect(text.scrollHeight).toBeLessThanOrEqual(text.clientHeight);
+      await expect
+        .element(screen.getByRole("button", { name: "Whole wording" }))
+        .not.toBeInTheDocument();
+      expect(
+        screen.getByRole("radio", { name: "Approve the wording" }).element().getBoundingClientRect()
+          .top,
+      ).toBeGreaterThanOrEqual(quote.getBoundingClientRect().bottom);
       // Approve: "What will be sent" names the digest and shows the whole wording.
       await userEvent.click(screen.getByRole("radio", { name: "Approve the wording" }));
       await userEvent.click(screen.getByRole("button", { name: "What will be sent" }));
