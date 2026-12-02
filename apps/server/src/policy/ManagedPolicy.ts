@@ -135,6 +135,7 @@ function summarizeLimits(
     webhookTasks,
     telemetry,
     browserCookieImport,
+    sessionApprovals,
     providers,
     updates,
   } = document.limits ?? {};
@@ -146,6 +147,7 @@ function summarizeLimits(
     ...(webhookTasks === undefined ? {} : { webhookTasks }),
     ...(telemetry === undefined ? {} : { telemetry }),
     ...(browserCookieImport === undefined ? {} : { browserCookieImport }),
+    ...(sessionApprovals === undefined ? {} : { sessionApprovals }),
     ...(providers?.allowedDrivers === undefined && Object.keys(lockedInstanceFields).length === 0
       ? {}
       : {
