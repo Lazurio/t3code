@@ -1,5 +1,5 @@
 /**
- * sessionApprovals - `limits.sessionApprovals: false` in the managed policy: no approval may be
+ * Lazurio overlay (row 41): `limits.sessionApprovals: false` in the managed policy: no approval may be
  * allowed for the rest of a session or for good, so every action waits for its own decision.
  *
  * @module sessionApprovals

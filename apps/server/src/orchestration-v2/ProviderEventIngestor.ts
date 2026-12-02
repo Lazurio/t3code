@@ -41,7 +41,7 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import { makeProviderFailureTurnItem } from "@t3tools/provider-core/server/failure";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { sessionApprovalsAllowed, withoutSessionApprovals } from "../policy/sessionApprovals.ts";
+import { sessionApprovalsAllowed, withoutSessionApprovals } from "../lazurio/sessionApprovals.ts";
 import { stripUnservedToolOutputImageBytes } from "./toolOutputImageBytes.ts";
 import { boundFileChangeForStorage } from "./WireProjection.ts";
 
