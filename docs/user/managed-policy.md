@@ -250,6 +250,10 @@ so restart T3 Code after that.
   but do not run, and cannot be turned back on. Users can still edit or delete them.
 - `browserCookieImport: false`: users cannot import cookies from another browser into T3 Code's
   browser.
+- `sessionApprovals: false`: approvals offer no "Always allow this session" or "Always allow", and
+  the server refuses those answers from any client, the CLI and agents included. Every action that
+  asks waits for its own decision. Older T3 Code versions reject the key and do not start, so
+  deploy the policy only with a version that knows it.
 - `telemetry: false`: the server and desktop app send no [product usage data](./telemetry.md) or
   relay connection traces. A policy cannot turn them on. A browser that opens the server, such as
   app.t3.codes, still sends its own relay traces.
