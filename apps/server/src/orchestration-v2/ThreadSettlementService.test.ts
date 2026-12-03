@@ -3,6 +3,7 @@ import { assert, describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import {
   DEFAULT_SERVER_SETTINGS,
+  EnvironmentId,
   ProjectId,
   EventId,
   ProviderInstanceId,
@@ -1178,6 +1179,84 @@ describe("ThreadSettlementServiceV2 worker", () => {
           ]);
           expect(yield* Ref.get(fixture.branchCalls)).toEqual([]);
           expect(yield* Ref.get(fixture.summaryCalls)).toEqual([]);
+        }).pipe(Effect.provide(fixture.layer));
+      }).pipe(Effect.provide(projectionStoreSql)),
+  );
+
+  it.effect(
+    "settles a task delegated from a linked environment once it succeeded, never a failed one",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.parse(NOW));
+        const store = yield* ProjectionStore.ProjectionStoreV2;
+        const delegated = (id: string): OrchestrationV2AppThread => ({
+          ...appThread(id, null),
+          branch: "feature",
+          delegatedFrom: {
+            environmentId: EnvironmentId.make("environment-elsewhere"),
+            threadId: ThreadId.make(`parent-of-${id}`),
+            title: "Parent",
+          },
+        });
+        const succeeded = delegated("delegated-succeeded");
+        const failed = delegated("delegated-failed");
+        const ordinary = { ...appThread("ordinary", null), branch: "feature" };
+        for (const thread of [succeeded, failed, ordinary]) {
+          yield* store.apply({
+            type: "thread.created",
+            id: EventId.make(`created:${thread.id}`),
+            threadId: thread.id,
+            occurredAt: thread.createdAt,
+            payload: thread,
+          });
+        }
+        const run = (threadId: ThreadId, status: "completed" | "failed"): OrchestrationV2Run => ({
+          id: RunId.make(`run:${threadId}`),
+          threadId,
+          ordinal: 1,
+          providerInstanceId: succeeded.providerInstanceId,
+          modelSelection: succeeded.modelSelection,
+          providerThreadId: null,
+          userMessageId: MessageId.make(`message:${threadId}`),
+          rootNodeId: null,
+          activeAttemptId: null,
+          status,
+          requestedAt: DateTime.makeUnsafe(NOW),
+          startedAt: DateTime.makeUnsafe(NOW),
+          completedAt: DateTime.makeUnsafe(NOW),
+          checkpointId: null,
+          contextHandoffId: null,
+        });
+        for (const payload of [run(succeeded.id, "completed"), run(failed.id, "failed")]) {
+          yield* store.apply({
+            type: "run.created",
+            id: EventId.make(`created:${payload.id}`),
+            threadId: payload.threadId,
+            occurredAt: DateTime.makeUnsafe(NOW),
+            payload,
+          });
+        }
+        const fixture = yield* makeHarness({
+          snapshot: makeSnapshot([]),
+          projections: store,
+          settings: {
+            ...DEFAULT_SERVER_SETTINGS,
+            sidebarAutoSettleAfterDays: null,
+            sidebarAutoSettleOnMerge: false,
+          },
+        });
+        yield* Effect.gen(function* () {
+          const service = yield* ThreadSettlementService.ThreadSettlementServiceV2;
+          yield* startHarness(service, fixture.activation, fixture.snapshotReads);
+          yield* service.drain;
+          expect(yield* Ref.get(fixture.commands)).toEqual([
+            expect.objectContaining({
+              type: "thread.auto-settle",
+              threadId: succeeded.id,
+              snapshotAt: succeeded.updatedAt,
+            }),
+          ]);
+          expect(yield* Ref.get(fixture.branchCalls)).toEqual([]);
         }).pipe(Effect.provide(fixture.layer));
       }).pipe(Effect.provide(projectionStoreSql)),
   );
