@@ -648,7 +648,10 @@ Lazuria; wordmark ani ikony nepřebarvujeme ani nepřekreslujeme.
   design levého sloupce) má štítek před slovem symbol Lazuria
   (`apps/web/src/lazurio/LazurioBadge.tsx`): celý schválený asset design
   systému v nejmenší povolené velikosti 16 px, na tmavém vzhledu tmavá
-  verze; proto je štítek vyšší (20 px) než malá pilulka T3. Soubory symbolu
+  verze; proto je štítek vyšší (20 px) než malá pilulka T3. Stejný štítek
+  stojí ve splashi pod ikonou T3 Code (`#boot-shell-badge` v `index.html`,
+  statický, protože splash se ukáže dřív než React); ikona zůstává
+  upstreamu. Soubory symbolu
   jsou v `apps/web/src/lazurio/brand/` beze změny. Vývojový build zůstává
   „T3 Code (Dev)“. Náhled `X.Y.Z-preview.YYYYMMDD.N` je canary příštího
   stable, ne nightly: jmenuje se stejně a nemá noční artwork upstreamu.
