@@ -209,6 +209,7 @@ export type ProjectionSettlementCandidate = Pick<
   | "branch"
   | "worktreePath"
   | "lineage"
+  | "delegatedFrom"
   | "pullRequests"
   | "linkedPullRequest"
   | "branchPullRequest"
