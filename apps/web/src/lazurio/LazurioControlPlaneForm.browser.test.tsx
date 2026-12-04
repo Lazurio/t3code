@@ -568,6 +568,24 @@ describe("the Control Plane form in a real browser", () => {
     await expect
       .element(screen.getByRole("status"))
       .toHaveTextContent("Odesláno Buddymu. Na odeslání ještě čekají 2 odpovědi.");
+    // A later revision closes what the step left behind: nothing is said to wait any more.
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-00000013-0000-4000-8000-000000000013-form",
+        title: "Control Plane",
+        revision: "rev-h2",
+        lang: "cs",
+        form: {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "rev-h2",
+          sections: [{ id: "ceka", title: "Čeká na vás", items: [decision("h3")] }],
+        },
+      }),
+    );
+    await expect.element(screen.getByRole("status")).not.toHaveTextContent("čeká");
+    expect(screen.getByRole("status").element().textContent?.trim()).toBe("Odesláno Buddymu.");
   });
 
   it("forgets an answer once its item changed, also when the old content comes back", async () => {

@@ -367,8 +367,6 @@ export function LazurioControlPlaneForm(props: {
   // The exact message "Co se odešle" showed; "Potvrdit" sends only that one.
   const [reviewed, setReviewed] = useState<Outgoing | null>(null);
   const [status, setStatus] = useState<"idle" | "sent" | "failed" | "changed">("idle");
-  // How many answers the last send left for the next one (behind an irreversible step).
-  const [left, setLeft] = useState(0);
   // One send per thread, also across a form mounted again while it runs.
   const sending = useSyncExternalStore(subscribeSending, () =>
     thread === null ? false : isSending(thread),
@@ -434,7 +432,6 @@ export function LazurioControlPlaneForm(props: {
     setSent(thread, sentAfter(sentOf(thread), outgoing, new Date().toISOString()));
     setDrafts(thread, draftsAfterSend(draftsOf(thread), outgoing));
     setReviewed(null);
-    setLeft(outgoing.held);
     setStatus("sent");
   });
 
@@ -555,7 +552,8 @@ export function LazurioControlPlaneForm(props: {
           {sending
             ? words.sending
             : status === "sent"
-              ? words.sent(left)
+              ? // From the answers valid now: a later revision may close what the step left behind.
+                words.sent((outgoing?.ids.length ?? 0) + (outgoing?.held ?? 0))
               : status === "failed"
                 ? words.failed
                 : status === "changed"
