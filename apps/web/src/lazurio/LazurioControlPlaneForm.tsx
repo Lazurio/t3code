@@ -60,15 +60,23 @@ import { beginSend, endSend, isSending, subscribeSending } from "./controlPlaneS
 
 import "./controlPlanePhone.css";
 
+/** "1 odpověď", "2 odpovědi", "5 odpovědí". */
+const answersCs = (n: number) =>
+  `${n} ${new Intl.PluralRules("cs").select(n) === "one" ? "odpověď" : n < 5 ? "odpovědi" : "odpovědí"}`;
+
 const TEXT = {
   cs: {
     review: "Co se odešle",
     confirm: "Potvrdit",
     back: "Zpět",
-    ready: (n: number) =>
-      n === 0
-        ? "Zatím nic nevyplněno"
-        : `Připraveno: ${n} ${new Intl.PluralRules("cs").select(n) === "one" ? "odpověď" : n < 5 ? "odpovědi" : "odpovědí"}`,
+    // With an irreversible step that goes alone, both counts: the answers behind it are kept, not
+    // lost, and go with the next send (Lazurio/t3code#309).
+    ready: (n: number, held = 0) =>
+      held > 0
+        ? `Připraveno: nevratný krok a ${answersCs(held)}, odešlou se zvlášť`
+        : n === 0
+          ? "Zatím nic nevyplněno"
+          : `Připraveno: ${answersCs(n)}`,
     recommended: "doporučeno",
     own: "Vlastní odpověď nebo poznámka",
     writeOwn: "Napsat vlastní odpověď",
@@ -128,7 +136,10 @@ const TEXT = {
     copied: "Zkopírováno",
     pick: (min: number, max: number) => (min === max ? `Vyberte ${min}` : `Vyberte ${min}–${max}`),
     sending: "Odesílám…",
-    sent: "Odesláno Buddymu.",
+    sent: (left: number) =>
+      left === 0
+        ? "Odesláno Buddymu."
+        : `Odesláno Buddymu. Na odeslání ještě ${left === 1 ? "čeká" : left < 5 ? "čekají" : "čeká"} ${answersCs(left)}.`,
     failed: "Odeslání se nepovedlo. Odpovědi zůstaly vyplněné, zkuste to znovu.",
     changed: "Zpráva se mezitím změnila. Zkontrolujte ji a potvrďte znovu.",
     expired:
@@ -140,8 +151,12 @@ const TEXT = {
     review: "What will be sent",
     confirm: "Confirm",
     back: "Back",
-    ready: (n: number) =>
-      n === 0 ? "Nothing filled in yet" : `Ready: ${n} ${n === 1 ? "answer" : "answers"}`,
+    ready: (n: number, held = 0) =>
+      held > 0
+        ? `Ready: the irreversible step and ${held} ${held === 1 ? "answer" : "answers"}, sent separately`
+        : n === 0
+          ? "Nothing filled in yet"
+          : `Ready: ${n} ${n === 1 ? "answer" : "answers"}`,
     recommended: "recommended",
     own: "Your own answer or note",
     writeOwn: "Write your own answer",
@@ -201,7 +216,10 @@ const TEXT = {
     copied: "Copied",
     pick: (min: number, max: number) => (min === max ? `Pick ${min}` : `Pick ${min}–${max}`),
     sending: "Sending…",
-    sent: "Sent to Buddy.",
+    sent: (left: number) =>
+      left === 0
+        ? "Sent to Buddy."
+        : `Sent to Buddy. ${left} more ${left === 1 ? "answer waits" : "answers wait"} to be sent.`,
     failed: "Sending failed. The answers stay filled in; try again.",
     changed: "The message changed meanwhile. Check it and confirm again.",
     expired:
@@ -349,6 +367,8 @@ export function LazurioControlPlaneForm(props: {
   // The exact message "Co se odešle" showed; "Potvrdit" sends only that one.
   const [reviewed, setReviewed] = useState<Outgoing | null>(null);
   const [status, setStatus] = useState<"idle" | "sent" | "failed" | "changed">("idle");
+  // How many answers the last send left for the next one (behind an irreversible step).
+  const [left, setLeft] = useState(0);
   // One send per thread, also across a form mounted again while it runs.
   const sending = useSyncExternalStore(subscribeSending, () =>
     thread === null ? false : isSending(thread),
@@ -414,6 +434,7 @@ export function LazurioControlPlaneForm(props: {
     setSent(thread, sentAfter(sentOf(thread), outgoing, new Date().toISOString()));
     setDrafts(thread, draftsAfterSend(draftsOf(thread), outgoing));
     setReviewed(null);
+    setLeft(outgoing.held);
     setStatus("sent");
   });
 
@@ -534,12 +555,15 @@ export function LazurioControlPlaneForm(props: {
           {sending
             ? words.sending
             : status === "sent"
-              ? words.sent
+              ? words.sent(left)
               : status === "failed"
                 ? words.failed
                 : status === "changed"
                   ? words.changed
-                  : words.ready((reviewed ?? outgoing)?.ids.length ?? 0)}
+                  : words.ready(
+                      (reviewed ?? outgoing)?.ids.length ?? 0,
+                      (reviewed ?? outgoing)?.held ?? 0,
+                    )}
         </span>
         {reviewed !== null ? (
           <>

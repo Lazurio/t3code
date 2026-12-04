@@ -9,6 +9,11 @@ import { act, fakeTimers, render } from "../../test/render";
 import { receiveControlPlaneSnapshot } from "./LazurioControlPlane";
 import { LazurioControlPlaneForm } from "./LazurioControlPlaneForm";
 
+// Sending reaches no server here: a sent turn succeeds.
+vi.mock("~/state/use-orchestration-command", () => ({
+  useOrchestrationCommand: () => async () => ({ _tag: "Success" }),
+}));
+
 const environmentId = EnvironmentId.make("env-control-plane-form");
 const long = "nejneobhospodařovávatelnějšími ";
 const unbroken = `https://example.com/${"a".repeat(300)}`;
@@ -499,6 +504,70 @@ describe("the Control Plane form in a real browser", () => {
     await vi.waitFor(() => expect(item()).not.toBeNull());
     await expect.element(item()!).toBeVisible();
     expect(localStorage.getItem(foldedKey)).toBeNull();
+  });
+
+  it("says the answers an irreversible step leaves behind, before and after it goes alone", async () => {
+    const threadId = "thread-buddy-held";
+    const decision = (id: string) => ({
+      id,
+      kind: "decision",
+      title: `Rozhodnutí ${id}`,
+      contentDigest: id,
+      options: [{ id: "a", label: "Ano" }],
+    });
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-00000013-0000-4000-8000-000000000013-form",
+        title: "Control Plane",
+        revision: "rev-h",
+        lang: "cs",
+        form: {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "rev-h",
+          sections: [
+            {
+              id: "ceka",
+              title: "Čeká na vás",
+              items: [
+                {
+                  id: "s1",
+                  kind: "irreversible",
+                  title: "Smazat zálohy Chatu",
+                  contentDigest: "ds",
+                  action: "Smaže zálohy Chatu z 27. 11.",
+                  category: "delete",
+                },
+                decision("h1"),
+                decision("h2"),
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await using screen = await render(
+      <div style={{ height: 844, width: "100%" }}>
+        <LazurioControlPlaneForm
+          threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+        />
+      </div>,
+      // Nothing navigates inside the app.
+      { router: false },
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Ano" }).nth(0));
+    await userEvent.click(screen.getByRole("button", { name: "Ano" }).nth(1));
+    await expect.element(screen.getByRole("status")).toHaveTextContent("Připraveno: 2 odpovědi");
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }));
+    await expect
+      .element(screen.getByRole("status"))
+      .toHaveTextContent("Připraveno: nevratný krok a 2 odpovědi, odešlou se zvlášť");
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+    await expect
+      .element(screen.getByRole("status"))
+      .toHaveTextContent("Odesláno Buddymu. Na odeslání ještě čekají 2 odpovědi.");
   });
 
   it("forgets an answer once its item changed, also when the old content comes back", async () => {
