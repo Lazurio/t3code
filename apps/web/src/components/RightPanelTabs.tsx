@@ -113,6 +113,7 @@ import {
 } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
+import * as Lazurio from "~/lazurio/LazurioEnvironmentBrowser";
 
 import { PreviewPanelShell, type PreviewPanelMode } from "./preview/PreviewPanelShell";
 import { FaviconImage } from "./preview/PreviewFaviconIcon";
@@ -253,7 +254,8 @@ type TabContextMenuAction =
   | "close-selected"
   | "close-others"
   | "close-to-right"
-  | "close-all";
+  | "close-all"
+  | Lazurio.TabMenuAction;
 
 const TAB_SCROLL_EDGE_TOLERANCE = 1;
 const TAB_DRAG_MODIFIERS = [restrictToHorizontalAxis, restrictToFirstScrollableAncestor];
@@ -371,6 +373,8 @@ function RightPanelEmptyState(props: {
   deviceAvailable: boolean;
   sideChatAvailable: boolean;
   sideChatDisabledReason: string | null;
+  /** Lazurio overlay: why the Environment browser is not here yet, instead of upstream's line. */
+  browserNote: string | null;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -382,7 +386,7 @@ function RightPanelEmptyState(props: {
       icon: Globe2,
       shortcut: "B",
       available: props.browserAvailable,
-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.browser),
+      disabledReason: props.browserNote ?? messages(SURFACE_UNAVAILABLE_HINTS.browser),
       onClick: props.onAddBrowser,
     },
     {
@@ -608,6 +612,9 @@ function RightPanelEmptyState(props: {
             ),
           )}
         </div>
+        {props.browserNote === null ? null : (
+          <p className="mt-3 text-center text-muted-foreground text-xs">{props.browserNote}</p>
+        )}
       </div>
     </div>
   );
@@ -618,6 +625,7 @@ function surfaceTitle(
   sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
   terminalLabelsById: ReadonlyMap<string, string>,
   resolve: MessageResolver = m,
+  lazurioTitles?: Lazurio.FrameTitles,
 ): string {
   switch (surface.kind) {
     case "diff":
@@ -649,6 +657,8 @@ function surfaceTitle(
       return surface.title;
     case "linked-thread":
       return linkedThreadTitle(surface, resolve(msg`Thread on ${{ label: surface.label }}`));
+    case "environment-browser":
+      return Lazurio.surfaceTitle(surface, lazurioTitles ?? new Map());
     case "preview": {
       const snapshot = surface.resourceId ? sessions[surface.resourceId] : null;
       if (!snapshot || snapshot.navStatus._tag === "Idle") return resolve(msg("Browser"));
@@ -745,6 +755,8 @@ function SurfaceIcon({
       return <MessagesSquare className="size-3 shrink-0" />;
     case "workflow-run":
       return <WorkflowIcon className="size-3 shrink-0" />;
+    case "environment-browser":
+      return <Lazurio.SurfaceIcon surface={surface} />;
     case "device":
       return surface.target?.platform === "ios" ? (
         <AppleIcon className="size-3 shrink-0" />
@@ -1162,7 +1174,7 @@ function RightPanelTab(
                 title={title}
               />
             ) : (
-              title
+              <Lazurio.TabTooltip surface={surface} title={title} />
             )
           }
         />
@@ -1351,6 +1363,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       : []),
   ] as const;
   const canAddSurface = addSurfaceActions.some((action) => action.available);
+  const lazurio = Lazurio.useRightPanel(addSurfaceActions);
 
   if ((props.open === false || !canAddSurface) && addSurfaceMenuOpen) setAddSurfaceMenuOpen(false);
 
@@ -1436,6 +1449,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         ),
       });
     }
+    items.push(...Lazurio.tabMenuItems(surface));
     items.push(
       selectedIds.includes(surface.id)
         ? { id: "close-selected", label: gt`Close selected tabs` }
@@ -1506,6 +1520,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         break;
       case null:
         break;
+      default:
+        Lazurio.runTabMenuAction(action, surface);
     }
   };
   const handleTabAuxClick = (event: ReactMouseEvent, surface: RightPanelSurface) => {
@@ -1600,6 +1616,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                 props.previewSessions,
                 props.terminalLabelsById,
                 messages,
+                lazurio.titles,
               ),
             }}`
           : gt`Workspace panel`
@@ -1677,6 +1694,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                         props.previewSessions,
                         props.terminalLabelsById,
                         messages,
+                        lazurio.titles,
                       )}
                       audio={tabAudioState(
                         previewTabId ? (props.desktopByTabId[previewTabId] ?? null) : null,
@@ -1861,6 +1879,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             deviceAvailable={props.deviceAvailable}
             sideChatAvailable={props.sideChatAvailable === true}
             sideChatDisabledReason={props.sideChatDisabledReason ?? null}
+            browserNote={lazurio.browserNote}
           />
         ) : (
           props.children
