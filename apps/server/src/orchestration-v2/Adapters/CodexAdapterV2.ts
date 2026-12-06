@@ -149,6 +149,7 @@ import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as LazurioAgentBrowserSession from "../../lazurio/agentBrowserSession.ts";
+import * as LazurioQuestionTool from "../../lazurio/questionTool.ts";
 import {
   MCP_APP_EXTENSION_ID,
   MCP_APP_MIME_TYPE,
@@ -2123,7 +2124,11 @@ export const layerAppServerClientFactory: Layer.Layer<
         }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
         const { command, unit } = yield* makeCodexAppServerSpawnCommand({
           command: binaryPath,
-          args,
+          args: [
+            // Lazurio overlay (root decision 0211): request_user_input in Default mode too.
+            ...LazurioQuestionTool.CODEX_APP_SERVER_ARGS,
+            ...args,
+          ],
           env: environment,
           threadId: input.threadId,
         }).pipe(Effect.provideService(AgentScope, agentScope));
