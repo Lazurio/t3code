@@ -4,6 +4,7 @@ import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   AuthSessionId,
+  EnvironmentId,
   ThreadId,
   WS_METHODS,
   type AuthEnvironmentScope,
@@ -30,9 +31,14 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as EnvironmentBrowser from "./environmentBrowser.ts";
+import type { EnvironmentBrowserConnection } from "./environmentBrowserConnection.ts";
+import ownBrowserVectors from "./platform-browser-contract/vectors/v1/own-browser.json" with { type: "json" };
 import { ThreadLifecycle } from "./threadLifecycle.ts";
 import * as ThreadTabs from "./threadTabs.ts";
 import * as ThreadTabsRoute from "./threadTabsRoute.ts";
+import * as PreviewAutomationBroker from "../mcp/PreviewAutomationBroker.ts";
+import * as ProcessRunner from "../processRunner.ts";
+import { ChildProcessSpawner } from "effect/process";
 
 const appOrigin = "https://t3code.vm-01.example.lazurio.io";
 /** What a browser sends with a POST from the app's own page. */
@@ -488,6 +494,113 @@ it.effect(
         expect(opened).toEqual([page, page]);
       });
     }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "POST /api/lazurio/thread-tabs/open refuses C20 account pages before touching the browser",
+  () =>
+    withRuntime((runtime) =>
+      Effect.gen(function* () {
+        const openedUrls: Array<string | undefined> = [];
+        let nextTab = 1;
+        const fakeConnection: EnvironmentBrowserConnection = {
+          pages: async () => [],
+          tab: async () => undefined,
+          openWindow: async (url) => {
+            openedUrls.push(url);
+            const id = (nextTab++).toString(16).toUpperCase().padStart(32, "0");
+            return id;
+          },
+          closeWindow: async () => {},
+          disconnect: async () => {},
+          closed: new Promise<void>(() => {}),
+        };
+        const tabsLayer = threadTabsLayer(runtime);
+        const runner = ProcessRunner.ProcessRunner.of({
+          run: () =>
+            Effect.succeed({
+              stdout: `${JSON.stringify({ kind: "browser-link", link: `${viewOrigin}/` })}\n`,
+              stderr: "",
+              code: ChildProcessSpawner.ExitCode(0),
+              timedOut: false,
+              stdoutTruncated: false,
+              stderrTruncated: false,
+              stdoutInvalidUtf8: false,
+              stderrInvalidUtf8: false,
+            }),
+        });
+        const realPagesLayer = EnvironmentBrowser.layer.pipe(
+          Layer.provide(PreviewAutomationBroker.layer),
+          Layer.provide(
+            Layer.succeed(
+              ServerEnvironment.ServerEnvironment,
+              ServerEnvironment.ServerEnvironment.of({
+                getEnvironmentId: Effect.succeed(EnvironmentId.make("environment-thread-tabs-c20")),
+                getDescriptor: Effect.die("unused"),
+              }),
+            ),
+          ),
+          Layer.provide(Layer.succeed(ProcessRunner.ProcessRunner, runner)),
+          Layer.provide(Layer.succeed(HostProcess.HomeDirectory, "/tmp/lazurio-test-home")),
+          Layer.provide(
+            Layer.succeed(HostProcess.Environment, { T3CODE_LAZURIO_FOLDER: "/tmp/lazurio-test" }),
+          ),
+          Layer.provide(
+            Layer.succeed(EnvironmentBrowser.EnvironmentBrowserConnect, async () => fakeConnection),
+          ),
+          Layer.provide(tabsLayer),
+          Layer.provide(platformLayer),
+        );
+        const { handler, dispose } = HttpRouter.toWebHandler(
+          ThreadTabsRoute.layer.pipe(
+            Layer.provide(layerHttpCompression),
+            Layer.provide(realPagesLayer),
+            Layer.provideMerge(tabsLayer),
+            Layer.provideMerge(
+              Layer.succeed(
+                EnvironmentAuth.EnvironmentAuth,
+                bearerAuth(["orchestration:read", "preview:operate"]),
+              ),
+            ),
+            Layer.provideMerge(NodeHttpPlatform.layer),
+            Layer.provideMerge(platformLayer),
+          ),
+          { disableLogger: true },
+        );
+        yield* Effect.addFinalizer(() => Effect.promise(() => dispose()));
+        const headers = { authorization: "Bearer token" };
+        const refusedCases = ownBrowserVectors.cases.filter(
+          (entry) =>
+            entry.call === "ownBrowserAddress" &&
+            entry.args[1] === "vm-01.example" &&
+            typeof entry.args[0] === "string" &&
+            entry.expect !== null,
+        );
+        expect(refusedCases.length).toBeGreaterThan(10);
+        yield* Effect.promise(async () => {
+          for (const entry of refusedCases) {
+            const response = await handler(
+              post("/open", { threadId: threadA, url: entry.args[0] }, headers),
+            );
+            expect([response.status, await response.json()], entry.name).toEqual([
+              400,
+              { error: "invalid-request" },
+            ]);
+          }
+          expect(openedUrls).toEqual([]);
+
+          const allowed = await handler(
+            post(
+              "/open",
+              { threadId: threadA, url: "https://forecast.vm-01.example.lazurio.io/" },
+              headers,
+            ),
+          );
+          expect(allowed.status).toBe(200);
+          expect(openedUrls).toEqual(["https://forecast.vm-01.example.lazurio.io/"]);
+        });
+      }),
+    ).pipe(Effect.scoped),
 );
 
 it.effect(

@@ -332,8 +332,12 @@ export const make = Effect.gen(function* () {
     return undefined;
   };
   /** Why this browser does not load a page of the person's Lazurio account (LazurioPlatform C20). */
-  const accountRefusal = (written: string | undefined, url: string) => {
-    const environment = ownViewOrigin === undefined ? null : environmentOfView(ownViewOrigin);
+  const accountRefusal = (
+    written: string | undefined,
+    url: string,
+    viewOrigin: string | undefined = ownViewOrigin,
+  ) => {
+    const environment = viewOrigin === undefined ? null : environmentOfView(viewOrigin);
     for (const address of written === undefined ? [url] : [written, url]) {
       const own = ownBrowserAddress(address, environment);
       if (own !== null) return ownBrowserPage(own);
@@ -671,7 +675,13 @@ export const make = Effect.gen(function* () {
       return viewed;
     }
     const fresh = ownNewTab(address);
-    if (!fresh && viewRefusal(address, url) !== undefined) return yield* refusal("invalid-request");
+    if (
+      !fresh &&
+      (viewRefusal(address, url) !== undefined ||
+        accountRefusal(address, url, ownViewOrigin ?? answer.viewOrigin) !== undefined)
+    ) {
+      return yield* refusal("invalid-request");
+    }
     const targetId = yield* newWindow(fresh ? undefined : url).pipe(
       Effect.mapError(() => refusal("unavailable")),
     );

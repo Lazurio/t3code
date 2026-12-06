@@ -46,6 +46,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import { agentBrowserSessionName } from "./agentBrowserSession.ts";
 import * as EnvironmentBrowser from "./environmentBrowser.ts";
 import { EnvironmentBrowserTabs } from "./environmentBrowserTabs.ts";
+import ownBrowserVectors from "./platform-browser-contract/vectors/v1/own-browser.json" with { type: "json" };
 import { ThreadLifecycle } from "./threadLifecycle.ts";
 import * as ThreadTabs from "./threadTabs.ts";
 import { contractCases, foreignId, foreignView, ownHost, personTab } from "./viewAddressCases.ts";
@@ -1009,6 +1010,9 @@ it.effect("refuses a page only the person's own browser opens, before touching t
             reason: `${address} opens only in the person's own browser, never in this Environment's browser, which holds no Lazurio account. Give the person this link to open themselves.`,
           });
         }
+        expect((yield* Effect.flip(host.pages.open(otherThreadId, given))).reason).toBe(
+          "invalid-request",
+        );
       }
       // A view host's own refusal (F50 point 2) names the address without its credentials too.
       for (const [given, shown] of [
@@ -1030,6 +1034,49 @@ it.effect("refuses a page only the person's own browser opens, before touching t
       }
       expect(host.browser.connections).toHaveLength(0);
       expect(host.runs.filter((run) => run.args[1] === "window")).toEqual([]);
+    }),
+  ),
+);
+
+it.effect("pages.open enforces LazurioPlatform C20 across the own-browser vectors", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const host = yield* startHost({
+        link: {
+          code: 0,
+          stdout: `${JSON.stringify({
+            kind: "browser-link",
+            link: "https://browser.vm-01.example.lazurio.io/",
+          })}\n`,
+        },
+      });
+      yield* host.registered;
+      const cases = ownBrowserVectors.cases.filter(
+        (entry) => entry.call === "ownBrowserAddress" && entry.args[1] === "vm-01.example",
+      );
+      expect(cases.length).toBeGreaterThan(20);
+      for (const entry of cases) {
+        const candidate = entry.args[0];
+        if (typeof candidate !== "string") continue;
+        // A bare host without a scheme is normalized to https:// by normalizePreviewUrl, so
+        // openPage refuses it as a C20 account host as well.
+        const expectsOwnBrowser =
+          entry.expect !== null || candidate === "launchpad.vm-01.example.lazurio.io";
+        const isAllowedHttp =
+          !expectsOwnBrowser &&
+          (candidate.startsWith("http://") || candidate.startsWith("https://"));
+        const openedBefore = host.browser.opened.length;
+        const result = yield* host.pages.open(otherThreadId, candidate).pipe(Effect.result);
+        if (isAllowedHttp) {
+          expect(result._tag, entry.name).toBe("Success");
+          expect(host.browser.opened.length, entry.name).toBe(openedBefore + 1);
+        } else {
+          expect(result, entry.name).toEqual(
+            Result.fail(expect.objectContaining({ reason: "invalid-request" })),
+          );
+          expect(host.browser.opened.length, entry.name).toBe(openedBefore);
+        }
+      }
     }),
   ),
 );
