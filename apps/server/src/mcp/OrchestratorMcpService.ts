@@ -1071,8 +1071,8 @@ const LIVE_LISTED_THREAD_STATUSES: ReadonlySet<OrchestratorMcpThreadListItem["st
   "waiting",
 ]);
 
-function listItemFromShell(
-  scope: McpInvocationScope,
+export function listItemFromShell(
+  scope: Pick<McpInvocationScope, "environmentId" | "client">,
   shell: OrchestrationV2ThreadShell,
   nowMs: number,
 ): OrchestratorMcpThreadListItem {

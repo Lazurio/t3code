@@ -22,7 +22,7 @@ Open the command palette (`Cmd/Ctrl+K`) and run **Use T3 Code in another app (MC
   codex mcp add t3 --url https://<environment-address>/mcp
   codex mcp login t3    # add --no-browser on headless hosts
   ```
-- **ChatGPT / other OAuth MCP clients**: Add a custom remote MCP server pointing to `https://<environment-address>/mcp` with **OAuth** authentication (no client ID or secret needed).
+- **ChatGPT / other OAuth MCP clients**: Add a custom remote MCP server pointing to `https://<environment-address>/mcp` with **OAuth** authentication (no client ID or secret needed). An agent without OAuth support can use a token issued on the host instead; see [Agents on the host](./agent-cli.md#an-mcp-token-without-a-sign-in).
 
 ## Approve access and permissions
 
@@ -53,3 +53,4 @@ t3 thread list
 
 - Pass `--worktree <base-branch>`, `--title` / `--generate-title`, `--provider <id> --model <slug>`, `--option id=value` (e.g. `reasoningEffort=high` for Codex, `effort=high` for Claude), or `-` to read the prompt from stdin.
 - `--wait` prints the reply and exits `1` on failure/stop or `2` when waiting for user input. Add `--json` for structured output including the thread ID.
+- [Agents on the host](./agent-cli.md) lists every `t3` command for threads, including searching them, answering their questions and permission requests, and following them as they change.
