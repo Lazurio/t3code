@@ -49,6 +49,7 @@ import { ComposerPendingTerminalContextChip } from "./chat/ComposerPendingTermin
 import { EnvironmentContextChip } from "./EnvironmentContextChip";
 import { ThreadContextChip } from "./ThreadContextChip";
 import { useLinkedEnvironments } from "~/state/peerLinks";
+import { buddyPageReferenceChip } from "~/lazurio/BuddySurfacePageChip";
 import {
   createContextPresentationRegistry,
   type ContextPresentationCapability,
@@ -645,7 +646,9 @@ const composerContextPresentationRegistry = createContextPresentationRegistry<
         ),
     },
   ],
-  fallback: (_kind, _entry, context) => <UnresolvedContextChip label={context.label} />,
+  // Lazurio overlay: the host page Buddy was asked from renders as its own page chip.
+  fallback: (kind, _entry, context) =>
+    buddyPageReferenceChip(kind, context.label) ?? <UnresolvedContextChip label={context.label} />,
 });
 
 export function ComposerContextReferenceChip(props: {
