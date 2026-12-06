@@ -13,6 +13,7 @@ import * as Semaphore from "effect/Semaphore";
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import {
+  CLI_RELEASE_BASE_URL_ENV,
   CLI_RELEASE_CHECKSUMS_FILE,
   cliArchiveFileName,
   cliArchivePlatformKey,
@@ -21,6 +22,7 @@ import {
   cliReleaseChannelOf,
   cliReleaseIndexPageUrl,
   type CliArchivePlatformKey,
+  cliReleaseRepository,
   parseChecksums,
 } from "@t3tools/shared/cliRelease";
 
@@ -123,6 +125,7 @@ interface PinnedRuntimeInstallInput {
   /** Reuse a cached runtime only while the release source still lists it, as a policy mirror does. */
   readonly requirePublishedRelease?: boolean;
   readonly onProgress?: (progress: PinnedRuntimeProgress) => void;
+  readonly releaseRepository?: string | undefined;
 }
 
 // GitHub release downloads intermittently answer 5xx during incidents; a retry usually lands.
@@ -172,10 +175,15 @@ const decodeGithubReleaseIndex = Schema.decodeUnknownEffect(
 );
 
 const resolveGithubReleaseAssets = Effect.fn("cloud.pinned_runtime.resolve_github_release_assets")(
-  function* (httpClient: HttpClient.HttpClient, version: string, githubToken: string) {
+  function* (
+    httpClient: HttpClient.HttpClient,
+    version: string,
+    githubToken: string,
+    releaseRepository?: string | undefined,
+  ) {
     const tag = `v${version}`;
     for (let page = 1; page <= GITHUB_RELEASE_INDEX_MAX_PAGES; page += 1) {
-      const url = cliReleaseIndexPageUrl(page);
+      const url = cliReleaseIndexPageUrl(page, releaseRepository);
       const request = HttpClientRequest.get(url).pipe(
         HttpClientRequest.setHeader("Accept", "application/vnd.github+json"),
         HttpClientRequest.setHeader("Authorization", `Bearer ${githubToken}`),
@@ -373,7 +381,7 @@ const fetchNamedReleaseAsset = Effect.fn("cloud.pinned_runtime.fetch_named_relea
     }
     return yield* fetchReleaseAsset(
       input.httpClient,
-      cliReleaseAssetUrl(input.version, fileName, input.releaseBaseUrl),
+      cliReleaseAssetUrl(input.version, fileName, input.releaseBaseUrl, input.releaseRepository),
       step,
       resume,
       onProgress,
@@ -466,6 +474,7 @@ const publishedArchive = Effect.fn("cloud.pinned_runtime.published_archive")(fun
       input.httpClient,
       input.version,
       input.githubToken!,
+      input.releaseRepository,
     );
     return yield* fetchNamedReleaseAsset(
       input,
@@ -510,6 +519,18 @@ export const isUnpublishedRelease = (error: unknown): error is PinnedRuntimeInst
     (error.step.startsWith("downloading the t3 release") &&
       HttpClientError.isHttpClientError(error.cause) &&
       error.cause.response?.status === 404));
+
+/** Why an unpublished release failed, naming where it was looked for but never a URL's query. */
+export const unpublishedReleaseReason = (
+  version: string,
+  releaseBaseUrl: string | undefined,
+  releaseRepository: string | undefined,
+): string =>
+  `t3@${version} is not published in ${
+    releaseBaseUrl?.trim()
+      ? `the release base URL (${CLI_RELEASE_BASE_URL_ENV})`
+      : `${cliReleaseRepository(releaseRepository)} releases`
+  }.`;
 
 const installPinnedRuntime = Effect.fn("cloud.pinned_runtime.ensure_installed")(function* (
   input: PinnedRuntimeInstallInput,

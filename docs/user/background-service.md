@@ -19,6 +19,7 @@ Install the `t3` CLI first ([Command line](./install.md#command-line)), then run
 
 - Pairing codes are never written to logs; run `t3 pair` or `t3 up` on the host to connect a device.
 - `t3 update` asks before restarting (pass `--yes` in scripts). Pin a version with `t3 update 0.0.42`, switch tracks with `--channel nightly`, or downgrade with `--allow-downgrade`.
+- Set `T3CODE_RELEASE_REPOSITORY=owner/name` to install and update from a fork's releases, or `T3CODE_RELEASE_BASE_URL` to download from a mirror. The install script, `t3 update`, and the service honor both when they are set in their environment.
 
 ## Local network access
 

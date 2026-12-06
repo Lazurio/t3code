@@ -2,6 +2,14 @@
 
 T3 Code clients and servers can run on different machines and must share a compatible orchestration protocol. When a server or provider is behind, the sidebar update button and **Settings → Environments** handle updates.
 
+A server running as a [background service](./background-service.md) also checks
+its own release train every few hours; a preview build never checks. When a
+newer release is out, the update button at the bottom of the sidebar and
+**Settings → Environments** offer it, also in the web app that server hosts, and
+update the server to that release. The official desktop and mobile apps do not
+offer it. Set `T3CODE_UPDATE_CHECK_ENABLED=false` in the service's environment to
+turn the check off.
+
 ## Update everything at once
 
 Click the **Update** button at the bottom of the sidebar (web or desktop) to update outdated providers, behind servers, and the desktop app in one step.
@@ -24,6 +32,7 @@ In the desktop app, change **Settings → About → Update track** to switch con
 - Threads waiting for your approval/answer/secret—or archived, snoozed, or settled—are not auto-resumed.
 - After 3 consecutive crash recoveries of an unfinished turn, the thread waits for your next message.
 - Updating from V1? Read [Threads from older T3 Code versions](./thread-migration.md).
+- The Lazurio distribution publishes Stable and preview releases, not Nightly. A server that installs from its releases cannot switch to Nightly: the switch fails for it when it downloads the release, and it keeps the release it runs.
 
 ## Update a connected server manually
 
@@ -34,7 +43,7 @@ In the desktop app, change **Settings → About → Update track** to switch con
 | `npx` server                        | Stop the server and relaunch with `npx t3@<version>` and your usual flags.                            |
 | Package manager (Nix, AUR)          | Update via your package manager.                                                                      |
 
-Each server checks npm/Homebrew/pnpm using its own local registry and proxy settings.
+Each server checks npm/Homebrew/pnpm using its own local registry and proxy settings. A Lazurio server installs T3 Code from its own release channel, not from npm; npm only checks its providers.
 
 ## Update providers
 

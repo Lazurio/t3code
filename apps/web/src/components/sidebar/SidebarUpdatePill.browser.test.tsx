@@ -123,6 +123,7 @@ describe("SidebarUpdatePill update everything", () => {
           app: null,
           skipped: "not connected",
           providers: [],
+          targetVersion: null,
         },
       ],
     });

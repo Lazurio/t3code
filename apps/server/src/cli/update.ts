@@ -2,9 +2,9 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   CLI_RELEASE_BASE_URL_ENV,
   CLI_RELEASE_CHANNELS,
-  cliReleaseIndexPageUrl,
+  CLI_RELEASE_REPOSITORY_ENV,
   cliReleaseChannelOf,
-  newestCliReleaseVersion,
+  cliReleaseRepository,
   releaseAssetUrl,
   updateFeedFileName,
   type CliReleaseChannel,
@@ -18,13 +18,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { Argument, Command, Flag, GlobalFlag, Prompt } from "effect/cli";
-import {
-  FetchHttpClient,
-  HttpClient,
-  HttpClientError,
-  HttpClientRequest,
-  HttpClientResponse,
-} from "effect/http";
+import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
@@ -41,9 +35,11 @@ import {
   prunePinnedRuntimes,
   recordPinnedRuntimeLauncher,
   resolveLauncherPath,
+  unpublishedReleaseReason,
   windowsShimTarget,
   writePosixLauncher,
 } from "../cloud/pinnedRuntime.ts";
+import { resolveNewestReleaseVersion } from "../cloud/releaseIndex.ts";
 import {
   compareExactServiceVersions,
   decodeServiceUnit,
@@ -69,16 +65,7 @@ export class CliUpdateError extends Schema.TaggedError<CliUpdateError>()("CliUpd
   }
 }
 
-const ReleaseIndex = Schema.Array(
-  Schema.Struct({
-    tag_name: Schema.String,
-    draft: Schema.optional(Schema.Boolean),
-  }),
-);
-const decodeReleaseIndex = Schema.decodeUnknownEffect(Schema.fromJsonString(ReleaseIndex));
-
 const RELEASE_INDEX_TIMEOUT = Duration.seconds(30);
-const RELEASE_INDEX_MAX_PAGES = 10;
 
 const isPinnedRuntimeInstallError = Schema.is(PinnedRuntimeInstallError);
 
@@ -114,60 +101,14 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
   explicitGithubToken?: string | undefined,
   retryCommand?: string | undefined,
 ) {
-  const httpClient = yield* HttpClient.HttpClient;
   const environment = yield* HostProcess.Environment;
+  const repository = environment[CLI_RELEASE_REPOSITORY_ENV]?.trim() || undefined;
   const githubToken = resolveGithubToken(explicitGithubToken, environment);
-  for (let page = 1; page <= RELEASE_INDEX_MAX_PAGES; page += 1) {
-    const request = HttpClientRequest.get(cliReleaseIndexPageUrl(page)).pipe(
-      HttpClientRequest.setHeader("Accept", "application/vnd.github+json"),
-    );
-    const authenticatedRequest =
-      githubToken === undefined
-        ? request
-        : HttpClientRequest.setHeader(request, "Authorization", `Bearer ${githubToken}`);
-    const body = yield* httpClient.execute(authenticatedRequest).pipe(
-      Effect.flatMap(HttpClientResponse.filterStatusOk),
-      Effect.flatMap((response) => response.text),
-      Effect.mapError((error) => {
-        const status =
-          HttpClientError.isHttpClientError(error) && error.reason._tag === "StatusCodeError"
-            ? error.reason.response.status
-            : undefined;
-        if (githubToken !== undefined && (status === 401 || status === 403)) {
-          return new CliUpdateError({
-            reason:
-              "GitHub rejected the provided token while listing t3 releases. Check `--github-token` (or GH_TOKEN / GITHUB_TOKEN).",
-            cause: error,
-          });
-        }
-        return new CliUpdateError({ reason: "Could not list t3 releases.", cause: error });
-      }),
-      Effect.timeoutOrElse({
-        duration: RELEASE_INDEX_TIMEOUT,
-        orElse: () => Effect.fail(new CliUpdateError({ reason: "Timed out listing t3 releases." })),
-      }),
-    );
-    const releases = yield* decodeReleaseIndex(body).pipe(
-      Effect.mapError(
-        () => new CliUpdateError({ reason: "The t3 release index had an unexpected shape." }),
-      ),
-    );
-    const version = newestCliReleaseVersion(releases, channel, {
-      includeDrafts: channel === "preview" && githubToken !== undefined,
-    });
-    if (version !== undefined) return version;
-    if (releases.length === 0) break;
-  }
-  if (channel === "preview") {
-    const command = retryCommand ?? buildAuthenticatedUpdateCommand({ channel: "preview" });
-    return yield* new CliUpdateError({
-      reason:
-        githubToken === undefined
-          ? `No published preview release was found. If it's behind auth, run \`${command}\`.`
-          : "No preview release was found. Make sure your GitHub token has access to pingdotgg/t3code.",
-    });
-  }
-  return yield* new CliUpdateError({ reason: `No published ${channel} release was found.` });
+  return yield* resolveNewestReleaseVersion(channel, repository, {
+    githubToken,
+    includeDrafts: channel === "preview" && githubToken !== undefined,
+    retryCommand: retryCommand ?? buildAuthenticatedUpdateCommand({ channel: "preview" }),
+  }).pipe(Effect.mapError((error) => new CliUpdateError({ reason: error.reason })));
 });
 
 /** The version an update mirror's feed file for this platform offers on `channel`. */
@@ -463,6 +404,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
     allowDowngrade: input.allowDowngrade,
     assumeYes: input.assumeYes,
   });
+  const releaseRepository = environment[CLI_RELEASE_REPOSITORY_ENV]?.trim() || undefined;
   const progress = createUpdateProgress();
   progress.status("Checking for updates...");
   const targetVersion = yield* (
@@ -588,6 +530,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
     releaseBaseUrl,
     githubToken: releaseBaseUrl === undefined ? githubToken : undefined,
     requirePublishedRelease: mirror !== undefined,
+    releaseRepository,
     validate: (runtime) =>
       runStagedServicePreflight({
         runner,
@@ -646,13 +589,16 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
       if (githubToken === undefined) {
         return Effect.fail(
           new CliUpdateError({
-            reason: `No release archive was found for t3@${targetVersion}. If it's behind auth, run \`${retryCommand}\`.`,
+            reason:
+              releaseBaseUrl !== undefined
+                ? unpublishedReleaseReason(targetVersion, releaseBaseUrl, releaseRepository)
+                : `No release archive was found for t3@${targetVersion}. If it's behind auth, run \`${retryCommand}\`.`,
           }),
         );
       }
       return Effect.fail(
         new CliUpdateError({
-          reason: `No release archive was found for t3@${targetVersion}. Make sure the release exists and your GitHub token has access to pingdotgg/t3code.`,
+          reason: `No release archive was found for t3@${targetVersion}. Make sure the release exists and your GitHub token has access to ${cliReleaseRepository(releaseRepository)}.`,
         }),
       );
     }),
