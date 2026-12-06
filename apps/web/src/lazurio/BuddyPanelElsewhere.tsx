@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Lazurio overlay maintains its own Czech/English copy */
 /**
  * Lazurio overlay (LazurioPlatform#1128): on another Environment's page, the right panel of Buddy's
  * window cannot frame his Environment's pages, so it offers Buddy on his own address in a new tab.
