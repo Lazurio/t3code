@@ -48,6 +48,7 @@ import { resolveLauncherPath } from "./cloud/pinnedRuntime.ts";
 import { fixPath } from "./os-jank.ts";
 import * as Ws from "./ws.ts";
 import * as AgentScopeLive from "./process/agentScope.ts";
+import * as LazurioAgentBrowserSession from "./lazurio/agentBrowserSession.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as AsarSafeFileSystem from "./AsarSafeFileSystem.ts";
 import * as ProcessLauncher from "./process/ProcessLauncher.ts";
@@ -1485,7 +1486,8 @@ const layerMakeServer = Layer.unwrap(
       Layer.provide(layerApplicationObservability),
       Layer.provideMerge(FetchHttpClient.layer),
       Layer.provide(VcsProcess.layer),
-      Layer.provideMerge(AgentScopeLive.layer),
+      // Lazurio overlay (root decision 0191): each thread's agents get its agent-browser session.
+      Layer.provideMerge(LazurioAgentBrowserSession.decorateAgentScope(AgentScopeLive.layer)),
       Layer.provideMerge(layerPlatformServices),
       Layer.provideMerge(FeatureFlags.layer),
       Layer.provide(Layer.succeed(HostProcess.InvokedAs, invokedAs)),

@@ -2765,7 +2765,24 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                 },
               },
             },
-            ...preamble.slice(3, 5).map((entry) => withReplayRequestId(entry, 3)),
+            ...preamble.slice(3, 5).map((entry) =>
+              entry.type === "expect_outbound" && entry.label === "thread/start"
+                ? {
+                    ...withReplayRequestId(entry, 3),
+                    frame: {
+                      id: 3,
+                      method: "thread/start",
+                      params: {
+                        config: {
+                          ...CodexAdapterV2.CODEX_THREAD_CONFIG,
+                          // Lazurio overlay (root decision 0191): the thread's agent-browser session.
+                          "shell_environment_policy.set.AGENT_BROWSER_SESSION": `t3-thread-${scenario}`,
+                        },
+                      },
+                    },
+                  }
+                : withReplayRequestId(entry, 3),
+            ),
           ],
         }),
         () => Effect.void,
@@ -2798,6 +2815,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               enabled_tools: ["t3_thread_wait", "delegate_task"],
               omit_tools_from: ["code_mode", "deferred"],
             },
+            "shell_environment_policy.set.AGENT_BROWSER_SESSION": "t3-thread-launch-mcp-servers",
           },
         },
       ]);
@@ -2874,6 +2892,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                         config: {
                           ...CodexAdapterV2.CODEX_THREAD_CONFIG,
                           skills: { config: [{ name: "grill-me", enabled: false }] },
+                          // Lazurio overlay (root decision 0191): the thread's agent-browser session.
+                          "shell_environment_policy.set.AGENT_BROWSER_SESSION": `t3-thread-${scenario}`,
                         },
                       },
                     },
