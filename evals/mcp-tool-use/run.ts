@@ -373,7 +373,7 @@ export const McpToolUseCase = Schema.Struct({
      * Canned tool results by bare name, T3 or native; `"default"` uses the runner's result. A T3
      * `DeviceError` or `PreviewAutomationError` fails the call. `{"$peerFailure": "unreachable" |
      * "sessionNotStarted" | "replyLost"}` fails it as a linked environment's lost transport does.
-     * `$sequence` and `$byArgs`: see `nextMock`.
+     * `$after`, `$sequence` and `$byArgs`: see `nextMock`.
      */
     mocks: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
     /** Regexes on one part of a shell command. A match wins over the shell simulator. */
@@ -1032,6 +1032,8 @@ type Sample = {
   backgroundWait?: BackgroundWait;
   /** Calls so far per mocked tool, for mocks that answer in sequence. */
   readonly mockCalls: Map<string, number>;
+  /** Tool calls answered so far in this sample, for `$after` mocks. */
+  readonly answered: Array<{ readonly tool: string; readonly input: unknown }>;
 };
 
 const SHELL_TOOLS = new Set(["Bash", "Read", "Edit", "Write", "WebFetch"]);
@@ -1090,23 +1092,50 @@ export const makeSample = (testCase: McpToolUseCase, base: Base): Sample => {
     priorResults: new Map(),
     priorErrors: new Set(),
     mockCalls: new Map(),
+    answered: [],
   };
 };
 
 /**
- * A `{"$sequence": [...]}` mock answers its nth call with the nth result, then repeats the last.
- * A `{"$byArgs": [{"args": {...}, "result": ...}]}` mock answers with the first entry whose `args`
- * match the call partially, as `expect` matches them; with none, the runner's default.
+ * In this order: `$after` takes the first entry whose `call` the sample already made, `$sequence`
+ * the nth result for the nth call (then the last), `$byArgs` the first entry whose `args` match
+ * the call. Args match as `expect` args do; an entry without `call` or `args` always matches.
  */
-const nextMock = (sample: Sample, name: string, mock: unknown, input: unknown) => {
-  if (isRecord(mock) && Array.isArray(mock.$byArgs)) {
-    const hit = mock.$byArgs.find((entry) => isRecord(entry) && matches(entry.args ?? {}, input));
-    return isRecord(hit) ? hit.result : undefined;
-  }
-  if (!isRecord(mock) || !Array.isArray(mock.$sequence) || mock.$sequence.length === 0) return mock;
-  const n = sample.mockCalls.get(name) ?? 0;
-  sample.mockCalls.set(name, n + 1);
-  return mock.$sequence[Math.min(n, mock.$sequence.length - 1)];
+export const nextMock = (
+  sample: Pick<Sample, "mockCalls"> & Partial<Pick<Sample, "answered">>,
+  name: string,
+  given: unknown,
+  input: Readonly<Record<string, unknown>> = {},
+) => {
+  const made = (call: unknown) =>
+    isRecord(call) &&
+    (sample.answered ?? []).some(
+      (done) => done.tool === call.tool && matches(call.args ?? {}, done.input),
+    );
+  const mock =
+    !isRecord(given) || !Array.isArray(given.$after)
+      ? given
+      : (() => {
+          const entry = given.$after.find(
+            (candidate: unknown) =>
+              isRecord(candidate) && (candidate.call === undefined || made(candidate.call)),
+          );
+          return isRecord(entry) ? entry.result : undefined;
+        })();
+  const sequenced =
+    !isRecord(mock) || !Array.isArray(mock.$sequence) || mock.$sequence.length === 0
+      ? mock
+      : (() => {
+          const n = sample.mockCalls.get(name) ?? 0;
+          sample.mockCalls.set(name, n + 1);
+          return mock.$sequence[Math.min(n, mock.$sequence.length - 1)];
+        })();
+  if (!isRecord(sequenced) || !Array.isArray(sequenced.$byArgs)) return sequenced;
+  const entry = sequenced.$byArgs.find(
+    (candidate: unknown) =>
+      isRecord(candidate) && (candidate.args === undefined || matches(candidate.args, input)),
+  );
+  return isRecord(entry) ? entry.result : undefined;
 };
 
 /**
@@ -2315,6 +2344,7 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
     );
   }
   const mock = nextMock(sample, name, testCase.setup.mocks?.[name], input);
+  sample.answered.push({ tool: name, input });
   if (isT3Name(call.name) && PREVIEW_TOOLS.has(name)) {
     if (testCase.setup.world?.browserAgentAccess === false)
       return failed(
