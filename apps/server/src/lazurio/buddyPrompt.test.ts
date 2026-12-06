@@ -179,12 +179,66 @@ describe("the projection a provider turn gets", () => {
           `${MessageClients.messageOriginLine(message, web)}\n\n${projectUpstream(plain)}`,
         );
         assert.strictEqual(yield* project({ ...input, message }), buddyProviderText(input));
-        // Native slash commands and skill mentions work only at the start of the prompt.
+        // Native slash commands and skill mentions work at the start of a direct user prompt.
         assert.strictEqual(yield* project({ text: "/compact", records: [], message }), "/compact");
         assert.strictEqual(
           yield* project({ text: "$deploy now", records: [], message }),
           "$deploy now",
         );
+
+        // Agent, linked-environment, scheduled, and server messages never drop `<message_origin>`,
+        // even when their text begins with `/` or `$skill`.
+        const nonHumanSenders: ReadonlyArray<MessageClients.MessageOriginFields> = [
+          {
+            id: "message-linked",
+            role: "user",
+            createdBy: "agent",
+            creationSource: "mcp",
+            linkedSender: {
+              environmentId: "env-peer",
+              threadId: "thread-peer",
+              title: "Release",
+              environmentLabel: "Work",
+            },
+          },
+          {
+            id: "message-server-notice",
+            role: "user",
+            createdBy: "agent",
+            creationSource: "server",
+            notification: { source: { kind: "delegated_task", taskIds: ["task-1"] } },
+          },
+          {
+            id: "message-thread-agent",
+            role: "user",
+            createdBy: "agent",
+            creationSource: "mcp",
+            senderThreadId: "thread-other",
+          },
+          {
+            id: "message-mcp-agent",
+            role: "user",
+            createdBy: "agent",
+            creationSource: "mcp",
+          },
+          {
+            id: "message-scheduled",
+            role: "user",
+            createdBy: "user",
+            creationSource: "web",
+            scheduledTaskId: "sched-1",
+          },
+        ];
+        for (const sender of nonHumanSenders) {
+          const expectedLine = MessageClients.messageOriginLine(sender, undefined);
+          assert.isNotNull(expectedLine);
+          for (const prompt of ["/compact", "$deploy now"]) {
+            assert.strictEqual(
+              yield* project({ text: prompt, records: [], message: sender }),
+              `${expectedLine}\n\n${prompt}`,
+            );
+          }
+        }
       }).pipe(Effect.provide(MessageClients.layer)),
   );
 });

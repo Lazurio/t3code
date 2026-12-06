@@ -123,6 +123,14 @@ export function buddyProviderText(input: {
 
 const LEADING_COMMAND = /^\s*(?:\/|\p{Sc}[a-zA-Z0-9:_-]*[a-zA-Z])/u;
 
+/** Only a person typing directly in a client may omit `<message_origin>` for a leading command. */
+const isDirectUserMessage = (message: MessageOriginFields): boolean =>
+  message.role === "user" &&
+  message.createdBy === "user" &&
+  message.linkedSender === undefined &&
+  message.senderThreadId === undefined &&
+  message.scheduledTaskId === undefined;
+
 interface ProviderProjectionInput {
   readonly text: string;
   readonly records: ReadonlyArray<ComposerContextRecord>;
@@ -140,8 +148,10 @@ export const projectComposerContextForProvider = Effect.fn(
 )(function* (input: ProviderProjectionInput) {
   if (input.records.some(isPageRecord)) return buddyProviderText(input);
   const text = projectUpstream(input);
-  // Providers parse slash commands and skill mentions (`$skill`) from the start of a prompt.
-  if (input.message === undefined || LEADING_COMMAND.test(text)) return text;
+  if (input.message === undefined) return text;
+  // Providers parse slash commands and skill mentions from the start of a prompt; restrict that
+  // omission to direct user messages so agent and server senders keep `<message_origin>`.
+  if (isDirectUserMessage(input.message) && LEADING_COMMAND.test(text)) return text;
   const clients = yield* MessageClients;
   const line = messageOriginLine(input.message, yield* clients.clientOf(input.message.id));
   return line === null ? text : `${line}\n\n${text}`;
