@@ -325,6 +325,7 @@ export function DraftHeroHeadline({
   // Lazurio (LazurioPlatform F51): new chats of a managed Environment start in its Folder, so the
   // hero names the Lazurio project instead of offering a picker or "Add a project".
   const managedFolder = lazurioFolderOf(environments, activeProjectRef?.environmentId);
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- product name
   const projectSelector = managedFolder === undefined ? projectPicker : <span>Lazurio</span>;
 
   const noProjectShortcut = shortcutLabelForCommand(keybindings, "chat.newWithoutProject");

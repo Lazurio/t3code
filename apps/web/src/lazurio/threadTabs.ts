@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Lazurio overlay maintains its own Czech/English copy */
 /**
  * Lazurio overlay (LazurioPlatform F47): the pure part and client state of a thread's Environment
  * browser tabs. The server streams each thread's list from its holder file; every device

@@ -167,19 +167,24 @@ describe("the projection a provider turn gets", () => {
     return yield* providerProjection;
   });
 
-  it.effect("opens with where the message came from, except for page records and leading commands", () =>
-    Effect.gen(function* () {
-      const project = yield* markedFromWeb;
-      const plain = { text: "Run the tests.", records: [] };
-      const text = yield* project({ ...plain, message });
-      assert.strictEqual(
-        text,
-        `${MessageClients.messageOriginLine(message, web)}\n\n${projectUpstream(plain)}`,
-      );
-      assert.strictEqual(yield* project({ ...input, message }), buddyProviderText(input));
-      // Native slash commands and skill mentions work only at the start of the prompt.
-      assert.strictEqual(yield* project({ text: "/compact", records: [], message }), "/compact");
-      assert.strictEqual(yield* project({ text: "$deploy now", records: [], message }), "$deploy now");
-    }).pipe(Effect.provide(MessageClients.layer)),
+  it.effect(
+    "opens with where the message came from, except for page records and leading commands",
+    () =>
+      Effect.gen(function* () {
+        const project = yield* markedFromWeb;
+        const plain = { text: "Run the tests.", records: [] };
+        const text = yield* project({ ...plain, message });
+        assert.strictEqual(
+          text,
+          `${MessageClients.messageOriginLine(message, web)}\n\n${projectUpstream(plain)}`,
+        );
+        assert.strictEqual(yield* project({ ...input, message }), buddyProviderText(input));
+        // Native slash commands and skill mentions work only at the start of the prompt.
+        assert.strictEqual(yield* project({ text: "/compact", records: [], message }), "/compact");
+        assert.strictEqual(
+          yield* project({ text: "$deploy now", records: [], message }),
+          "$deploy now",
+        );
+      }).pipe(Effect.provide(MessageClients.layer)),
   );
 });

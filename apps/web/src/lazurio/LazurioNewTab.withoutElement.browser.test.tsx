@@ -147,7 +147,7 @@ describe("without the shell's element", () => {
     expect(event.defaultPrevented).toBe(true);
     await vi.waitFor(() =>
       expect(document.querySelector('[role="menu"]:not([data-closed])')?.textContent).toContain(
-        "Linked pull requests",
+        "Linked items",
       ),
     );
     expect(panel().surfaces).toEqual([files]);

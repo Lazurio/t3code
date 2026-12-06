@@ -1,16 +1,7 @@
 /**
- * Lazurio overlay: unidirectional PeerLink policy (`Personal -> Work -> Team`).
- *
- * Reads the machine handover document (`/etc/lazurio/lazurio.machine.json`, schema
- * `lazurio.machine.v1`) once to classify this host:
- * - missing file -> `"unmanaged"` (upstream PeerLink behavior untouched)
- * - `personal-vm` -> `"personal"` (outbound to `work` or unversioned peers; NO inbound)
- * - `workspace-vm` with `owner.assignment.kind === "team"` -> `"team"` (inbound only; NO outbound)
- * - `workspace-vm` with `operator`/`automation`/`services`/omitted -> `"work"` (inbound + outbound to `team` or authorized service-link targets only)
- * - unreadable, malformed, contradictory, or unrecognized -> `"unknown"` (fail closed: NO inbound, NO outbound)
- *
- * All managed Lazurio Environments disable `"Link through"` (`linkPairingForLink = false`) and
- * never allow a PeerLink to renew its TTL when authentication is refused or on service-link sessions.
+ * Lazurio overlay: unidirectional PeerLink policy (`Personal -> Work -> Team`) classified from
+ * `/etc/lazurio/lazurio.machine.json` (`lazurio.machine.v1`); fails closed on unreadable or
+ * contradictory identity documents and disables "Link through" on managed Environments.
  */
 import {
   type AuthSessionId,
@@ -28,7 +19,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 export type LazurioMachineTier = "unmanaged" | LazurioEnvironmentTier | "unknown";
 
-export const LAZURIO_MACHINE_IDENTITY_PATH = "/etc/lazurio/lazurio.machine.json";
+const LAZURIO_MACHINE_IDENTITY_PATH = "/etc/lazurio/lazurio.machine.json";
 
 /** Path to `lazurio.machine.json`. Overridden in tests; production reads `/etc/lazurio/lazurio.machine.json`. */
 export class MachineIdentityPath extends Context.Reference<string>(
@@ -48,9 +39,7 @@ export interface InboundPeerLinkCaller {
  * sessions so they neither auto-renew their TTL nor mint derived client pairings.
  */
 export interface ServiceLinkPolicyShape {
-  readonly isAuthorizedTarget: (
-    peer: ExecutionEnvironmentDescriptor,
-  ) => Effect.Effect<boolean>;
+  readonly isAuthorizedTarget: (peer: ExecutionEnvironmentDescriptor) => Effect.Effect<boolean>;
   readonly isServiceLinkSession: (caller: InboundPeerLinkCaller) => Effect.Effect<boolean>;
 }
 
@@ -64,20 +53,14 @@ export class ServiceLinkPolicy extends Context.Reference<ServiceLinkPolicyShape>
   { defaultValue: () => DISABLED_SERVICE_LINK_POLICY },
 ) {}
 
-const WORK_ASSIGNMENT_KINDS: ReadonlySet<string> = new Set([
-  "operator",
-  "automation",
-  "services",
-]);
+const WORK_ASSIGNMENT_KINDS: ReadonlySet<string> = new Set(["operator", "automation", "services"]);
 
 /**
  * Classifies the raw JSON text of `/etc/lazurio/lazurio.machine.json` (`lazurio.machine.v1`).
  * Any parse error, unsupported schema version, contradictory zone, or unknown assignment fails
  * closed as `"unknown"`.
  */
-export function classifyMachineIdentityJson(
-  raw: string,
-): Exclude<LazurioMachineTier, "unmanaged"> {
+export function classifyMachineIdentityJson(raw: string): Exclude<LazurioMachineTier, "unmanaged"> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -146,9 +129,7 @@ export interface PeerLinkPolicyShape {
   readonly allowsOutbound: boolean;
   readonly allowsLinkThrough: boolean;
   /** Whether an already-admitted inbound PeerLink session may extend its SQLite TTL on use. */
-  readonly shouldRenewInboundSession: (
-    caller: InboundPeerLinkCaller,
-  ) => Effect.Effect<boolean>;
+  readonly shouldRenewInboundSession: (caller: InboundPeerLinkCaller) => Effect.Effect<boolean>;
   /** Whether an inbound PeerLink caller may mint a derived client or link pairing credential. */
   readonly canIssueDerivedPairing: (
     caller: InboundPeerLinkCaller,
@@ -160,7 +141,7 @@ export interface PeerLinkPolicyShape {
   ) => Effect.Effect<void, PeerLinkError>;
 }
 
-export function makePeerLinkPolicy(
+function makePeerLinkPolicy(
   tier: LazurioMachineTier,
   serviceLinkPolicy: ServiceLinkPolicyShape = DISABLED_SERVICE_LINK_POLICY,
 ): PeerLinkPolicyShape {
@@ -191,55 +172,45 @@ export function makePeerLinkPolicy(
         .isServiceLinkSession(caller)
         .pipe(Effect.map((isServiceLink) => !isServiceLink));
     },
-    allowOutboundTarget: (peer) => {
-      if (tier === "unmanaged") return Effect.void;
+    allowOutboundTarget: Effect.fn("LazurioPeerLinkPolicy.allowOutboundTarget")(function* (
+      peer: ExecutionEnvironmentDescriptor,
+    ) {
+      if (tier === "unmanaged") return;
       if (tier === "team") {
-        return Effect.fail(
-          new PeerLinkError({
-            reason: "disabled",
-            message: "Team environments do not initiate links to other environments.",
-          }),
-        );
+        return yield* new PeerLinkError({
+          reason: "disabled",
+          message: "Team environments do not initiate links to other environments.",
+        });
       }
       if (tier === "unknown") {
-        return Effect.fail(
-          new PeerLinkError({
-            reason: "disabled",
-            message:
-              "This environment's machine identity could not be verified, so outbound links are refused.",
-          }),
-        );
+        return yield* new PeerLinkError({
+          reason: "disabled",
+          message:
+            "This environment's machine identity could not be verified, so outbound links are refused.",
+        });
       }
       const targetTier = peer.lazurioEnvironmentTier;
       if (tier === "personal") {
         // Rolling-upgrade compatibility: accept `work` or an older peer that omits the tier field.
-        if (targetTier === "work" || targetTier === undefined) return Effect.void;
-        return Effect.fail(
-          new PeerLinkError({
-            reason: "pairing_rejected",
-            message: `Personal environments link only to work environments (refused ${peer.label}).`,
-          }),
-        );
+        if (targetTier === "work" || targetTier === undefined) return;
+        return yield* new PeerLinkError({
+          reason: "pairing_rejected",
+          message: `Personal environments link only to work environments (refused ${peer.label}).`,
+        });
       }
       // tier === "work": allow `team` or a specifically authorized service-link target only; fail closed otherwise.
-      if (targetTier === "team") return Effect.void;
-      return serviceLinkPolicy.isAuthorizedTarget(peer).pipe(
-        Effect.flatMap((authorized) =>
-          authorized
-            ? Effect.void
-            : Effect.fail(
-                new PeerLinkError({
-                  reason: "pairing_rejected",
-                  message: `Work environments link only to team environments (refused ${peer.label}).`,
-                }),
-              ),
-        ),
-      );
-    },
+      if (targetTier === "team") return;
+      const authorized = yield* serviceLinkPolicy.isAuthorizedTarget(peer);
+      if (authorized) return;
+      return yield* new PeerLinkError({
+        reason: "pairing_rejected",
+        message: `Work environments link only to team environments (refused ${peer.label}).`,
+      });
+    }),
   };
 }
 
-export const UNMANAGED_PEER_LINK_POLICY: PeerLinkPolicyShape = makePeerLinkPolicy("unmanaged");
+const UNMANAGED_PEER_LINK_POLICY: PeerLinkPolicyShape = makePeerLinkPolicy("unmanaged");
 
 /** Resolved unidirectional PeerLink policy for this server process; defaults to unmanaged. */
 export class PeerLinkPolicy extends Context.Reference<PeerLinkPolicyShape>(
@@ -248,7 +219,7 @@ export class PeerLinkPolicy extends Context.Reference<PeerLinkPolicyShape>(
 ) {}
 
 /** Builds `PeerLinkPolicy` from `/etc/lazurio/lazurio.machine.json` and `ServiceLinkPolicy`. */
-export const layer: Layer.Layer<PeerLinkPolicy, never, FileSystem.FileSystem> = Layer.effect(
+export const layer: Layer.Layer<never, never, FileSystem.FileSystem> = Layer.effect(
   PeerLinkPolicy,
   Effect.gen(function* () {
     const tier = yield* readMachineTier;
@@ -261,7 +232,7 @@ export const layer: Layer.Layer<PeerLinkPolicy, never, FileSystem.FileSystem> = 
 export const layerFromTier = (
   tier: LazurioMachineTier,
   serviceLinkPolicy?: ServiceLinkPolicyShape,
-): Layer.Layer<PeerLinkPolicy> =>
+): Layer.Layer<never> =>
   Layer.effect(
     PeerLinkPolicy,
     Effect.gen(function* () {

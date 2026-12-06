@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Lazurio overlay maintains its own Czech/English copy */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ContextMenuItem, ScopedThreadRef } from "@t3tools/contracts";
 import { ExternalLink, Globe2, LogIn, Plus } from "lucide-react";

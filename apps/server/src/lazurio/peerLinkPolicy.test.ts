@@ -45,25 +45,16 @@ const makeIdentityJson = (overrides: Record<string, unknown>) =>
   });
 
 const makeSharedAuthBase = () =>
-  Layer.mergeAll(
-    Sqlite.layerMemory,
-    ServerSecretStore.layer,
-    ServerEnvironment.layerIdentity,
-  ).pipe(
+  Layer.mergeAll(Sqlite.layerMemory, ServerSecretStore.layer, ServerEnvironment.layerIdentity).pipe(
     Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-lazurio-policy-" })),
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     Layer.fresh,
   );
 
 const layerAuthWithPolicy = (
-  policy: Layer.Layer<LazurioPeerLinkPolicy.PeerLinkPolicy>,
+  policy: Layer.Layer<never>,
   sharedBase?: Layer.Layer<
-    | import("effect/sql/SqlClient").SqlClient
-    | ServerSecretStore.ServerSecretStore
-    | ServerEnvironment.EnvironmentIdentity
-    | ServerConfig.ServerConfig
-    | FileSystem.FileSystem
-    | Path.Path,
+    Layer.Success<ReturnType<typeof makeSharedAuthBase>>,
     Layer.Error<ReturnType<typeof makeSharedAuthBase>>
   >,
 ) =>
@@ -386,115 +377,117 @@ describe("Inbound PeerLink authentication, registration, and TTL renewal guards"
       }).pipe(Effect.scoped),
   );
 
-  it.effect("does not auto-renew TTL or allow derived client pairing for service-link sessions", () =>
-    Effect.gen(function* () {
-      const serviceSessionIds = new Set<string>();
-      const serviceLinkPolicy: LazurioPeerLinkPolicy.ServiceLinkPolicyShape = {
-        isAuthorizedTarget: () => Effect.succeed(false),
-        isServiceLinkSession: (caller) => Effect.succeed(serviceSessionIds.has(caller.sessionId)),
-      };
-      const sharedBaseCtx = yield* Layer.build(makeSharedAuthBase());
-      const sharedBaseLayer = Layer.succeedContext(sharedBaseCtx);
-      const workLayer = layerAuthWithPolicy(
-        LazurioPeerLinkPolicy.layerFromTier("work", serviceLinkPolicy),
-        sharedBaseLayer,
-      );
-      const workCtx = yield* Layer.build(
-        Layer.mergeAll(workLayer, PeerClientPairing.layerIssuer.pipe(Layer.provide(workLayer))),
-      );
-      const auth = Context.get(workCtx, EnvironmentAuth.EnvironmentAuth);
-      const sessions = Context.get(workCtx, SessionStore.SessionStore);
-      const issuer = Context.get(workCtx, PeerClientPairing.PeerClientPairingIssuer);
+  it.effect(
+    "does not auto-renew TTL or allow derived client pairing for service-link sessions",
+    () =>
+      Effect.gen(function* () {
+        const serviceSessionIds = new Set<string>();
+        const serviceLinkPolicy: LazurioPeerLinkPolicy.ServiceLinkPolicyShape = {
+          isAuthorizedTarget: () => Effect.succeed(false),
+          isServiceLinkSession: (caller) => Effect.succeed(serviceSessionIds.has(caller.sessionId)),
+        };
+        const sharedBaseCtx = yield* Layer.build(makeSharedAuthBase());
+        const sharedBaseLayer = Layer.succeedContext(sharedBaseCtx);
+        const workLayer = layerAuthWithPolicy(
+          LazurioPeerLinkPolicy.layerFromTier("work").pipe(
+            Layer.provide(
+              Layer.succeed(LazurioPeerLinkPolicy.ServiceLinkPolicy, serviceLinkPolicy),
+            ),
+          ),
+          sharedBaseLayer,
+        );
+        const workCtx = yield* Layer.build(
+          Layer.mergeAll(workLayer, PeerClientPairing.layerIssuer.pipe(Layer.provide(workLayer))),
+        );
+        const auth = Context.get(workCtx, EnvironmentAuth.EnvironmentAuth);
+        const sessions = Context.get(workCtx, SessionStore.SessionStore);
+        const issuer = Context.get(workCtx, PeerClientPairing.PeerClientPairingIssuer);
 
-      const standing = yield* auth.issueMcpClientSession({
-        label: "T3 Code · Personal",
-        access: "full-access",
-        peerLink: true,
-        client: { label: "T3 Code · Personal", deviceType: "bot" },
-      });
-      const service = yield* auth.issueMcpClientSession({
-        label: "T3 Code · Service",
-        access: "full-access",
-        peerLink: true,
-        client: { label: "T3 Code · Service", deviceType: "bot" },
-      });
-      serviceSessionIds.add(service.sessionId);
+        const standing = yield* auth.issueMcpClientSession({
+          label: "T3 Code · Personal",
+          access: "full-access",
+          peerLink: true,
+          client: { label: "T3 Code · Personal", deviceType: "bot" },
+        });
+        const service = yield* auth.issueMcpClientSession({
+          label: "T3 Code · Service",
+          access: "full-access",
+          peerLink: true,
+          client: { label: "T3 Code · Service", deviceType: "bot" },
+        });
+        serviceSessionIds.add(service.sessionId);
 
-      yield* TestClock.adjust(Duration.days(2));
+        yield* TestClock.adjust(Duration.days(2));
 
-      // Standing link on work authenticates AND renews TTL.
-      const authedStanding = yield* auth.authenticateMcpClient(
-        HttpServerRequest.fromWeb(
-          new Request("https://work.example/mcp", {
-            headers: { authorization: `Bearer ${standing.token}` },
-          }),
-        ),
-      );
-      expect(DateTime.toEpochMillis(authedStanding.linkExpiresAt!)).toBeGreaterThan(
-        DateTime.toEpochMillis(standing.expiresAt),
-      );
+        // Standing link on work authenticates AND renews TTL.
+        const authedStanding = yield* auth.authenticateMcpClient(
+          HttpServerRequest.fromWeb(
+            new Request("https://work.example/mcp", {
+              headers: { authorization: `Bearer ${standing.token}` },
+            }),
+          ),
+        );
+        expect(DateTime.toEpochMillis(authedStanding.linkExpiresAt!)).toBeGreaterThan(
+          DateTime.toEpochMillis(standing.expiresAt),
+        );
 
-      // Service link authenticates WITHOUT extending SQLite TTL.
-      const authedService = yield* auth.authenticateMcpClient(
-        HttpServerRequest.fromWeb(
-          new Request("https://work.example/mcp", {
-            headers: { authorization: `Bearer ${service.token}` },
-          }),
-        ),
-      );
-      expect(DateTime.toEpochMillis(authedService.linkExpiresAt!)).toBe(
-        DateTime.toEpochMillis(service.expiresAt),
-      );
-      const verifiedService = yield* sessions.verify(service.token);
-      expect(DateTime.toEpochMillis(verifiedService.expiresAt!)).toBe(
-        DateTime.toEpochMillis(service.expiresAt),
-      );
+        // Service link authenticates WITHOUT extending SQLite TTL.
+        const authedService = yield* auth.authenticateMcpClient(
+          HttpServerRequest.fromWeb(
+            new Request("https://work.example/mcp", {
+              headers: { authorization: `Bearer ${service.token}` },
+            }),
+          ),
+        );
+        expect(DateTime.toEpochMillis(authedService.linkExpiresAt!)).toBe(
+          DateTime.toEpochMillis(service.expiresAt),
+        );
+        const verifiedService = yield* sessions.verify(service.token);
+        expect(DateTime.toEpochMillis(verifiedService.expiresAt!)).toBe(
+          DateTime.toEpochMillis(service.expiresAt),
+        );
 
-      // Standing link on work can mint a derived client pairing, but NEVER a "Link through" (request.link).
-      const derivedClient = yield* issuer.issue(authedStanding, {
-        scopes: [...AuthStandardClientScopes],
-        clientLabel: "Browser",
-      });
-      expect(derivedClient.credential).toBeTruthy();
-
-      const linkThroughFailure = yield* issuer
-        .issue(authedStanding, {
-          scopes: [],
-          clientLabel: "Browser",
-          link: { access: "auto" },
-        })
-        .pipe(Effect.flip);
-      expect(linkThroughFailure._tag).toBe("PeerClientPairingRefused");
-      expect(linkThroughFailure.reason).toBe("policy");
-
-      // Service-link session CANNOT mint derived client pairings at all.
-      const serviceDerivedFailure = yield* issuer
-        .issue(authedService, {
+        // Standing link on work can mint a derived client pairing, but NEVER a "Link through" (request.link).
+        const derivedClient = yield* issuer.issue(authedStanding, {
           scopes: [...AuthStandardClientScopes],
           clientLabel: "Browser",
-        })
-        .pipe(Effect.flip);
-      expect(serviceDerivedFailure._tag).toBe("PeerClientPairingRefused");
-      expect(serviceDerivedFailure.reason).toBe("policy");
-    }).pipe(Effect.scoped),
+        });
+        expect(derivedClient.credential).toBeTruthy();
+
+        const linkThroughFailure = yield* issuer
+          .issue(authedStanding, {
+            scopes: [],
+            clientLabel: "Browser",
+            link: { access: "auto" },
+          })
+          .pipe(Effect.flip);
+        expect(linkThroughFailure._tag).toBe("PeerClientPairingRefused");
+        if (linkThroughFailure._tag === "PeerClientPairingRefused") {
+          expect(linkThroughFailure.reason).toBe("policy");
+        }
+
+        // Service-link session CANNOT mint derived client pairings at all.
+        const serviceDerivedFailure = yield* issuer
+          .issue(authedService, {
+            scopes: [...AuthStandardClientScopes],
+            clientLabel: "Browser",
+          })
+          .pipe(Effect.flip);
+        expect(serviceDerivedFailure._tag).toBe("PeerClientPairingRefused");
+        if (serviceDerivedFailure._tag === "PeerClientPairingRefused") {
+          expect(serviceDerivedFailure.reason).toBe("policy");
+        }
+      }).pipe(Effect.scoped),
   );
 });
 
 describe("Outbound unidirectional PeerLink guards (Personal -> Work -> Team)", () => {
-  const peerDescriptor = (
-    id: string,
-    label: string,
-    tier?: "personal" | "work" | "team",
-  ) => ({
+  const peerDescriptor = (id: string, label: string, tier?: "personal" | "work" | "team") => ({
     ...descriptorOf(id, label, { linkClientPairing: true, linkPairingForLink: true }),
     ...(tier === undefined ? {} : { lazurioEnvironmentTier: tier }),
   });
 
-  const serveIsolatedPeer = (
-    id: string,
-    label: string,
-    tier?: "personal" | "work" | "team",
-  ) =>
+  const serveIsolatedPeer = (id: string, label: string, tier?: "personal" | "work" | "team") =>
     Layer.build(Layer.fresh(NodeHttpServer.layerTest)).pipe(
       Effect.flatMap((server) =>
         servePeer(peerDescriptor(id, label, tier), Layer.empty).pipe(Effect.provideContext(server)),
@@ -522,199 +515,211 @@ describe("Outbound unidirectional PeerLink guards (Personal -> Work -> Team)", (
       database ?? Sqlite.layerMemory,
     ).pipe(Layer.provide(policy));
     const auth = layerAuthWithPolicy(policy);
-    return Layer.mergeAll(
-      base,
-      PeerClientPairing.layer.pipe(
-        Layer.provide(policy),
-        Layer.provide(base),
-        Layer.provide(auth),
-        Layer.provide(FetchHttpClient.layer),
-      ),
+    return PeerClientPairing.layer.pipe(
+      Layer.provide(policy),
+      Layer.provide(auth),
+      Layer.provide(FetchHttpClient.layer),
+      Layer.provideMerge(base),
     );
   };
 
-  it.effect("allows Personal -> Work and Personal -> legacy (no tier), but refuses Personal -> Personal and Personal -> Team", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const workPeer = yield* serveIsolatedPeer("env:work", "Work", "work");
-        const legacyPeer = yield* serveIsolatedPeer("env:legacy", "Legacy");
-        const personalPeer = yield* serveIsolatedPeer("env:personal-2", "Other Personal", "personal");
-        const teamPeer = yield* serveIsolatedPeer("env:team", "Team", "team");
+  it.effect(
+    "allows Personal -> Work and Personal -> legacy (no tier), but refuses Personal -> Personal and Personal -> Team",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const workPeer = yield* serveIsolatedPeer("env:work", "Work", "work");
+          const legacyPeer = yield* serveIsolatedPeer("env:legacy", "Legacy");
+          const personalPeer = yield* serveIsolatedPeer(
+            "env:personal-2",
+            "Other Personal",
+            "personal",
+          );
+          const teamPeer = yield* serveIsolatedPeer("env:team", "Team", "team");
 
-        const clientCtx = yield* Layer.build(makeLinking("env:personal-1", "Personal", "personal"));
-        const links = Context.get(clientCtx, PeerLinks.PeerLinks);
-        const pairing = Context.get(clientCtx, PeerClientPairing.PeerClientPairing);
+          const clientCtx = yield* Layer.build(
+            makeLinking("env:personal-1", "Personal", "personal"),
+          );
+          const links = Context.get(clientCtx, PeerLinks.PeerLinks);
+          const pairing = Context.get(clientCtx, PeerClientPairing.PeerClientPairing);
 
-        // Personal -> Work succeeds.
-        const workCode = yield* workPeer.auth.issuePairingCredential();
-        const linkedWork = yield* links.link({
-          url: workPeer.url,
-          pairingCode: workCode.credential,
-          access: "full-access",
-        });
-        expect(linkedWork.environmentId).toBe(EnvironmentId.make("env:work"));
-        expect((yield* links.resolve(linkedWork.environmentId)).link.label).toBe("Work");
+          // Personal -> Work succeeds.
+          const workCode = yield* workPeer.auth.issuePairingCredential();
+          const linkedWork = yield* links.link({
+            url: workPeer.url,
+            pairingCode: workCode.credential,
+            access: "full-access",
+          });
+          expect(linkedWork.environmentId).toBe(EnvironmentId.make("env:work"));
+          expect((yield* links.resolve(linkedWork.environmentId)).link.label).toBe("Work");
 
-        // Personal -> legacy (v0.1.10 without lazurioEnvironmentTier) succeeds for rolling upgrades.
-        const legacyCode = yield* legacyPeer.auth.issuePairingCredential();
-        const linkedLegacy = yield* links.link({
-          url: legacyPeer.url,
-          pairingCode: legacyCode.credential,
-          access: "auto",
-        });
-        expect(linkedLegacy.environmentId).toBe(EnvironmentId.make("env:legacy"));
+          // Personal -> legacy (v0.1.10 without lazurioEnvironmentTier) succeeds for rolling upgrades.
+          const legacyCode = yield* legacyPeer.auth.issuePairingCredential();
+          const linkedLegacy = yield* links.link({
+            url: legacyPeer.url,
+            pairingCode: legacyCode.credential,
+            access: "auto",
+          });
+          expect(linkedLegacy.environmentId).toBe(EnvironmentId.make("env:legacy"));
 
-        // Personal -> Personal refused BEFORE sign-in.
-        const personalCode = yield* personalPeer.auth.issuePairingCredential();
-        const personalErr = yield* links
-          .link({ url: personalPeer.url, pairingCode: personalCode.credential, access: "auto" })
-          .pipe(Effect.flip);
-        expect(personalErr.reason).toBe("pairing_rejected");
-        expect(yield* personalPeer.linkedSessions).toEqual([]);
-
-        // Personal -> Team refused BEFORE sign-in.
-        const teamCode = yield* teamPeer.auth.issuePairingCredential();
-        const teamErr = yield* links
-          .link({ url: teamPeer.url, pairingCode: teamCode.credential, access: "auto" })
-          .pipe(Effect.flip);
-        expect(teamErr.reason).toBe("pairing_rejected");
-        expect(yield* teamPeer.linkedSessions).toEqual([]);
-
-        // Outbound "Link through" (requestForLink) refused on Personal.
-        const linkThroughErr = yield* pairing
-          .requestForLink(
-            { environmentId: linkedWork.environmentId, access: "auto" },
-            { sessionId: AuthSessionId.make("session-1") },
-          )
-          .pipe(Effect.flip);
-        expect(linkThroughErr.reason).toBe("disabled");
-      }),
-    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
-  );
-
-  it.effect("allows Work -> Team and authorized service-link target, but refuses Work -> Work, Work -> Personal, and Work -> legacy", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const teamPeer = yield* serveIsolatedPeer("env:team", "Team", "team");
-        const otherWorkPeer = yield* serveIsolatedPeer("env:work-2", "Other Work", "work");
-        const personalPeer = yield* serveIsolatedPeer("env:personal", "Personal", "personal");
-        const legacyPeer = yield* serveIsolatedPeer("env:legacy", "Legacy");
-        const serviceTargetPeer = yield* serveIsolatedPeer(
-          "env:work-service",
-          "Service Target Work",
-          "work",
-        );
-
-        const defaultWorkCtx = yield* Layer.build(makeLinking("env:work-1", "Work", "work"));
-        const links = Context.get(defaultWorkCtx, PeerLinks.PeerLinks);
-        const pairing = Context.get(defaultWorkCtx, PeerClientPairing.PeerClientPairing);
-
-        // Work -> Team succeeds.
-        const teamCode = yield* teamPeer.auth.issuePairingCredential();
-        const linkedTeam = yield* links.link({
-          url: teamPeer.url,
-          pairingCode: teamCode.credential,
-          access: "auto",
-        });
-        expect(linkedTeam.environmentId).toBe(EnvironmentId.make("env:team"));
-
-        // Work -> Work, Work -> Personal, Work -> legacy (undefined tier) ALL fail closed.
-        for (const forbidden of [otherWorkPeer, personalPeer, legacyPeer, serviceTargetPeer]) {
-          const code = yield* forbidden.auth.issuePairingCredential();
-          const err = yield* links
-            .link({ url: forbidden.url, pairingCode: code.credential, access: "auto" })
+          // Personal -> Personal refused BEFORE sign-in.
+          const personalCode = yield* personalPeer.auth.issuePairingCredential();
+          const personalErr = yield* links
+            .link({ url: personalPeer.url, pairingCode: personalCode.credential, access: "auto" })
             .pipe(Effect.flip);
-          expect(err.reason).toBe("pairing_rejected");
-          expect(yield* forbidden.linkedSessions).toEqual([]);
-        }
+          expect(personalErr.reason).toBe("pairing_rejected");
+          expect(yield* personalPeer.linkedSessions).toEqual([]);
 
-        // ServiceLinkPolicy extension slot authorizes a specific target peer.
-        const serviceWorkCtx = yield* Layer.build(
-          makeLinking("env:work-1", "Work", "work", {
-            isAuthorizedTarget: (peer) =>
-              Effect.succeed(peer.environmentId === EnvironmentId.make("env:work-service")),
-            isServiceLinkSession: () => Effect.succeed(false),
-          }),
-        );
-        const serviceLinks = Context.get(serviceWorkCtx, PeerLinks.PeerLinks);
-        const serviceCode = yield* serviceTargetPeer.auth.issuePairingCredential();
-        const linkedService = yield* serviceLinks.link({
-          url: serviceTargetPeer.url,
-          pairingCode: serviceCode.credential,
-          access: "auto",
-        });
-        expect(linkedService.environmentId).toBe(EnvironmentId.make("env:work-service"));
+          // Personal -> Team refused BEFORE sign-in.
+          const teamCode = yield* teamPeer.auth.issuePairingCredential();
+          const teamErr = yield* links
+            .link({ url: teamPeer.url, pairingCode: teamCode.credential, access: "auto" })
+            .pipe(Effect.flip);
+          expect(teamErr.reason).toBe("pairing_rejected");
+          expect(yield* teamPeer.linkedSessions).toEqual([]);
 
-        // Outbound "Link through" refused on Work.
-        const linkThroughErr = yield* pairing
-          .requestForLink(
-            { environmentId: linkedTeam.environmentId, access: "auto" },
-            { sessionId: AuthSessionId.make("session-1") },
-          )
-          .pipe(Effect.flip);
-        expect(linkThroughErr.reason).toBe("disabled");
-      }),
-    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+          // Outbound "Link through" (requestForLink) refused on Personal.
+          const linkThroughErr = yield* pairing
+            .requestForLink(
+              { environmentId: linkedWork.environmentId, access: "auto" },
+              { sessionId: AuthSessionId.make("session-1") },
+            )
+            .pipe(Effect.flip);
+          expect(linkThroughErr.reason).toBe("disabled");
+        }),
+      ).pipe(Effect.provide(NodeHttpServer.layerTest)),
   );
 
-  it.effect("refuses pre-existing SQLite links in resolve when peer tier becomes disallowed, and disables all outbound on team and unknown", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const peer = yield* servePeer(peerDescriptor("env:target", "Target", "team"), Layer.empty);
-        const sharedDb = yield* Layer.build(Sqlite.layerMemory);
-        const dbLayer = Layer.succeedContext(sharedDb);
-        const sharedSecrets = yield* Layer.build(
-          ServerSecretStore.layer.pipe(
-            Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-peer-stale-" })),
-            Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-          ),
-        );
-        const secretsLayer = Layer.succeedContext(sharedSecrets);
+  it.effect(
+    "allows Work -> Team and authorized service-link target, but refuses Work -> Work, Work -> Personal, and Work -> legacy",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const teamPeer = yield* serveIsolatedPeer("env:team", "Team", "team");
+          const otherWorkPeer = yield* serveIsolatedPeer("env:work-2", "Other Work", "work");
+          const personalPeer = yield* serveIsolatedPeer("env:personal", "Personal", "personal");
+          const legacyPeer = yield* serveIsolatedPeer("env:legacy", "Legacy");
+          const serviceTargetPeer = yield* serveIsolatedPeer(
+            "env:work-service",
+            "Service Target Work",
+            "work",
+          );
 
-        // Create a valid Work -> Team link first.
-        const workLinksCtx = yield* Layer.build(
-          layerLinkingEnvironment(
-            peerDescriptor("env:work", "Work", "work"),
-            secretsLayer,
-            dbLayer,
-          ).pipe(Layer.provide(LazurioPeerLinkPolicy.layerFromTier("work"))),
-        );
-        const workLinks = Context.get(workLinksCtx, PeerLinks.PeerLinks);
-        const code = yield* peer.auth.issuePairingCredential();
-        const linked = yield* workLinks.link({
-          url: peer.url,
-          pairingCode: code.credential,
-          access: "auto",
-        });
-        expect((yield* workLinks.resolve(linked.environmentId)).link.label).toBe("Target");
+          const defaultWorkCtx = yield* Layer.build(makeLinking("env:work-1", "Work", "work"));
+          const links = Context.get(defaultWorkCtx, PeerLinks.PeerLinks);
+          const pairing = Context.get(defaultWorkCtx, PeerClientPairing.PeerClientPairing);
 
-        // If the remote peer now advertises as "work", resolve MUST refuse the pre-existing SQLite link!
-        yield* Ref.set(peer.descriptor, peerDescriptor("env:target", "Target", "work"));
-        const staleErr = yield* workLinks.resolve(linked.environmentId).pipe(Effect.flip);
-        expect(staleErr.reason).toBe("pairing_rejected");
+          // Work -> Team succeeds.
+          const teamCode = yield* teamPeer.auth.issuePairingCredential();
+          const linkedTeam = yield* links.link({
+            url: teamPeer.url,
+            pairingCode: teamCode.credential,
+            access: "auto",
+          });
+          expect(linkedTeam.environmentId).toBe(EnvironmentId.make("env:team"));
 
-        // On team and unknown hosts, outbound is completely disabled even with rows in SQLite.
-        for (const blockedTier of ["team", "unknown"] as const) {
-          const blockedCtx = yield* Layer.build(
+          // Work -> Work, Work -> Personal, Work -> legacy (undefined tier) ALL fail closed.
+          for (const forbidden of [otherWorkPeer, personalPeer, legacyPeer, serviceTargetPeer]) {
+            const code = yield* forbidden.auth.issuePairingCredential();
+            const err = yield* links
+              .link({ url: forbidden.url, pairingCode: code.credential, access: "auto" })
+              .pipe(Effect.flip);
+            expect(err.reason).toBe("pairing_rejected");
+            expect(yield* forbidden.linkedSessions).toEqual([]);
+          }
+
+          // ServiceLinkPolicy extension slot authorizes a specific target peer.
+          const serviceWorkCtx = yield* Layer.build(
+            makeLinking("env:work-1", "Work", "work", {
+              isAuthorizedTarget: (peer) =>
+                Effect.succeed(peer.environmentId === EnvironmentId.make("env:work-service")),
+              isServiceLinkSession: () => Effect.succeed(false),
+            }),
+          );
+          const serviceLinks = Context.get(serviceWorkCtx, PeerLinks.PeerLinks);
+          const serviceCode = yield* serviceTargetPeer.auth.issuePairingCredential();
+          const linkedService = yield* serviceLinks.link({
+            url: serviceTargetPeer.url,
+            pairingCode: serviceCode.credential,
+            access: "auto",
+          });
+          expect(linkedService.environmentId).toBe(EnvironmentId.make("env:work-service"));
+
+          // Outbound "Link through" refused on Work.
+          const linkThroughErr = yield* pairing
+            .requestForLink(
+              { environmentId: linkedTeam.environmentId, access: "auto" },
+              { sessionId: AuthSessionId.make("session-1") },
+            )
+            .pipe(Effect.flip);
+          expect(linkThroughErr.reason).toBe("disabled");
+        }),
+      ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+  );
+
+  it.effect(
+    "refuses pre-existing SQLite links in resolve when peer tier becomes disallowed, and disables all outbound on team and unknown",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const peer = yield* servePeer(
+            peerDescriptor("env:target", "Target", "team"),
+            Layer.empty,
+          );
+          const sharedDb = yield* Layer.build(Sqlite.layerMemory);
+          const dbLayer = Layer.succeedContext(sharedDb);
+          const sharedSecrets = yield* Layer.build(
+            ServerSecretStore.layer.pipe(
+              Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-peer-stale-" })),
+              Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          );
+          const secretsLayer = Layer.succeedContext(sharedSecrets);
+
+          // Create a valid Work -> Team link first.
+          const workLinksCtx = yield* Layer.build(
             layerLinkingEnvironment(
-              peerDescriptor("env:host", "Host", blockedTier === "team" ? "team" : undefined),
+              peerDescriptor("env:work", "Work", "work"),
               secretsLayer,
               dbLayer,
-            ).pipe(Layer.provide(LazurioPeerLinkPolicy.layerFromTier(blockedTier))),
+            ).pipe(Layer.provide(LazurioPeerLinkPolicy.layerFromTier("work"))),
           );
-          const blockedLinks = Context.get(blockedCtx, PeerLinks.PeerLinks);
-          expect(yield* blockedLinks.enabled).toBe(false);
-          expect(yield* blockedLinks.list).toEqual([]);
-          expect(yield* blockedLinks.names).toEqual([]);
-          expect(Option.isNone(yield* blockedLinks.get(linked.environmentId))).toBe(true);
-          const resolveErr = yield* blockedLinks.resolve(linked.environmentId).pipe(Effect.flip);
-          expect(resolveErr.reason).toBe("disabled");
-          const linkErr = yield* blockedLinks
-            .link({ url: peer.url, pairingCode: "unused", access: "auto" })
-            .pipe(Effect.flip);
-          expect(linkErr.reason).toBe("disabled");
-        }
-      }),
-    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+          const workLinks = Context.get(workLinksCtx, PeerLinks.PeerLinks);
+          const code = yield* peer.auth.issuePairingCredential();
+          const linked = yield* workLinks.link({
+            url: peer.url,
+            pairingCode: code.credential,
+            access: "auto",
+          });
+          expect((yield* workLinks.resolve(linked.environmentId)).link.label).toBe("Target");
+
+          // If the remote peer now advertises as "work", resolve MUST refuse the pre-existing SQLite link!
+          yield* Ref.set(peer.descriptor, peerDescriptor("env:target", "Target", "work"));
+          const staleErr = yield* workLinks.resolve(linked.environmentId).pipe(Effect.flip);
+          expect(staleErr.reason).toBe("pairing_rejected");
+
+          // On team and unknown hosts, outbound is completely disabled even with rows in SQLite.
+          for (const blockedTier of ["team", "unknown"] as const) {
+            const blockedCtx = yield* Layer.build(
+              layerLinkingEnvironment(
+                peerDescriptor("env:host", "Host", blockedTier === "team" ? "team" : undefined),
+                secretsLayer,
+                dbLayer,
+              ).pipe(Layer.provide(LazurioPeerLinkPolicy.layerFromTier(blockedTier))),
+            );
+            const blockedLinks = Context.get(blockedCtx, PeerLinks.PeerLinks);
+            expect(yield* blockedLinks.enabled).toBe(false);
+            expect(yield* blockedLinks.list).toEqual([]);
+            expect(yield* blockedLinks.names).toEqual([]);
+            expect(Option.isNone(yield* blockedLinks.get(linked.environmentId))).toBe(true);
+            const resolveErr = yield* blockedLinks.resolve(linked.environmentId).pipe(Effect.flip);
+            expect(resolveErr.reason).toBe("disabled");
+            const linkErr = yield* blockedLinks
+              .link({ url: peer.url, pairingCode: "unused", access: "auto" })
+              .pipe(Effect.flip);
+            expect(linkErr.reason).toBe("disabled");
+          }
+        }),
+      ).pipe(Effect.provide(NodeHttpServer.layerTest)),
   );
 });

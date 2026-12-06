@@ -19,9 +19,6 @@ import { BUDDY, addProject, layerBuddyServer } from "./buddySurface.testkit.ts";
 import { resolveBuddyThread } from "./buddySurfaceThread.ts";
 import { ensureManagedFolderProject } from "./managedFolderStartup.ts";
 
-const refusal = <A, E>(exit: Exit.Exit<A, E>) =>
-  Exit.isFailure(exit) ? JSON.stringify(exit.cause) : "succeeded";
-
 describe("Buddy's thread", () => {
   describe("on the shared Chat server (GEN4)", () => {
     /** A managed Folder and a Buddy folder beside it, as the Environment declares them. */

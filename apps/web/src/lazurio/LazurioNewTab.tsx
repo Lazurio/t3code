@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Lazurio overlay maintains its own Czech/English copy */
 /**
  * Lazurio overlay (LazurioPlatform F47 points 2 and 10): where the shell defines `<lazurio-new-tab>`
  * and the server keeps the thread's tabs, "+", Mod+T and the empty panel open Nová karta instead of

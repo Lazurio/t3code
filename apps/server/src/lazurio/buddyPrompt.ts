@@ -80,7 +80,7 @@ export function lazurioPageContextBlock(context: LazurioPageContext): string {
   ].join("\n");
 }
 
-export const isPageRecord = (record: ComposerContextRecord | undefined) =>
+const isPageRecord = (record: ComposerContextRecord | undefined) =>
   record?.kind === LAZURIO_PAGE_CONTEXT_KIND;
 
 /**

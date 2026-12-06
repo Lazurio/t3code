@@ -28,7 +28,7 @@ describe("attachment HTML preview recovery on reconnect", () => {
 
   function setup() {
     refresh.mockReset().mockResolvedValueOnce(originalUrl).mockResolvedValue(renewedUrl);
-    assetUrlState.mockReset().mockReturnValue({ status: "ready" });
+    assetUrlState.mockReset().mockReturnValue({ _tag: "Loading" });
     reconnected.refresh = null;
     reconnected.makeRefresh = null;
   }

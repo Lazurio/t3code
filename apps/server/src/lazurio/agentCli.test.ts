@@ -83,6 +83,7 @@ import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { mcpToolSession } from "../mcp/AcpMcpStdioBridge.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
+import * as ThreadHandoff from "../peer/handoff/ThreadHandoff.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as McpToolAccess from "../mcp/McpToolAccess.ts";
 import * as McpToolAccessTestkit from "../mcp/McpToolAccess.testkit.ts";
@@ -519,6 +520,8 @@ const orchestrationFakesOver = (
     Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
     Layer.mock(PeerLinks.PeerLinks)({}),
     Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+    Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+    Layer.mock(ThreadHandoff.ThreadHandoff)({}),
     ServerSettingsService.layerTest().pipe(Layer.orDie),
   );
 
@@ -805,7 +808,13 @@ const withLiveServerOver = <A, E, R, ROut, RIn, RR, RO, ROIn>(
           ),
         ),
       ),
-      Layer.provide(orchestration),
+      Layer.provide(
+        Layer.mergeAll(
+          orchestration,
+          Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+          Layer.mock(ThreadHandoff.ThreadHandoff)({}),
+        ),
+      ),
     );
     const serviceLayer = HttpRouter.serve(
       Layer.mergeAll(

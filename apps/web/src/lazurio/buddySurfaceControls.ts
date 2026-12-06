@@ -34,7 +34,9 @@ export type ChatShortcutsInput = Parameters<typeof useChatShortcuts>[0];
 export function withoutUnusedShortcuts(input: ChatShortcutsInput): ChatShortcutsInput {
   return {
     ...input,
-    keybindings: input.keybindings.filter((binding) => !UNUSED_PANEL_SHORTCUTS.has(binding.command)),
+    keybindings: input.keybindings.filter(
+      (binding) => !UNUSED_PANEL_SHORTCUTS.has(binding.command),
+    ),
     scriptKeybindings: NO_KEYBINDINGS,
   };
 }

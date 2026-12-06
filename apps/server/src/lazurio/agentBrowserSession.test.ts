@@ -168,6 +168,7 @@ const recordingAgentScope = () => {
       Effect.sync(() => {
         cleared.push(thread);
       }),
+    controlGroups: Effect.undefined,
   };
   return { inputs, cleared, layer: Layer.succeed(AgentScope, shape) };
 };
@@ -301,6 +302,7 @@ describe("the server's agent scope", () => {
             return true;
           }),
         clear: () => Effect.void,
+        controlGroups: Effect.undefined,
       };
       const scope = yield* decorated(Layer.succeed(AgentScope, inner));
 

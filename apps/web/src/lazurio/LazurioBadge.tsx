@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Lazurio overlay maintains its own Czech/English copy */
 import symbol from "./brand/symbol-color.svg";
 import symbolDark from "./brand/symbol-color-dark.svg";
 

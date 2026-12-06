@@ -199,7 +199,7 @@ describe("with the shell's element", () => {
     expect(screen.container.textContent).toContain("Open a surface");
     // Mod+T too opens upstream's menu.
     await pressNewTab();
-    await vi.waitFor(() => expect(upstreamMenu()?.textContent).toContain("Linked pull requests"));
+    await vi.waitFor(() => expect(upstreamMenu()?.textContent).toContain("Linked items"));
     expect(panel().surfaces).toEqual([]);
   });
 

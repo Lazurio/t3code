@@ -35,7 +35,6 @@ const makeEnv = (
 
 describe("unidirectional PeerLink web suppression on EnvironmentsMap", () => {
   it("suppresses link-back offers when either side is a unidirectional Lazurio Environment", () => {
-    const personalId = EnvironmentId.make("env:personal");
     const workId = EnvironmentId.make("env:work");
     const link = {
       environmentId: workId,

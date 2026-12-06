@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   CommandId,
@@ -117,7 +118,7 @@ const layerUnderTest = Layer.mergeAll(
   Layer.provideMerge(
     ServerConfig.layerTest(process.cwd(), { prefix: "t3-acting-senders-replay-" }),
   ),
-  Layer.provideMerge(NodeServices.layer),
+  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
 const dispatch = (command: OrchestrationV2Command) =>

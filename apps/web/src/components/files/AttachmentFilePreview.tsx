@@ -246,7 +246,6 @@ export function AttachmentFilePreview(props: {
     if (settledFor.current === remoteKey || authorizing.current === remoteKey) return;
     const key = remoteKey;
     authorizing.current = key;
-    // oxlint-disable-next-line react/set-state-in-effect -- A new preview request clears its previous URL and error.
     setRemoteUrl(null);
     setError(null);
     void refresh().then(

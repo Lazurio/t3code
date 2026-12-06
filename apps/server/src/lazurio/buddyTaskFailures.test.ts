@@ -195,9 +195,9 @@ describe("the record of a Buddy server's failed tasks", () => {
                 })),
               ).pipe(Layer.provide(ServerConfig.layerTest(base, base))),
             ),
+            Layer.provide(NodeServices.layer),
           ),
         ),
-        Effect.provide(NodeServices.layer),
         Effect.scoped,
       );
     return Effect.gen(function* () {

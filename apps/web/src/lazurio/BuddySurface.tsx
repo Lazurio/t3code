@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Lazurio overlay maintains its own Czech/English copy */
 /**
  * Lazurio overlay: on Buddy's window origin (`lazurioBuddyOrigin` in the server config) the web
  * client shows Buddy's conversation with Buddy's header, Control Plane button, day pane and day

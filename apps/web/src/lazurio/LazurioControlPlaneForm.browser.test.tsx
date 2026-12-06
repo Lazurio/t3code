@@ -817,7 +817,7 @@ describe("the Control Plane form in a real browser", () => {
       await userEvent.click(screen.getByRole("button", { name: "Add a note" }).first());
       const note = screen.getByRole("textbox", { name: /^Your own answer or note: 0\. / });
       await expect.element(note).toHaveFocus();
-      await userEvent.type(note, "Step 2 passed with a warning.");
+      await userEvent.fill(note, "Step 2 passed with a warning.");
       if (width < 640) expect(getComputedStyle(note.element()).fontSize).toBe("16px");
       // "Other answer" is the last option of an item with options: none of them, the text instead.
       const reversibleOther = screen.getByRole("radio", { name: "Other answer" }).nth(1);
@@ -825,7 +825,7 @@ describe("the Control Plane form in a real browser", () => {
       await expect.element(reversibleOther).toHaveAttribute("aria-checked", "true");
       const other = screen.getByRole("textbox", { name: /^Your answer: 3\. / });
       await expect.element(other).toHaveFocus();
-      await userEvent.type(other, "I have not tried it yet.");
+      await userEvent.fill(other, "I have not tried it yet.");
       const review = screen.getByRole("button", { name: "What will be sent" });
       await expect.element(review).toBeEnabled();
       const bar = document.querySelector<HTMLElement>("[data-lazurio-control-plane-bar]")!;

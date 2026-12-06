@@ -116,8 +116,8 @@ export function useLinkableMachines(environmentId: EnvironmentId, enabled: boole
 const isUnidirectionalEnvironment = (
   serverConfig:
     | {
-        readonly lazurioFolder?: string;
-        readonly environment?: { readonly lazurioEnvironmentTier?: string };
+        readonly lazurioFolder?: string | undefined;
+        readonly environment?: { readonly lazurioEnvironmentTier?: string | undefined } | undefined;
       }
     | null
     | undefined,
