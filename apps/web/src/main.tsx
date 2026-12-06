@@ -11,9 +11,13 @@ import { startAppServices } from "./appInit";
 import { AppRoot } from "./AppRoot";
 import { whenLocaleReady } from "./i18n/runtime";
 import { chunkLoadState } from "./lib/chunkReloadGuard";
+import { captureLazurioPromptLink } from "./lazurio/promptDraft";
 
 const stopTrackingKeyboardLayout = trackKeyboardLayout();
 import.meta.hot?.dispose(stopTrackingKeyboardLayout);
+
+// Lazurio overlay: take a prompt link off the address before the router reads it.
+captureLazurioPromptLink();
 
 const router = startAppServices();
 
