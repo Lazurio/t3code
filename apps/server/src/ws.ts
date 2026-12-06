@@ -247,6 +247,7 @@ import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import { assertCheckoutIdle } from "./git/sharedCheckoutGuard.ts";
 import { refreshPushedPullRequests } from "./git/refreshPushedPullRequests.ts";
 import { linkCreatedPullRequest } from "./git/linkCreatedPullRequest.ts";
+import { detachedProgressStream } from "./git/detachedProgressStream.ts";
 import * as ReviewService from "./review/ReviewService.ts";
 import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
@@ -3556,18 +3557,16 @@ export const layerWsRpc = (
             }),
           ),
         [WS_METHODS.gitRunStackedAction]: (input) =>
-          Stream.callback<
+          detachedProgressStream<
             GitActionProgressEvent,
             GitManagerServiceError,
             Effect.Services<ReturnType<typeof assertCheckoutIdle>>
-          >((queue) =>
+          >((offer) =>
             Effect.context<Effect.Services<ReturnType<typeof assertCheckoutIdle>>>().pipe(
               Effect.flatMap((services) =>
                 gitWorkflow.runStackedAction(input, {
                   actionId: input.actionId,
-                  progressReporter: {
-                    publish: (event) => Queue.offer(queue, event).pipe(Effect.asVoid),
-                  },
+                  progressReporter: { publish: offer },
                   // Checked once the branch name is ready: preparing it can take a while.
                   beforeCheckout: assertCheckoutIdle(
                     "GitWorkflowService.runStackedAction",
@@ -3575,38 +3574,35 @@ export const layerWsRpc = (
                   ).pipe(Effect.provide(services)),
                 }),
               ),
-              Effect.matchCauseEffect({
-                // Earlier steps (branch, commit) may have landed before the failing one.
-                onFailure: (cause) =>
-                  refreshGitStatus(input.cwd).pipe(Effect.andThen(Queue.failCause(queue, cause))),
-                onSuccess: (result) =>
-                  (input.threadId === undefined
-                    ? Effect.void
-                    : linkCreatedPullRequest({
-                        threadId: input.threadId,
-                        cwd: input.cwd,
-                        result,
-                        commandId: serverCommandId("pr-created-link"),
-                      }).pipe(
-                        Effect.provideService(Orchestrator.OrchestratorV2, orchestrationEngine),
-                        Effect.provideService(ProjectService.ProjectService, projectService),
-                        Effect.provideService(
-                          RepositoryIdentityResolver.RepositoryIdentityResolver,
-                          repositoryIdentityResolver,
-                        ),
-                      )
-                  ).pipe(
-                    Effect.andThen(
-                      refreshPushedPullRequests(input, result).pipe(
-                        Effect.provideService(Orchestrator.OrchestratorV2, orchestrationEngine),
-                        Effect.provideService(ProjectStore.ProjectStoreV2, projectStore),
-                        Effect.provideService(PullRequestService.PullRequestService, pullRequests),
+              // Earlier steps (branch, commit) may have landed before the failing one.
+              Effect.tapCause(() => refreshGitStatus(input.cwd)),
+              Effect.flatMap((result) =>
+                (input.threadId === undefined
+                  ? Effect.void
+                  : linkCreatedPullRequest({
+                      threadId: input.threadId,
+                      cwd: input.cwd,
+                      result,
+                      commandId: serverCommandId("pr-created-link"),
+                    }).pipe(
+                      Effect.provideService(Orchestrator.OrchestratorV2, orchestrationEngine),
+                      Effect.provideService(ProjectService.ProjectService, projectService),
+                      Effect.provideService(
+                        RepositoryIdentityResolver.RepositoryIdentityResolver,
+                        repositoryIdentityResolver,
                       ),
+                    )
+                ).pipe(
+                  Effect.andThen(
+                    refreshPushedPullRequests(input, result).pipe(
+                      Effect.provideService(Orchestrator.OrchestratorV2, orchestrationEngine),
+                      Effect.provideService(ProjectStore.ProjectStoreV2, projectStore),
+                      Effect.provideService(PullRequestService.PullRequestService, pullRequests),
                     ),
-                    Effect.andThen(refreshGitStatus(input.cwd)),
-                    Effect.andThen(Queue.end(queue).pipe(Effect.asVoid)),
                   ),
-              }),
+                  Effect.andThen(refreshGitStatus(input.cwd)),
+                ),
+              ),
             ),
           ),
         [WS_METHODS.gitResolvePullRequest]: (input) => gitWorkflow.resolvePullRequest(input),
