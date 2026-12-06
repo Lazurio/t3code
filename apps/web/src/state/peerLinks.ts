@@ -113,6 +113,18 @@ export function useLinkableMachines(environmentId: EnvironmentId, enabled: boole
   });
 }
 
+const isUnidirectionalEnvironment = (
+  serverConfig:
+    | {
+        readonly lazurioFolder?: string;
+        readonly environment?: { readonly lazurioEnvironmentTier?: string };
+      }
+    | null
+    | undefined,
+): boolean =>
+  serverConfig?.lazurioFolder !== undefined ||
+  serverConfig?.environment?.lazurioEnvironmentTier !== undefined;
+
 /**
  * The machines `sourceId` can link to through another environment's full-access link, by
  * environment id. Reads those environments' links only while `enabled`: listing them asks every
@@ -122,13 +134,18 @@ export function useLinkThroughRoutes(sourceId: EnvironmentId, enabled: boolean) 
   const { environments } = useEnvironments();
   const writable = useEnvironmentsWithScope(environments, AuthAccessWriteScope);
   const nowMinute = useNowMinute();
+  const sourceEnvironment = environments.find(
+    (environment) => environment.environmentId === sourceId,
+  );
+  const allowThrough = enabled && !isUnidirectionalEnvironment(sourceEnvironment?.serverConfig);
   const hosts = environments
     .filter(
       (environment) =>
-        enabled &&
+        allowThrough &&
         environment.environmentId !== sourceId &&
         environment.connection.phase === "connected" &&
         offersLinkedEnvironments(environment.serverConfig) &&
+        !isUnidirectionalEnvironment(environment.serverConfig) &&
         writable.has(environment.environmentId),
     )
     .map((environment) => environment.environmentId);
@@ -158,18 +175,26 @@ export function useLinkBackOffers(
   const { environments } = useEnvironments();
   const discovery = useAtomValue(relayEnvironmentDiscovery.stateValueAtom);
   const writable = useEnvironmentsWithScope(environments, AuthAccessWriteScope);
-  const source = linkableMachines({
-    environments,
-    threadEnvironmentId: null,
-    links: [],
-    connect: discovery.environments,
-  }).find((machine) => machine.environmentId === sourceId);
+  const sourceEnvironment = environments.find(
+    (environment) => environment.environmentId === sourceId,
+  );
+  const sourceUnidirectional = isUnidirectionalEnvironment(sourceEnvironment?.serverConfig);
+  const source = sourceUnidirectional
+    ? undefined
+    : linkableMachines({
+        environments,
+        threadEnvironmentId: null,
+        links: [],
+        connect: discovery.environments,
+      }).find((machine) => machine.environmentId === sourceId);
   const wanted = new Set(targetIds);
   const targets = environments.filter((environment) => wanted.has(environment.environmentId));
   const listed = targets
     .filter(
       (target) =>
         enabled &&
+        !sourceUnidirectional &&
+        !isUnidirectionalEnvironment(target.serverConfig) &&
         target.connection.phase === "connected" &&
         offersLinkedEnvironments(target.serverConfig) &&
         writable.has(target.environmentId),
@@ -178,7 +203,7 @@ export function useLinkBackOffers(
   const lists = useAtomValue(peerLinkListsAtom(environmentIdsKey(listed)));
   const offers = new Map<EnvironmentId, LinkBackOffer>();
   for (const target of targets) {
-    if (source === undefined) break;
+    if (source === undefined || isUnidirectionalEnvironment(target.serverConfig)) continue;
     const list = lists[listed.indexOf(target.environmentId)];
     offers.set(
       target.environmentId,

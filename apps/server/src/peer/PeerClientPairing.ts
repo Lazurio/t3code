@@ -22,6 +22,7 @@ import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { PeerLinkPolicy as LazurioPeerLinkPolicy } from "../lazurio/peerLinkPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 
@@ -87,6 +88,7 @@ export class PeerClientPairing extends Context.Service<
 const makeIssuer = Effect.gen(function* () {
   const auth = yield* EnvironmentAuth.EnvironmentAuth;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const peerLinkPolicy = yield* LazurioPeerLinkPolicy;
   const maxRuntimeMode = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
   const enabled = serverSettings.getSettings.pipe(
     Effect.map((settings) => settings.linkedEnvironmentsEnabled),
@@ -96,6 +98,24 @@ const makeIssuer = Effect.gen(function* () {
   const issue: PeerClientPairingIssuer["Service"]["issue"] = Effect.fn(
     "PeerClientPairingIssuer.issue",
   )(function* (caller, request) {
+    if (!peerLinkPolicy.allowsInbound) {
+      return yield* new PeerClientPairingRefused({
+        reason: "policy",
+        message: "This environment does not accept inbound peer links.",
+      });
+    }
+    if (request.link !== undefined && !peerLinkPolicy.allowsLinkThrough) {
+      return yield* new PeerClientPairingRefused({
+        reason: "policy",
+        message: "Linking through another environment is not allowed here.",
+      });
+    }
+    if (!(yield* peerLinkPolicy.canIssueDerivedPairing(caller, request))) {
+      return yield* new PeerClientPairingRefused({
+        reason: "policy",
+        message: "This link session cannot issue derived pairings.",
+      });
+    }
     if (!(yield* enabled)) {
       return yield* new PeerClientPairingRefused({
         reason: "disabled",
@@ -160,6 +180,7 @@ const make = Effect.gen(function* () {
   const links = yield* PeerLinks.PeerLinks;
   const auth = yield* EnvironmentAuth.EnvironmentAuth;
   const httpClient = yield* HttpClient.HttpClient;
+  const peerLinkPolicy = yield* LazurioPeerLinkPolicy;
 
   /** What this environment's Connections calls the client that asked. */
   const clientLabelOf = (sessionId: AuthSessionId) =>
@@ -252,11 +273,18 @@ const make = Effect.gen(function* () {
     ask(input, client.sessionId, (clientLabel) => ({ scopes: client.scopes, clientLabel }));
 
   const requestForLink: PeerClientPairing["Service"]["requestForLink"] = (input, client) =>
-    ask(input, client.sessionId, (clientLabel) => ({
-      scopes: [],
-      clientLabel,
-      link: { access: input.access },
-    }));
+    !peerLinkPolicy.allowsLinkThrough
+      ? Effect.fail(
+          new PeerLinkError({
+            reason: "disabled",
+            message: "Linking through another environment is not allowed here.",
+          }),
+        )
+      : ask(input, client.sessionId, (clientLabel) => ({
+          scopes: [],
+          clientLabel,
+          link: { access: input.access },
+        }));
 
   return PeerClientPairing.of({ request, requestForLink });
 });

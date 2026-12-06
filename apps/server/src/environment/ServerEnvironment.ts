@@ -27,6 +27,7 @@ import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
 import { databaseMigrationHead } from "../persistence/databaseMigrationHead.ts";
 import { isLazurioEnvironment } from "../lazurio/lazurioEnvironment.ts";
+import { PeerLinkPolicy as LazurioPeerLinkPolicy } from "../lazurio/peerLinkPolicy.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { isSpeechPlatformSupported } from "../speech/platform.ts";
 import { resolveServerEnvironmentLabel } from "./ServerEnvironmentLabel.ts";
@@ -219,6 +220,7 @@ export const make = Effect.gen(function* () {
   }).pipe(Effect.provide(FetchHttpClient.layer));
 
   const databaseMigration = databaseMigrationHead(serverConfig.dbPath);
+  const peerLinkPolicy = yield* LazurioPeerLinkPolicy;
   const descriptor: ExecutionEnvironmentDescriptor = {
     environmentId,
     label,
@@ -230,6 +232,9 @@ export const make = Effect.gen(function* () {
     serverVersion: packageJson.version,
     orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
     ...(databaseMigration === undefined ? {} : { databaseMigration }),
+    ...(peerLinkPolicy.advertisedTier === undefined
+      ? {}
+      : { lazurioEnvironmentTier: peerLinkPolicy.advertisedTier }),
     capabilities: {
       repositoryIdentity: true,
       connectionProbe: true,
@@ -309,15 +314,15 @@ export const make = Effect.gen(function* () {
       // Lazurio overlay (root decision 0191): a Lazurio Environment's browser is its own, and it
       // triages nothing against upstream's source (Lazurio/t3code#147).
       ...((yield* isLazurioEnvironment) ? {} : { serverBrowser: true, triage: true }),
-      peerLinks: true,
+      peerLinks: peerLinkPolicy.allowsOutbound,
       mcpModeLimitHeader: true,
       linkFence: true,
       linkThreadStream: true,
-      linkClientPairing: true,
-      linkPairingForLink: true,
+      linkClientPairing: peerLinkPolicy.allowsInbound,
+      linkPairingForLink: peerLinkPolicy.allowsLinkThrough,
       threadImport: true,
       mcpApprovalCodes: true,
-      peerLinkPairingCodes: true,
+      peerLinkPairingCodes: peerLinkPolicy.allowsInbound,
       mcpHostedApproval: true,
       shellThreadFamilies: true,
       shellOlderSettled: true,

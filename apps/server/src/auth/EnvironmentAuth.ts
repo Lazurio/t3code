@@ -44,6 +44,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerConfig from "../config.ts";
 import type { ActingSender } from "../lazurio/actingSender.ts";
+import * as LazurioPeerLinkPolicy from "../lazurio/peerLinkPolicy.ts";
 import * as EnvironmentAuthPolicy from "./EnvironmentAuthPolicy.ts";
 import * as PairingGrantStore from "./PairingGrantStore.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
@@ -846,6 +847,7 @@ export const make = Effect.gen(function* () {
   const descriptor = yield* policy.getDescriptor();
   const config = yield* ServerConfig.ServerConfig;
   const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
+  const peerLinkPolicy = yield* LazurioPeerLinkPolicy.PeerLinkPolicy;
   const devAuth = resolveReusableDevAuth(config);
 
   const authenticateToken = (
@@ -1451,24 +1453,32 @@ export const make = Effect.gen(function* () {
     );
 
   const issuePairingCredential: EnvironmentAuth["Service"]["issuePairingCredential"] = (input) =>
-    createPairingLink({
-      scopes: input?.access
-        ? mcpClientScopes(input.access)
-        : (input?.scopes ?? AuthStandardClientScopes),
-      subject:
-        input?.purpose === "peer-link" && input.access
-          ? `${PEER_LINK_PAIRING_SUBJECT_PREFIX}${input.access}`
-          : "one-time-token",
-      ...(input?.label ? { label: input.label } : {}),
-      ...(input?.access && input.purpose !== "peer-link" ? { mcpApproval: input.access } : {}),
-    }).pipe(
-      Effect.map((issued) => ({
-        ...toPairingCredential(issued),
-        ...(input?.access ? { access: input.access } : {}),
-        ...(input?.access && input.purpose === "peer-link" ? { purpose: input.purpose } : {}),
-      })),
-      Effect.withSpan("EnvironmentAuth.issuePairingCredential"),
-    );
+    (input?.purpose === "peer-link" && !peerLinkPolicy.allowsInbound
+      ? Effect.fail(
+          new ManagedLimits.ManagedPolicyRefusedError({
+            organization: "Lazurio",
+            action: "inbound peer links",
+            detail: "this environment does not accept links from other environments",
+          }),
+        )
+      : createPairingLink({
+          scopes: input?.access
+            ? mcpClientScopes(input.access)
+            : (input?.scopes ?? AuthStandardClientScopes),
+          subject:
+            input?.purpose === "peer-link" && input.access
+              ? `${PEER_LINK_PAIRING_SUBJECT_PREFIX}${input.access}`
+              : "one-time-token",
+          ...(input?.label ? { label: input.label } : {}),
+          ...(input?.access && input.purpose !== "peer-link" ? { mcpApproval: input.access } : {}),
+        }).pipe(
+          Effect.map((issued) => ({
+            ...toPairingCredential(issued),
+            ...(input?.access ? { access: input.access } : {}),
+            ...(input?.access && input.purpose === "peer-link" ? { purpose: input.purpose } : {}),
+          })),
+        )
+    ).pipe(Effect.withSpan("EnvironmentAuth.issuePairingCredential"));
 
   const issueStartupPairingCredential: EnvironmentAuth["Service"]["issueStartupPairingCredential"] =
     () => {
@@ -1704,10 +1714,19 @@ export const make = Effect.gen(function* () {
             peerLink: session.peerLink === true,
             ...(session.actingSender ? { actingSender: session.actingSender } : {}),
           } satisfies McpClientSession;
-          if (session.peerLink !== true || session.expiresAt === undefined) return client;
+          if (session.peerLink !== true) return client;
+          if (!peerLinkPolicy.allowsInbound) {
+            return yield* new ServerAuthInvalidCredentialError({
+              diagnostic: "Inbound peer links are not accepted by this environment.",
+            });
+          }
+          if (session.expiresAt === undefined) return client;
+          const shouldRenew = yield* peerLinkPolicy.shouldRenewInboundSession(client);
           return {
             ...client,
-            linkExpiresAt: yield* renewPeerLinkSession(session.sessionId, session.expiresAt),
+            linkExpiresAt: shouldRenew
+              ? yield* renewPeerLinkSession(session.sessionId, session.expiresAt)
+              : DateTime.toUtc(session.expiresAt),
           } satisfies McpClientSession;
         }),
       ),
@@ -1734,6 +1753,13 @@ export const make = Effect.gen(function* () {
   });
 
   const issueMcpClientSession: EnvironmentAuth["Service"]["issueMcpClientSession"] = (input) => {
+    if (input.peerLink && !peerLinkPolicy.allowsInbound) {
+      return Effect.fail(
+        new ServerAuthInvalidCredentialError({
+          diagnostic: "Inbound peer links are not accepted by this environment.",
+        }),
+      ).pipe(Effect.withSpan("EnvironmentAuth.issueMcpClientSession"));
+    }
     const issue = sessions
       .issue({
         subject: MCP_CLIENT_SUBJECT,
@@ -1764,25 +1790,27 @@ export const make = Effect.gen(function* () {
     access,
     peerLink = false,
   ) =>
-    resolveBootstrapGrant(code.trim(), {
-      requiredScopes: mcpClientScopes(access),
-      allowedSubject: `${peerLink ? PEER_LINK_PAIRING_SUBJECT_PREFIX : MCP_APPROVAL_SUBJECT_PREFIX}${access}`,
-    }).pipe(
-      Effect.catchTags({
-        ServerAuthInvalidCredentialError: () =>
-          Effect.fail(new ServerAuthMcpApprovalCodeError({ reason: "unknown_or_used" })),
-        ServerAuthConnectApprovalPendingError: () =>
-          Effect.fail(new ServerAuthMcpApprovalCodeError({ reason: "unknown_or_used" })),
-        ServerAuthScopeNotGrantedError: () =>
-          Effect.fail(new ServerAuthMcpApprovalCodeError({ reason: "insufficient_scope" })),
-      }),
-      Effect.flatMap((grant) =>
-        grant.method !== "one-time-token" && grant.method !== "reusable-dev-token"
-          ? Effect.fail(new ServerAuthMcpApprovalCodeError({ reason: "not_a_pairing_code" }))
-          : Effect.succeed(mcpApprovalLevel(grant.subject) ?? access),
-      ),
-      Effect.withSpan("EnvironmentAuth.consumeMcpApprovalCode"),
-    );
+    (peerLink && !peerLinkPolicy.allowsInbound
+      ? Effect.fail(new ServerAuthMcpApprovalCodeError({ reason: "unknown_or_used" }))
+      : resolveBootstrapGrant(code.trim(), {
+          requiredScopes: mcpClientScopes(access),
+          allowedSubject: `${peerLink ? PEER_LINK_PAIRING_SUBJECT_PREFIX : MCP_APPROVAL_SUBJECT_PREFIX}${access}`,
+        }).pipe(
+          Effect.catchTags({
+            ServerAuthInvalidCredentialError: () =>
+              Effect.fail(new ServerAuthMcpApprovalCodeError({ reason: "unknown_or_used" })),
+            ServerAuthConnectApprovalPendingError: () =>
+              Effect.fail(new ServerAuthMcpApprovalCodeError({ reason: "unknown_or_used" })),
+            ServerAuthScopeNotGrantedError: () =>
+              Effect.fail(new ServerAuthMcpApprovalCodeError({ reason: "insufficient_scope" })),
+          }),
+          Effect.flatMap((grant) =>
+            grant.method !== "one-time-token" && grant.method !== "reusable-dev-token"
+              ? Effect.fail(new ServerAuthMcpApprovalCodeError({ reason: "not_a_pairing_code" }))
+              : Effect.succeed(mcpApprovalLevel(grant.subject) ?? access),
+          ),
+        )
+    ).pipe(Effect.withSpan("EnvironmentAuth.consumeMcpApprovalCode"));
 
   yield* revokePairedClientsThePolicyDisallows(managedPolicy, {
     sessions,
@@ -1896,6 +1924,7 @@ export const layer = Layer.effect(EnvironmentAuth, make).pipe(
 const layerStorage = Layer.mergeAll(ServerSecretStore.layer, SqlitePersistence.layerCliConfig);
 
 export const layerRuntime = layer.pipe(
+  Layer.provideMerge(LazurioPeerLinkPolicy.layer),
   Layer.provideMerge(ManagedPolicy.layer),
   Layer.provideMerge(layerStorage),
   Layer.provideMerge(ServerEnvironment.layerIdentity),

@@ -121,6 +121,7 @@ import * as PreviewAutomationBroker from "./mcp/PreviewAutomationBroker.ts";
 import { withAgentCliRequestNamespace } from "./lazurio/agentCliRequests.ts";
 import * as LazurioManagedFolder from "./lazurio/managedFolderGuards.ts";
 import * as LazurioOverlay from "./lazurio/overlay.ts";
+import * as LazurioPeerLinkPolicy from "./lazurio/peerLinkPolicy.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import * as DeviceHubProxy from "./device/DeviceHubProxy.ts";
 import * as PreviewManager from "./preview/Manager.ts";
@@ -1505,6 +1506,8 @@ const layerMakeServer = Layer.unwrap(
       Layer.provide(VcsProcess.layer),
       // Lazurio overlay (root decision 0191): each thread's agents get its agent-browser session.
       Layer.provideMerge(LazurioAgentBrowserSession.decorateAgentScope(AgentScopeLive.layer)),
+      // Lazurio overlay: unidirectional PeerLink policy (Personal -> Work -> Team).
+      Layer.provideMerge(LazurioPeerLinkPolicy.layer),
       Layer.provideMerge(layerPlatformServices),
       Layer.provideMerge(FeatureFlags.layer),
       Layer.provide(Layer.succeed(HostProcess.InvokedAs, invokedAs)),

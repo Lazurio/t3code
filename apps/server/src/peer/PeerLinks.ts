@@ -39,6 +39,7 @@ import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassifi
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import { PeerLinkPolicy as LazurioPeerLinkPolicy } from "../lazurio/peerLinkPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
 const PeerHttpApi = HttpApi.make(EnvironmentHttpApi.identifier)
@@ -251,10 +252,13 @@ const make = Effect.gen(function* () {
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const isOwnLoopback = yield* LoopbackHost;
-  const enabled = serverSettings.getSettings.pipe(
-    Effect.map((settings) => settings.linkedEnvironmentsEnabled),
-    Effect.orElseSucceed(() => false),
-  );
+  const peerLinkPolicy = yield* LazurioPeerLinkPolicy;
+  const enabled = !peerLinkPolicy.allowsOutbound
+    ? Effect.succeed(false)
+    : serverSettings.getSettings.pipe(
+        Effect.map((settings) => settings.linkedEnvironmentsEnabled),
+        Effect.orElseSucceed(() => false),
+      );
 
   /** A fresh name for one link's token; the row records it. */
   const newSecretName = random.randomBytes(16).pipe(
@@ -557,6 +561,7 @@ const make = Effect.gen(function* () {
         message: `${peer.label} runs a T3 Code version that cannot keep a linked agent's limits. Update it, then link again.`,
       });
     }
+    yield* peerLinkPolicy.allowOutboundTarget(peer);
     const issued = yield* signIn(primary, input, `${LINK_CLIENT_NAME_PREFIX}${self.label}`);
     const now = yield* DateTime.now;
     const linked: PeerLink = {
@@ -639,33 +644,39 @@ const make = Effect.gen(function* () {
     return { ...(yield* withLabel(link, answered.value.label)), status: "reachable" };
   });
 
-  const list: PeerLinks["Service"]["list"] = Effect.gen(function* () {
-    const links = yield* Effect.forEach(yield* readRows, toLink);
-    const now = yield* DateTime.now;
-    return yield* Effect.forEach(links, (link) => statusOf(link, now), {
-      concurrency: "unbounded",
-    });
-  });
+  const list: PeerLinks["Service"]["list"] = !peerLinkPolicy.allowsOutbound
+    ? Effect.succeed([])
+    : Effect.gen(function* () {
+        const links = yield* Effect.forEach(yield* readRows, toLink);
+        const now = yield* DateTime.now;
+        return yield* Effect.forEach(links, (link) => statusOf(link, now), {
+          concurrency: "unbounded",
+        });
+      });
 
-  const names: PeerLinks["Service"]["names"] = Effect.gen(function* () {
-    const links = yield* Effect.forEach(yield* readRows, toLink);
-    const now = yield* DateTime.now;
-    return links.flatMap((link) =>
-      DateTime.isGreaterThan(link.expiresAt, now)
-        ? [{ environmentId: link.environmentId, label: link.label }]
-        : [],
-    );
-  });
+  const names: PeerLinks["Service"]["names"] = !peerLinkPolicy.allowsOutbound
+    ? Effect.succeed([])
+    : Effect.gen(function* () {
+        const links = yield* Effect.forEach(yield* readRows, toLink);
+        const now = yield* DateTime.now;
+        return links.flatMap((link) =>
+          DateTime.isGreaterThan(link.expiresAt, now)
+            ? [{ environmentId: link.environmentId, label: link.label }]
+            : [],
+        );
+      });
 
   const get: PeerLinks["Service"]["get"] = (environmentId) =>
-    readRow(environmentId).pipe(
-      Effect.flatMap(
-        Option.match({
-          onNone: () => Effect.succeedNone,
-          onSome: (row) => Effect.asSome(toLink(row)),
-        }),
-      ),
-    );
+    !peerLinkPolicy.allowsOutbound
+      ? Effect.succeedNone
+      : readRow(environmentId).pipe(
+          Effect.flatMap(
+            Option.match({
+              onNone: () => Effect.succeedNone,
+              onSome: (row) => Effect.asSome(toLink(row)),
+            }),
+          ),
+        );
 
   /** Best effort: a peer that is gone or too old to revoke lets its session expire instead. */
   const revokeAtPeer = Effect.fn("PeerLinks.revokeAtPeer")(
@@ -729,6 +740,12 @@ const make = Effect.gen(function* () {
 
   const resolve: PeerLinks["Service"]["resolve"] = Effect.fn("PeerLinks.resolve")(
     function* (environmentId) {
+      if (!peerLinkPolicy.allowsOutbound) {
+        return yield* new PeerLinkError({
+          reason: "disabled",
+          message: LINKED_ENVIRONMENTS_OFF,
+        });
+      }
       const notLinked = new PeerLinkError({
         reason: "unknown_link",
         message: `This environment is not linked to ${environmentId}. t3_environment_links lists the linked ones.`,
@@ -780,6 +797,7 @@ const make = Effect.gen(function* () {
           message: `${link.label} runs a T3 Code version that cannot keep a linked agent's limits. Update it, then link again.`,
         });
       }
+      yield* peerLinkPolicy.allowOutboundTarget(peer);
       return {
         link: yield* withLabel(link, peer.label),
         url,

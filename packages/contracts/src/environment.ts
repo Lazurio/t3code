@@ -238,6 +238,10 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 
+/** Lazurio overlay: tier of a managed Lazurio Environment for unidirectional PeerLink guards. */
+export const LazurioEnvironmentTier = Schema.Literals(["personal", "work", "team"]);
+export type LazurioEnvironmentTier = typeof LazurioEnvironmentTier.Type;
+
 export const ExecutionEnvironmentDescriptor = Schema.Struct({
   environmentId: EnvironmentId,
   label: TrimmedNonEmptyString,
@@ -247,6 +251,8 @@ export const ExecutionEnvironmentDescriptor = Schema.Struct({
   /** Highest migration this server's database holds; absent on older servers. */
   databaseMigration: Schema.optionalKey(Schema.Int),
   capabilities: ExecutionEnvironmentCapabilities,
+  /** Lazurio overlay: tier of a managed Lazurio Environment (`personal`, `work`, `team`). */
+  lazurioEnvironmentTier: ForwardCompatibleOptional(LazurioEnvironmentTier),
   /** A newer release the server found on its own release channel, which
       server.updateServer can install. Only boot-service managed servers
       check; absent when there is nothing newer and on older servers. */

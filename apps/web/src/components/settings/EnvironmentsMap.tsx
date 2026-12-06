@@ -326,6 +326,10 @@ function useFleetGraph() {
       offersLinks,
       canWriteAccess: writable.has(environment.environmentId),
       hasLinkAddress: (machineById.get(environment.environmentId)?.urls.length ?? 0) > 0,
+      ...(environment.serverConfig?.lazurioFolder !== undefined ||
+      environment.serverConfig?.environment.lazurioEnvironmentTier !== undefined
+        ? { unidirectionalLinks: true }
+        : {}),
       outgoing:
         list === undefined
           ? { state: connected && !offersLinks ? "off" : "unknown" }

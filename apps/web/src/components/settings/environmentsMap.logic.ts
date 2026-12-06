@@ -50,6 +50,8 @@ export interface FleetEnvironmentInput {
   readonly canWriteAccess: boolean;
   /** An address another machine can reach it at, so a link to it needs no typed address. */
   readonly hasLinkAddress: boolean;
+  /** Lazurio overlay: unidirectional PeerLinks suppress link-back and link-through offers. */
+  readonly unidirectionalLinks?: boolean;
 }
 
 /** A machine on the user's T3 Connect account that this client has not saved. */
@@ -97,6 +99,8 @@ export type FleetNode =
       readonly mintable: boolean;
       readonly canWriteAccess: boolean;
       readonly hasLinkAddress: boolean;
+      /** Lazurio overlay: unidirectional PeerLinks suppress link-back and link-through offers. */
+      readonly unidirectionalLinks?: boolean;
     }
   | {
       readonly id: string;
@@ -212,6 +216,7 @@ export function buildFleetGraph(input: {
         environment.hasLinkAddress,
       canWriteAccess: environment.canWriteAccess,
       hasLinkAddress: environment.hasLinkAddress,
+      ...(environment.unidirectionalLinks ? { unidirectionalLinks: true } : {}),
     });
     for (const route of environment.routes) {
       const edgeId = `route:${id}:${route.id}`;
@@ -335,6 +340,7 @@ export function fleetLinkBackOffered(graph: FleetGraph, edge: FleetLinkEdge): bo
   const source = graph.nodes.find((node) => node.id === edge.from);
   const target = graph.nodes.find((node) => node.id === edge.to);
   if (source?.kind !== "environment" || target?.kind !== "environment") return false;
+  if (source.unidirectionalLinks === true || target.unidirectionalLinks === true) return false;
   const offer = linkBackOffer({
     source: {
       environmentId: source.environmentId,
@@ -668,22 +674,25 @@ export function fleetLinkOffer(
     // Only a full-access link may mint a code there, and only a session that manages access on
     // the machine holding that link may ask it to.
     // A code got through a link always names the machine, so it too needs the source's links.
-    const via = graph.edges.find(
-      (edge): edge is FleetLinkEdge =>
-        known &&
-        edge.kind === "link" &&
-        edge.to === target.id &&
-        edge.from !== source.id &&
-        edge.link.access === "full-access" &&
-        edge.health.kind === "reachable" &&
-        graph.nodes.some(
-          (node) =>
-            node.id === edge.from &&
-            node.kind === "environment" &&
-            node.phase === "connected" &&
-            node.canWriteAccess,
-        ),
-    );
+    const via = source.unidirectionalLinks
+      ? undefined
+      : graph.edges.find(
+          (edge): edge is FleetLinkEdge =>
+            known &&
+            edge.kind === "link" &&
+            edge.to === target.id &&
+            edge.from !== source.id &&
+            edge.link.access === "full-access" &&
+            edge.health.kind === "reachable" &&
+            graph.nodes.some(
+              (node) =>
+                node.id === edge.from &&
+                node.kind === "environment" &&
+                node.phase === "connected" &&
+                node.canWriteAccess &&
+                node.unidirectionalLinks !== true,
+            ),
+        );
     // A link the source has keeps its own addresses, even if the client thinks it expired.
     const ownUrls = own?.link.urls.filter((url) => url.trim() !== "") ?? [];
     return {
