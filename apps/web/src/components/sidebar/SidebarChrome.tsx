@@ -1,7 +1,7 @@
 import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
-import { memo } from "react";
+import { createElement, memo } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
@@ -45,7 +45,7 @@ import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+const SidebarChromeTitlebar = memo(function SidebarChromeTitlebar({
   isElectron,
 }: {
   isElectron: boolean;
@@ -96,6 +96,20 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
         ) : null}
       </div>
     </div>
+  );
+});
+
+// Lazurio shell (docs/operations/lazurio-fork-release.md): every sidebar's top row, with its toggle
+// and the wordmark, has the column head under it: the Environment picker and the app switch.
+// Undefined, the element renders nothing.
+export const SidebarChromeHeader = memo(function SidebarChromeHeader(props: {
+  isElectron: boolean;
+}) {
+  return (
+    <>
+      <SidebarChromeTitlebar {...props} />
+      {createElement("lazurio-column-head", { active: "chat" })}
+    </>
   );
 });
 
