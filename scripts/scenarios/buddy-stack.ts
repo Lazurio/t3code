@@ -30,6 +30,8 @@ export interface BuddyStack {
   readonly buddyOrigin: string;
   /** Chat on the same server, under another loopback name. */
   readonly chatOrigin: string;
+  /** The server's environment id, which every thread link starts with. */
+  readonly environmentId: string;
   readonly folder: string;
   readonly buddyFolder: string;
   /** Seeds threads and runs the app's CLI against this stack's home. */
@@ -59,6 +61,7 @@ export function startBuddyStack(input: {
     readonly buddyOrigin: string;
     readonly chatOrigin: string;
     readonly env: Readonly<Record<string, string>>;
+    readonly environmentId: string;
   }>();
   const run = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -114,8 +117,12 @@ export function startBuddyStack(input: {
     const exited = Effect.raceFirst(server.exitCode, web.exitCode);
     const up = Effect.gen(function* () {
       yield* Deferred.await(listening);
-      yield* HttpClient.get(`${buddyOrigin}/.well-known/t3/environment`).pipe(
+      return yield* HttpClient.get(`${buddyOrigin}/.well-known/t3/environment`).pipe(
         Effect.flatMap(HttpClientResponse.filterStatusOk),
+        Effect.flatMap(
+          HttpClientResponse.schemaBodyJson(Schema.Struct({ environmentId: Schema.String })),
+        ),
+        Effect.map((environment) => environment.environmentId),
         Effect.mapError(() => new ScenarioError({ message: "The Buddy stack is not up yet." })),
         Effect.retry({ schedule: Schedule.spaced("1 second"), times: 300 }),
         Effect.provide(FetchHttpClient.layer),
@@ -126,8 +133,8 @@ export function startBuddyStack(input: {
         Effect.fail(new ScenarioError({ message: `The Buddy stack exited with ${code}.` })),
       ),
     );
-    yield* Effect.raceFirst(up, stopped);
-    started.resolve({ buddyOrigin, chatOrigin, env });
+    const environmentId = yield* Effect.raceFirst(up, stopped);
+    started.resolve({ buddyOrigin, chatOrigin, env, environmentId });
     return yield* exited;
   });
   const fiber = Effect.runFork(
@@ -145,11 +152,12 @@ export function startBuddyStack(input: {
       ),
     ),
   );
-  return started.promise.then(({ buddyOrigin, chatOrigin, env }) => {
+  return started.promise.then(({ buddyOrigin, chatOrigin, env, environmentId }) => {
     const state = makeState(home, env);
     return {
       buddyOrigin,
       chatOrigin,
+      environmentId,
       folder,
       buddyFolder,
       state,
