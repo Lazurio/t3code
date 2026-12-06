@@ -18,6 +18,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
+import { environmentProjects } from "./projects";
 import { serverEnvironment } from "./server";
 import { environmentShell } from "./shell";
 import { environmentPresentations } from "./presentation";
@@ -46,6 +47,7 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
   connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
   snapshotAtom: threadEnvironment.snapshotAtom,
   hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
+  unlistedProjectIdsAtom: environmentProjects.unlistedProjectIdsAtom,
 });
 export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({
   childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,

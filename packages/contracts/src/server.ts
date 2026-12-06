@@ -887,6 +887,8 @@ export type ServerFeatureFlags = typeof ServerFeatureFlags.Type;
 export const ServerConfig = Schema.Struct({
   /** The one initial project of a managed Lazurio Environment. Older clients still follow server enforcement. */
   lazurioFolder: Schema.optionalKey(TrimmedNonEmptyString),
+  /** The Buddy folder beside it, the managed Environment's one other project. */
+  lazurioBuddyFolder: Schema.optionalKey(TrimmedNonEmptyString),
   lazurioToolsUrl: Schema.optionalKey(TrimmedNonEmptyString),
   environment: ExecutionEnvironmentDescriptor,
   auth: ServerAuthDescriptor,
