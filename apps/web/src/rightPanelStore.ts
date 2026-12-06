@@ -18,6 +18,7 @@ import {
   linkedThreadSurface,
   type LinkedThreadSurface,
 } from "./linkedThreadSurface";
+import { randomUUID } from "./lib/utils";
 import type { ThreadPanelPresentation } from "./rightPanelLayout";
 import type { ChatFileAttachment } from "./types";
 
@@ -356,6 +357,9 @@ const singletonSurface = (
       return { id: "pull-requests", kind };
     case "device":
       return { id: "device", kind };
+    case "environment-browser":
+      // Lazurio overlay: Nová karta, a new tab of the strip each time (lazurio/threadTabs.ts).
+      return { id: `environment-browser:new-tab:${randomUUID()}`, kind };
   }
 };
 
