@@ -65,6 +65,7 @@ import { AddManagedCodexAccountDialog } from "./CodexSetupSection";
 import { MultipleAccountsNote } from "./MultipleAccountsNote";
 import { ProviderEnvironmentSection } from "./ProviderInstanceCard";
 import { useSecretSources } from "./SecretSourceInput";
+import { LazurioSignInChoice } from "../../lazurio/LazurioSignIn";
 
 const INSTANCE_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
 const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
@@ -771,12 +772,16 @@ export function AddProviderInstanceDialog({
                   <Button variant="outline" size="sm" onClick={() => navigateToStep(1)}>
                     <T>Configure manually</T>
                   </Button>
-                  {driverLocks?.configKeys.has("setupMode") ? null : (
-                    <ChatGptConnectionButton
-                      size="sm"
-                      onClick={() => setAddingChatGptAccount(true)}
-                    />
-                  )}
+                  {/* Lazurio: Codex signs in on Getting started (root decision 0201); the lock
+                      rules out only T3's managed runtime, so the link stays under it. */}
+                  <LazurioSignInChoice environmentId={environmentId}>
+                    {driverLocks?.configKeys.has("setupMode") ? null : (
+                      <ChatGptConnectionButton
+                        size="sm"
+                        onClick={() => setAddingChatGptAccount(true)}
+                      />
+                    )}
+                  </LazurioSignInChoice>
                 </>
               ) : wizardStep < (isAcpRegistry ? 1 : 2) ? (
                 <Button
