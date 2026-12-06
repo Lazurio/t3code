@@ -3,7 +3,7 @@
 import { expect } from "e2e";
 
 import { startBuddyStack } from "./buddy-stack.ts";
-import { environmentId, runPromise, test, WEB } from "./t3.ts";
+import { test, WEB } from "./t3.ts";
 
 test(
   "a side chat of Buddy's thread deletes from its pane",
@@ -18,8 +18,7 @@ test(
       });
       await app.open(await stack.pairingUrl(stack.chatOrigin));
       await expect(browser).not.toHaveURL(/\/pair(?:[?#]|$)/, { timeout: 60_000 });
-      const environment = await runPromise(environmentId(stack.chatOrigin));
-      await app.open(`${stack.chatOrigin}/${environment}/${buddys.threadId}`);
+      await app.open(`${stack.chatOrigin}/${stack.environmentId}/${buddys.threadId}`);
       await expect(screen.getByRole("textbox")).toBeVisible({ timeout: 60_000 });
 
       await screen.getByRole("textbox").fill("/side What does this thread hold?");
