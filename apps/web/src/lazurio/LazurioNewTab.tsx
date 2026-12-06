@@ -319,7 +319,6 @@ function NewTabView(props: {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [threadRef, newTabId, tools]);
 
-  if (buddyOnAnotherEnvironment()) return <BuddyPanelElsewhere />;
   if (snapshot === undefined || snapshot === null) {
     return (
       <div
@@ -361,7 +360,10 @@ function NewTabView(props: {
 /** The empty panel where Nová karta is available: Nová karta, adding a tab or running a tool. */
 export function NewTab() {
   const inView = useThreadTabsStore((state) => state.inView);
-  return inView === null ? null : <NewTabView threadRef={inView} newTabId={null} />;
+  if (inView === null) return null;
+  // Nová karta's view, its tools' letters included, only where it can be shown.
+  if (buddyOnAnotherEnvironment()) return <BuddyPanelElsewhere />;
+  return <NewTabView threadRef={inView} newTabId={null} />;
 }
 
 /** A Nová karta tab of the strip; its choice takes its place. */
@@ -369,5 +371,6 @@ export function NewTabSurface(props: {
   readonly threadRef: ScopedThreadRef;
   readonly surface: EnvironmentBrowserSurface;
 }) {
+  if (buddyOnAnotherEnvironment()) return <BuddyPanelElsewhere />;
   return <NewTabView threadRef={props.threadRef} newTabId={props.surface.id} />;
 }
