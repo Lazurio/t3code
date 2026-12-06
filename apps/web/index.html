@@ -433,16 +433,42 @@
         position: relative;
         z-index: 1;
         display: flex;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
+        gap: 12px;
         width: 96px;
-        height: 96px;
+        min-height: 96px;
       }
 
       #boot-shell-logo {
         width: 64px;
         height: 64px;
         object-fit: contain;
+      }
+
+      /* Lazurio overlay (root decision 0200): the sidebar's "Lazurio" label under T3 Code's icon. */
+      #boot-shell-badge {
+        display: inline-flex;
+        height: 20px;
+        align-items: center;
+        gap: 4px;
+        padding: 0 3px;
+        border-radius: 4px;
+        background: color-mix(in srgb, currentColor 8%, transparent);
+        font-size: 10px;
+        font-weight: 500;
+        line-height: 1;
+      }
+
+      #boot-shell-badge img {
+        width: 16px;
+        height: 16px;
+      }
+
+      html.dark #boot-shell-badge-light,
+      html:not(.dark) #boot-shell-badge-dark {
+        display: none;
       }
 
       #boot-shell-progress {
@@ -742,8 +768,13 @@
     <lazurio-rail data-app-sidebar app="chat"></lazurio-rail>
     <div id="root">
       <div id="boot-shell">
-        <div id="boot-shell-card" aria-label="T3 Code splash screen">
-          <img id="boot-shell-logo" src="/apple-touch-icon.png" alt="T3 Code" />
+        <div id="boot-shell-card" aria-label="T3 Code (Lazurio) splash screen">
+          <img id="boot-shell-logo" src="/apple-touch-icon.png" alt="T3 Code (Lazurio)" />
+          <span id="boot-shell-badge" aria-hidden="true">
+            <img id="boot-shell-badge-light" src="/src/lazurio/brand/symbol-color.svg" alt="" />
+            <img id="boot-shell-badge-dark" src="/src/lazurio/brand/symbol-color-dark.svg" alt="" />
+            Lazurio
+          </span>
           <p id="boot-shell-progress" role="status" aria-live="polite"></p>
         </div>
       </div>
