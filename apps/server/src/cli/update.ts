@@ -104,9 +104,10 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
   const environment = yield* HostProcess.Environment;
   const repository = environment[CLI_RELEASE_REPOSITORY_ENV]?.trim() || undefined;
   const githubToken = resolveGithubToken(explicitGithubToken, environment);
+  // Lazurio overlay: keep preview updates published-only even when GitHub auth is present.
   return yield* resolveNewestReleaseVersion(channel, repository, {
     githubToken,
-    includeDrafts: channel === "preview" && githubToken !== undefined,
+    includeDrafts: false,
     retryCommand: retryCommand ?? buildAuthenticatedUpdateCommand({ channel: "preview" }),
   }).pipe(Effect.mapError((error) => new CliUpdateError({ reason: error.reason })));
 });

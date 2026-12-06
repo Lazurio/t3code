@@ -79,6 +79,29 @@ it.effect("authenticates each release page up to the last one", () =>
   }),
 );
 
+it.effect("skips draft preview releases when authenticated via env or --github-token", () =>
+  Effect.gen(function* () {
+    const releases = [
+      { tag_name: "v1.2.4-preview.20261207.2", draft: true },
+      { tag_name: "v1.2.4-preview.20261207.1" },
+    ];
+    const httpClient = HttpClient.make((request) =>
+      Effect.succeed(HttpClientResponse.fromWeb(request, Response.json(releases))),
+    );
+    const viaEnv = yield* resolveNewestVersion("preview").pipe(
+      Effect.provideService(HostProcess.Environment, { GH_TOKEN: "gh-token" }),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+    );
+    assert.equal(viaEnv, "1.2.4-preview.20261207.1");
+
+    const viaFlag = yield* resolveNewestVersion("preview", "explicit-token").pipe(
+      Effect.provideService(HostProcess.Environment, {}),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+    );
+    assert.equal(viaFlag, "1.2.4-preview.20261207.1");
+  }),
+);
+
 it.effect("reads the newest version from the update feed file a mirror publishes", () =>
   Effect.gen(function* () {
     const requested: string[] = [];

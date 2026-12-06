@@ -115,18 +115,17 @@ export const resolveNewestReleaseVersion = Effect.fn("cloud.release_index.resolv
       );
       if (releases.length < CLI_RELEASE_INDEX_PAGE_SIZE) break;
     }
+    // Lazurio overlay: only published releases are installable, even when authenticated.
     const version = newestCliReleaseVersion(installable, channel, {
-      includeDrafts: options?.includeDrafts ?? (channel === "preview" && githubToken !== undefined),
+      includeDrafts: options?.includeDrafts ?? false,
     });
     if (version !== undefined) return version;
     if (channel === "preview") {
       return yield* new ReleaseIndexError({
         reason:
-          githubToken === undefined
-            ? options?.retryCommand
-              ? `No published preview release was found. If it's behind auth, run \`${options.retryCommand}\`.`
-              : `No published preview release was found in ${source}.`
-            : `No preview release was found. Make sure your GitHub token has access to ${source}.`,
+          githubToken === undefined && options?.retryCommand
+            ? `No published preview release was found. If it's behind auth, run \`${options.retryCommand}\`.`
+            : `No published preview release was found in ${source}.`,
       });
     }
     return yield* new ReleaseIndexError({

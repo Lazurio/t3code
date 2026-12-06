@@ -90,6 +90,40 @@ it.effect.each([
   }),
 );
 
+it.effect("skips draft preview releases even when authenticated with a GitHub token", () =>
+  Effect.gen(function* () {
+    const previewReleases = {
+      "acme/t3code": [
+        { tag_name: "v0.0.43-preview.20261207.2", draft: true },
+        { tag_name: "v0.0.43-preview.20261207.1" },
+      ],
+    };
+    const fromEnv = yield* resolveNewestReleaseVersion("preview", "acme/t3code").pipe(
+      Effect.provideService(HostProcess.Environment, { GH_TOKEN: "gh-token" }),
+      Effect.provideService(HttpClient.HttpClient, releaseIndexClient(previewReleases)),
+    );
+    expect(fromEnv).toBe("0.0.43-preview.20261207.1");
+
+    const fromOption = yield* resolveNewestReleaseVersion("preview", "acme/t3code", {
+      githubToken: "explicit-token",
+    }).pipe(Effect.provideService(HttpClient.HttpClient, releaseIndexClient(previewReleases)));
+    expect(fromOption).toBe("0.0.43-preview.20261207.1");
+
+    const draftOnly = yield* resolveNewestReleaseVersion("preview", "acme/t3code", {
+      githubToken: "explicit-token",
+    }).pipe(
+      Effect.provideService(
+        HttpClient.HttpClient,
+        releaseIndexClient({
+          "acme/t3code": [{ tag_name: "v0.0.43-preview.20261207.2", draft: true }],
+        }),
+      ),
+      Effect.flip,
+    );
+    expect(draftOnly.message).toBe("No published preview release was found in acme/t3code.");
+  }),
+);
+
 it.effect("compares versions across every page, not just the first hit", () =>
   Effect.gen(function* () {
     // A full first page (.1 plus 99 nightlies) and the higher .2 on page 2,
