@@ -43,6 +43,7 @@ import { ThreadErrorBanner } from "~/components/chat/ThreadErrorBanner";
 import { useChatShortcuts } from "~/components/chat/useChatShortcuts";
 import { Button } from "~/components/ui/button";
 import { Sheet, SheetHeader, SheetPopup, SheetTitle } from "~/components/ui/sheet";
+import { SidebarProvider } from "~/components/ui/sidebar";
 import { Spinner } from "~/components/ui/spinner";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
@@ -1027,7 +1028,12 @@ export function BuddySurfaceLayout({ children }: { readonly children: ReactNode 
       />
       <div className="flex min-h-0 flex-1">
         {dayPane?.shown ? <BuddyDayPane /> : null}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+        {/* T3's routes keep their sidebar parts (the settings nav's menu buttons read
+            useSidebar), but Buddy's window shows no sidebar: the context without its frame
+            (Lazurio/t3code#311). */}
+        <SidebarProvider className="contents">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+        </SidebarProvider>
       </div>
     </div>
   );
