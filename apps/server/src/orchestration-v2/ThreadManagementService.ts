@@ -1134,6 +1134,27 @@ const make = Effect.gen(function* () {
     if (selectedRun === undefined) {
       return { threadId: input.threadId, run: null, timedOut: false };
     }
+    // A queued run promoted into a steer is cancelled before it starts; its
+    // message goes on in the run it joined.
+    const joinedRun = Effect.fnUntraced(function* (
+      runs: ReadonlyArray<OrchestrationV2Run>,
+      run: OrchestrationV2Run,
+    ) {
+      if (run.status !== "cancelled" || run.startedAt !== null) return undefined;
+      const { messages } = yield* getProjectThreadRecords(input, ["messages"], {
+        messageIds: [run.userMessageId],
+      });
+      const runId = messages.find((message) => message.id === run.userMessageId)?.runId;
+      if (runId === null || runId === undefined || runId === run.id) return undefined;
+      const inLoaded = runs.find((candidate) => candidate.id === runId);
+      if (inLoaded !== undefined) return { joined: inLoaded, runs };
+      const { runs: joinedRuns } = yield* getProjectThreadRecords(input, ["runs"], {
+        runIds: [runId],
+        includeRestartContinuations: true,
+      });
+      const foundJoined = joinedRuns.find((candidate) => candidate.id === runId);
+      return foundJoined === undefined ? undefined : { joined: foundJoined, runs: joinedRuns };
+    });
     // A restart cuts a run and continues it as a new run. Follow that chain,
     // so a cut run is not the answer while its continuation is pending.
     // Runs per matching event and is already covered by the waitForThread span.
@@ -1152,7 +1173,17 @@ const make = Effect.gen(function* () {
             found)
           : found;
       targetRunId = current.id;
-      const run = latestRestartContinuation(runs, current);
+      let chainRuns = runs;
+      let run = latestRestartContinuation(chainRuns, current);
+      const visited = new Set<RunId>([run.id]);
+      for (let hops = 0; hops < 16; hops++) {
+        const joined = yield* joinedRun(chainRuns, run);
+        if (joined === undefined) break;
+        chainRuns = joined.runs;
+        run = latestRestartContinuation(chainRuns, joined.joined);
+        if (visited.has(run.id)) break;
+        visited.add(run.id);
+      }
       const pending =
         isTerminalRunStatus(run.status) && (yield* orchestrator.restartContinuationPending(run));
       const owesOutput =
@@ -1233,6 +1264,8 @@ const make = Effect.gen(function* () {
             stored.event.type !== "run.updated" ||
             stored.event.payload.id === targetRunId ||
             (input.runId === undefined && stored.event.payload.ordinal < selectedRun.ordinal) ||
+            // The run a promoted message joined settles under its own id.
+            isTerminalRunStatus(stored.event.payload.status) ||
             stored.event.payload.restartContinuationOfRunId !== undefined,
         ),
       ),

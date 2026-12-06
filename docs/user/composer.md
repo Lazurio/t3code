@@ -38,6 +38,8 @@ See [images and videos](#images-and-videos-in-messages) for previewing and savin
 ## Send while the agent is working
 
 Choose your default follow-up behavior in **Settings → Chat → Follow-up behavior** (per client):
+While the agent waits on your answer to a question or an approval, a steer queues instead, and a queued message you send now (**Send now** or the shortcut below) moves to the front of the queue, so the question stays until you answer it.
+A message you send while the turn is still starting waits in the queue and steers in once the agent starts working, when the agent supports steering. When the send uses Queue, it stays in the queue and sends after the turn.
 
 - **Queue**: Holds the message on the server for the next turn.
 - **Steer**: Injects the message into the running turn (when supported by the agent).
