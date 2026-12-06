@@ -385,7 +385,10 @@ export const make = Effect.gen(function* () {
     const candidates = threads.filter(
       (thread) =>
         (automaticSettlementEnabled || isDelegatedAppThread(thread)) &&
-        isAutoSettlementCandidate(thread, nowMs),
+        isAutoSettlementCandidate(thread, nowMs) &&
+        // A task delegated from a linked environment settles only after it succeeded, so a
+        // failed or interrupted one stays in view (Lazurio/t3code#304).
+        (thread.delegatedFrom == null || thread.status === "completed"),
     );
 
     // Runs per candidate thread, thousands per sweep on busy servers; the sweep owns the span.
