@@ -459,6 +459,8 @@ jobs:
             # in Chat (Lazurio/t3code#298). Beside the fixtures for the same reason as above.
             scripts/scenarios/buddy-stack.ts
             scripts/scenarios/buddy-window-thread-link-opens-chat.e2e.ts
+            # Automations settings open in Buddy's window (Lazurio/t3code#311), on the same stack.
+            scripts/scenarios/buddy-window-settings-open.e2e.ts
             # On the same stack, a message to approve on Buddy's Control Plane shows its whole
             # wording; the form is the stored record a publish leaves.
             scripts/scenarios/control-plane-message-shows-whole-wording.e2e.ts
