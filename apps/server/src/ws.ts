@@ -254,6 +254,7 @@ import * as ProjectService from "./project/ProjectService.ts";
 import { threadWorkspaceRoot } from "./project/threadWorkspaceRoot.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "./project/ThreadWorkspaceService.ts";
+import * as LazurioActingSenders from "./lazurio/actingSenders.ts";
 import { managedFolderClientConfig } from "./lazurio/managedFolder.ts";
 import * as LazurioProviderSignIn from "./lazurio/providerSignIn.ts";
 import { mutateProjectWithClone } from "./project/ProjectMutation.ts";
@@ -2207,7 +2208,11 @@ export const layerWsRpc = (
                             currentSession.scopes.includes(AuthProvidersManageScope),
                         },
                       )
-                  ).pipe(Effect.provide(intakeContext)),
+                  ).pipe(
+                    Effect.provide(intakeContext),
+                    // Lazurio overlay (root decision 0210): a session acting as Buddy marks them.
+                    LazurioActingSenders.actingAs(currentSession),
+                  ),
                 )
                 .pipe(
                   Effect.tap((result) =>

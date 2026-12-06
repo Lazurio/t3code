@@ -79,6 +79,7 @@ import {
   type RememberedTimelinePosition,
   rememberTimelinePosition,
 } from "./timelineScrollAnchoring";
+import { useLazurioActingSenderRows } from "../../lazurio/LazurioActingSender";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { type AssistantCitationRequest } from "./AssistantCitationSource";
@@ -726,7 +727,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  const rows = useStableRows(rawRows, listIdentityKey);
+  // Lazurio (root decision 0210): Delegace's wake is not shown, and an agent's message waits until
+  // the server says who sent it.
+  const rows = useLazurioActingSenderRows(
+    useStableRows(rawRows, listIdentityKey),
+    parseScopedThreadKey(listIdentityKey),
+  );
   const matchedApprovalRequestIds = new Set<string>();
   for (const row of pendingApprovalRequestIds.size > 0 ? rows : []) {
     const entries =

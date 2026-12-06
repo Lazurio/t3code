@@ -60,6 +60,7 @@ import { environmentPresentations } from "../../state/presentation";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentQuerySelector } from "../../state/query";
+import { LazurioActingSenderMark } from "../../lazurio/LazurioActingSender";
 import { workEntryDisplayLabel, workEntryReadOutput } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
 import type { MessageResolver } from "~/i18n/messages";
@@ -778,6 +779,11 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
           !toolIconAcceptsTint(entryToolIcon) ? (
             <XIcon aria-hidden className={cn("size-3 shrink-0", failedToolIconClassName)} />
           ) : null}
+          <LazurioActingSenderMark
+            environmentId={ctx.activeThreadEnvironmentId}
+            threadId={threadRef?.threadId}
+            item={workEntry.projectedItem?.item}
+          />
           {canExpandProjectedItem ? (
             <span
               className={cn(

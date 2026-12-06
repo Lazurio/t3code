@@ -118,6 +118,7 @@ import * as McpServerIcons from "./mcp/McpServerIcons.ts";
 import * as McpSignInNotices from "./mcp/McpSignInNotices.ts";
 import * as McpGatewayHttp from "./mcp/McpGatewayHttp.ts";
 import * as PreviewAutomationBroker from "./mcp/PreviewAutomationBroker.ts";
+import { withAgentCliRequestNamespace } from "./lazurio/agentCliRequests.ts";
 import * as LazurioManagedFolder from "./lazurio/managedFolderGuards.ts";
 import * as LazurioOverlay from "./lazurio/overlay.ts";
 import * as DeviceService from "./device/DeviceService.ts";
@@ -970,7 +971,7 @@ const layerMakeRoutes = Layer.mergeAll(
   // Lazurio overlay (Lazurio/t3code#200): the preview list and close see the threads' strips.
   LazurioOverlay.withEnvironmentBrowserTabs(McpHttpServer.layer).pipe(
     Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
-    Layer.provide(McpOAuth.layerMcpClientAuthenticator),
+    Layer.provide(withAgentCliRequestNamespace(McpOAuth.layerMcpClientAuthenticator)),
     Layer.provide(ProjectionStoreV2.layer),
   ),
   // Follows delegated tasks running in linked environments, including after a restart.

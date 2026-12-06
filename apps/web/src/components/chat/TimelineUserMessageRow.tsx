@@ -66,6 +66,7 @@ import { GuestMessageName, guestBubbleClassName } from "./guestMessageStyle";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { promptLinkFor } from "../promptLinks/copyPromptLink";
 import { usePromptLinksOffered } from "../../lazurio/managedPromptLinks";
+import { LazurioActingSenderLabel } from "../../lazurio/LazurioActingSender";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { formatBytes } from "../../lib/formatBytes";
 import {
@@ -453,7 +454,7 @@ export function useScheduledTaskTitle(
 
 export function FoldedMessageHeader(props: {
   icon: LucideIcon;
-  label: string;
+  label: ReactNode;
   /** A generic label (not a thread title) never truncates, whatever its length in the UI language. */
   fitLabel?: boolean;
   summary: string;
@@ -1024,7 +1025,16 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         {folded ? (
           <FoldedMessageHeader
             icon={MessagesSquareIcon}
-            label={senderLabel}
+            label={
+              // Lazurio (root decision 0210): „Buddy za <user>“ where it was Buddy.
+              <LazurioActingSenderLabel
+                environmentId={ctx.activeThreadEnvironmentId}
+                threadId={ctx.threadRef?.threadId}
+                message={row.message}
+              >
+                {senderLabel}
+              </LazurioActingSenderLabel>
+            }
             fitLabel={!senderTitle}
             summary={foldSummary}
             expanded={expanded}

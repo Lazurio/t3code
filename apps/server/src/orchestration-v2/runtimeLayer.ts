@@ -23,6 +23,7 @@ import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.t
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
 import * as LazurioManagedFolder from "../lazurio/managedFolderGuards.ts";
+import * as LazurioActingSenders from "../lazurio/actingSenders.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
@@ -249,7 +250,10 @@ const layerRunFinalizationServiceProvided = RunFinalizationService.layer.pipe(
   Layer.provide(Layer.merge(layerCheckpointCaptureServiceProvided, ProjectionStore.layer)),
 );
 
-const layerOrchestratorProvided = LazurioManagedFolder.guardCommands(Orchestrator.layer).pipe(
+// Lazurio overlay (root decision 0210): the record of who acted keeps only what the guards let through.
+const layerOrchestratorProvided = LazurioActingSenders.recordSteps(
+  LazurioManagedFolder.guardCommands(Orchestrator.layer),
+).pipe(
   Layer.provide(
     Layer.mergeAll(
       layerCheckpointServiceProvided,

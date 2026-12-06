@@ -1,8 +1,8 @@
 /**
- * Lazurio overlay (root decision 0210, addendum 3): how the agent commands reach this Environment's
- * T3 server as its owner. Each command issues its own in-memory sessions from the T3 home (the
- * Environment is the boundary, 0172) and revokes them at exit; thread work goes through `/mcp` with
- * the full-access ceiling, and only what no MCP tool does uses the person's client surface.
+ * Lazurio overlay (root decision 0210, addendum 3): the agent commands reach this Environment's T3
+ * server as its owner with in-memory sessions from the T3 home (0172), revoked at exit: `/mcp` with
+ * the full-access ceiling, else the person's client surface. Both carry the acting sender the
+ * environment names (`T3CODE_ACTING_SENDER`, actingSender.ts).
  */
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import {
@@ -36,7 +36,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { GlobalFlag } from "effect/cli";
-import { FetchHttpClient } from "effect/http";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
@@ -47,6 +47,7 @@ import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { mcpToolSession } from "../mcp/AcpMcpStdioBridge.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
+import { actingSenderFromEnvironment } from "./actingSender.ts";
 
 /** Exit codes of the agent commands; `docs/user/agent-cli.md` documents them. */
 export const AGENT_CLI_EXIT_CODES = {
@@ -116,7 +117,8 @@ const requestFailed = (cause: unknown) =>
 
 /** One command's sessions live this long unless it revokes them first, as it does on exit. */
 export const AGENT_CLI_SESSION_TTL = Duration.minutes(10);
-const SESSION_LABEL = "t3 agent cli";
+/** The label of every session an agent command issues. */
+export const AGENT_CLI_SESSION_LABEL = "t3 agent cli";
 const SOCKET_OPEN_TIMEOUT = "15 seconds";
 /** The scopes of the person's client surface this needs: reading threads and deciding requests. */
 const OWNER_SCOPES = [AuthOrchestrationReadScope, AuthOrchestrationOperateScope];
@@ -182,6 +184,14 @@ export interface AgentCliConnection {
   readonly dispatch: (
     command: OrchestrationV2Command,
   ) => Effect.Effect<{ readonly sequence: number }, AgentCliFailure>;
+  /**
+   * POST JSON to one of the overlay's routes as the person's client surface, and read its answer.
+   * Every status comes back; the command decides what each one means.
+   */
+  readonly postRoute: (
+    route: string,
+    body: unknown,
+  ) => Effect.Effect<{ readonly status: number; readonly body: unknown }, AgentCliFailure>;
   /** The live thread list, as the sidebar follows it. */
   readonly subscribeShell: (
     input: OrchestrationV2SubscribeShellInput,
@@ -206,6 +216,12 @@ export const withAgentCliConnection = Effect.fn("LazurioAgentCli.withConnection"
   use: (connection: AgentCliConnection) => Effect.Effect<A, E, R>,
   options?: { readonly sessionTtl?: Duration.Duration },
 ) {
+  // Read first, so an environment that names no valid sender fails before anything is read.
+  const actingSender = Option.getOrUndefined(
+    yield* actingSenderFromEnvironment.pipe(
+      Effect.mapError((error) => agentCliFailure("invalid_request", error.message)),
+    ),
+  );
   const logLevel = yield* GlobalFlag.LogLevel;
   // Quiet, since logs would go to standard output, where every agent command prints its result.
   const config = yield* resolveCliAuthConfig(flags, logLevel, { quietLogs: true });
@@ -230,7 +246,12 @@ export const withAgentCliConnection = Effect.fn("LazurioAgentCli.withConnection"
     const issue = (input: Parameters<typeof auth.issueSession>[0]) =>
       Effect.acquireRelease(
         auth
-          .issueSession({ ...input, ttl, label: SESSION_LABEL })
+          .issueSession({
+            ...input,
+            ttl,
+            label: AGENT_CLI_SESSION_LABEL,
+            ...(actingSender === undefined ? {} : { actingSender }),
+          })
           .pipe(
             Effect.mapError((cause) =>
               agentCliFailure(
@@ -259,6 +280,7 @@ export const withAgentCliConnection = Effect.fn("LazurioAgentCli.withConnection"
     );
     const ownerToken = yield* lazily(issue({ scopes: OWNER_SCOPES }));
     const http = yield* makeOwnerHttpClient(origin);
+    const httpClient = yield* HttpClient.HttpClient;
     const ownerHeaders = ownerToken.pipe(
       Effect.map(
         (token) =>
@@ -357,6 +379,28 @@ export const withAgentCliConnection = Effect.fn("LazurioAgentCli.withConnection"
                 ? agentCliFailure("orchestration_error", messageOf(cause))
                 : requestFailed(cause),
           ),
+        ),
+      postRoute: (route, body) =>
+        ownerToken.pipe(
+          Effect.flatMap((token) =>
+            httpClient
+              .execute(
+                HttpClientRequest.post(new URL(route, origin)).pipe(
+                  HttpClientRequest.bearerToken(token),
+                  HttpClientRequest.bodyJsonUnsafe(body),
+                ),
+              )
+              .pipe(
+                Effect.flatMap((response) =>
+                  Effect.map(response.text, (text) => ({ status: response.status, text })),
+                ),
+                Effect.mapError(requestFailed),
+              ),
+          ),
+          Effect.map(({ status, text }) => ({
+            status,
+            body: Option.getOrUndefined(decodeJson(text)),
+          })),
         ),
       subscribeShell: (input) =>
         Stream.unwrap(
