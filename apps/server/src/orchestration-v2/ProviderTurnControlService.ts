@@ -1,4 +1,4 @@
-import { projectComposerContextForProvider as projectLazurioComposerContextForProvider } from "../lazurio/buddyPrompt.ts";
+import { providerProjection as lazurioProviderProjection } from "../lazurio/buddyPrompt.ts";
 import {
   MessageId,
   type ModelSelection,
@@ -8,7 +8,6 @@ import {
   ProviderTurnId,
   RunAttemptId,
   ThreadId,
-  withMessageSenderNote,
 } from "@t3tools/contracts";
 import type * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
@@ -125,6 +124,7 @@ export const layer: Layer.Layer<
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
     const mcpAppModelContext = yield* McpAppModelContext.McpAppModelContext;
+    const projectProviderText = yield* lazurioProviderProjection;
 
     const load = Effect.fn("ProviderTurnControlService.load")(function* (input: {
       readonly threadId: ThreadId;
@@ -464,13 +464,11 @@ export const layer: Layer.Layer<
               ...(appContext.length === 0 ? {} : { appContext }),
               message: {
                 messageId: message.id,
-                text: withMessageSenderNote(
+                text: yield* projectProviderText({
+                  text: message.text,
+                  records: message.context?.records ?? [],
                   message,
-                  projectLazurioComposerContextForProvider({
-                    text: message.text,
-                    records: message.context?.records ?? [],
-                  }),
-                ),
+                }),
                 attachments: message.attachments,
                 createdBy: message.createdBy,
                 creationSource: message.creationSource,

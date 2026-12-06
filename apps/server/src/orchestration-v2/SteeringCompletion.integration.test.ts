@@ -448,7 +448,14 @@ it.effect.each(
       assert.equal(started.length, 2);
       assert.equal(started[1]?.message.messageId, messageId);
       if (mailbox) assert.include(started[1]?.message.text ?? "", String(taskId));
-      else assert.equal(started[1]?.message.text, "fix the popover");
+      // Lazurio overlay: a question's wake is T3's own notice, and says so.
+      else
+        assert.equal(
+          started[1]?.message.text,
+          question
+            ? `<message_origin>Sent by T3 Code itself about delegated task ${taskId}, not typed by the user.</message_origin>\n\nfix the popover`
+            : "fix the popover",
+        );
       assert.deepEqual(started[1]?.message.attachments, [
         {
           type: "image",
@@ -799,9 +806,14 @@ it.effect.each([
         });
         yield* worker.drain();
         const after = yield* orchestrator.getThreadProjection(threadId);
+        // Lazurio overlay: T3's own notice says T3 sent it.
+        const fromT3 =
+          notice === "delegated task question"
+            ? "<message_origin>Sent by T3 Code itself about delegated task task:question, not typed by the user.</message_origin>\n\n"
+            : "<message_origin>Sent by T3 Code itself as a command notice, not typed by the user.</message_origin>\n\n";
         assert.deepEqual(
           steered,
-          steers ? [`${notification.summary}\nexit 0: built 12 files`] : [],
+          steers ? [`${fromT3}${notification.summary}\nexit 0: built 12 files`] : [],
         );
         assert.lengthOf(started, 1);
         assert.equal(
@@ -1263,7 +1275,7 @@ it.effect.each([
           steered,
           steers
             ? [
-                "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]\n\nsent while starting",
+                "<message_origin>Sent through T3 Code's tools by an agent outside T3 threads, not from a T3 Code client.</message_origin>\n\nsent while starting",
               ]
             : [],
         );
@@ -3886,7 +3898,7 @@ it.effect("replays an accepted steer after its target turn completes", () =>
       assert.equal(fresh._tag, "ThreadManagementNoSteerableRunError");
       yield* worker.drain();
       assert.deepEqual(steered, [
-        `[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]\n\n${input.text}`,
+        `<message_origin>Sent through T3 Code's tools by an agent outside T3 threads, not from a T3 Code client.</message_origin>\n\n${input.text}`,
       ]);
       assert.lengthOf(started, 1);
     }).pipe(

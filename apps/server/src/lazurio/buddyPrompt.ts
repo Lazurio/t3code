@@ -8,8 +8,11 @@ import {
   projectComposerContextForProvider as projectUpstream,
   replaceComposerContextReferences,
 } from "@t3tools/shared/composerContextReferences";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+
+import { MessageClients, type MessageOriginFields, messageOriginLine } from "./messageClients.ts";
 
 /** The composer record of the page Buddy is asked from. */
 const LAZURIO_PAGE_CONTEXT_KIND = "lazurio-page";
@@ -118,13 +121,38 @@ export function buddyProviderText(input: {
     .join("\n\n");
 }
 
-/**
- * The text a provider turn gets for a message: Buddy's projection when the message carries a
- * page record (which only Buddy's window adds, on any provider), else upstream's projection.
- */
-export function projectComposerContextForProvider(input: {
+const LEADING_COMMAND = /^\s*(?:\/|\p{Sc}[a-zA-Z0-9:_-]*[a-zA-Z])/u;
+
+interface ProviderProjectionInput {
   readonly text: string;
   readonly records: ReadonlyArray<ComposerContextRecord>;
-}): string {
-  return input.records.some(isPageRecord) ? buddyProviderText(input) : projectUpstream(input);
+  /** The message the text is, for the line saying where it came from. */
+  readonly message?: MessageOriginFields;
 }
+
+/**
+ * The text a provider turn gets for a message: Buddy's projection when the message carries a
+ * page record (which only Buddy's window adds, on any provider); for every other, upstream's
+ * after a line saying where the message came from.
+ */
+export const projectComposerContextForProvider = Effect.fn(
+  "LazurioBuddyPrompt.projectComposerContextForProvider",
+)(function* (input: ProviderProjectionInput) {
+  if (input.records.some(isPageRecord)) return buddyProviderText(input);
+  const text = projectUpstream(input);
+  // Providers parse slash commands and skill mentions (`$skill`) from the start of a prompt.
+  if (input.message === undefined || LEADING_COMMAND.test(text)) return text;
+  const clients = yield* MessageClients;
+  const line = messageOriginLine(input.message, yield* clients.clientOf(input.message.id));
+  return line === null ? text : `${line}\n\n${text}`;
+});
+
+/**
+ * The projection with the server's marks of where messages came from, taken where a turn service
+ * is built: its turns run on the effect worker, which does not carry the store.
+ */
+export const providerProjection = Effect.gen(function* () {
+  const clients = yield* MessageClients;
+  return (input: ProviderProjectionInput) =>
+    projectComposerContextForProvider(input).pipe(Effect.provideService(MessageClients, clients));
+});

@@ -1,13 +1,16 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { ComposerContextRecord } from "@t3tools/contracts";
 import { projectComposerContextForProvider as projectUpstream } from "@t3tools/shared/composerContextReferences";
+import * as Effect from "effect/Effect";
 
 import {
   buddyProviderText,
   type LazurioPageContext,
   lazurioPageContextBlock,
   projectComposerContextForProvider,
+  providerProjection,
 } from "./buddyPrompt.ts";
+import * as MessageClients from "./messageClients.ts";
 
 const workPage: LazurioPageContext = {
   v: 1,
@@ -137,18 +140,46 @@ describe("Buddy's projection of a message", () => {
 });
 
 describe("the projection a provider turn gets", () => {
-  it("is Buddy's for a message with a page record on any provider", () => {
-    const input = {
-      text: `Co tu vidíte? ${pageLink()}`,
-      records: [pageRecord(workPage)],
-    };
-    const text = projectComposerContextForProvider(input);
-    assert.strictEqual(text, buddyProviderText(input));
-    assert.include(text, "Kontext stránky");
+  const input = {
+    text: `Co tu vidíte? ${pageLink()}`,
+    records: [pageRecord(workPage)],
+  };
+
+  it.effect("is Buddy's for a message with a page record on any provider", () =>
+    Effect.gen(function* () {
+      const text = yield* projectComposerContextForProvider(input);
+      assert.strictEqual(text, buddyProviderText(input));
+      assert.include(text, "Kontext stránky");
+    }),
+  );
+
+  it.effect("is upstream's for a message without a page record", () =>
+    Effect.gen(function* () {
+      const plain = { text: "Ahoj", records: [] };
+      assert.strictEqual(yield* projectComposerContextForProvider(plain), projectUpstream(plain));
+    }),
+  );
+
+  const message = { id: "message-1", role: "user", createdBy: "user", creationSource: "web" };
+  const web = { surface: "web", deviceType: "desktop" } as const;
+  const markedFromWeb = Effect.gen(function* () {
+    yield* (yield* MessageClients.MessageClients).record(message.id, web);
+    return yield* providerProjection;
   });
 
-  it("is upstream's for a message without a page record", () => {
-    const plain = { text: "Ahoj", records: [] };
-    assert.strictEqual(projectComposerContextForProvider(plain), projectUpstream(plain));
-  });
+  it.effect("opens with where the message came from, except for page records and leading commands", () =>
+    Effect.gen(function* () {
+      const project = yield* markedFromWeb;
+      const plain = { text: "Run the tests.", records: [] };
+      const text = yield* project({ ...plain, message });
+      assert.strictEqual(
+        text,
+        `${MessageClients.messageOriginLine(message, web)}\n\n${projectUpstream(plain)}`,
+      );
+      assert.strictEqual(yield* project({ ...input, message }), buddyProviderText(input));
+      // Native slash commands and skill mentions work only at the start of the prompt.
+      assert.strictEqual(yield* project({ text: "/compact", records: [], message }), "/compact");
+      assert.strictEqual(yield* project({ text: "$deploy now", records: [], message }), "$deploy now");
+    }).pipe(Effect.provide(MessageClients.layer)),
+  );
 });

@@ -24,6 +24,7 @@ import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
 import * as LazurioManagedFolder from "../lazurio/managedFolderGuards.ts";
 import * as LazurioActingSenders from "../lazurio/actingSenders.ts";
+import * as LazurioMessageClients from "../lazurio/messageClients.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
@@ -204,6 +205,8 @@ const layerProviderTurnStartServiceProvided = ProviderTurnStartService.layer.pip
       layerRuntimePolicyProvided,
       TurnItemPositionStore.layer,
       layerThreadWorktreeRestore,
+      // Lazurio overlay: the store of where messages came from.
+      LazurioMessageClients.layer,
     ),
   ),
 );
@@ -215,6 +218,8 @@ const layerProviderTurnControlServiceProvided = ProviderTurnControlService.layer
       McpAppModelContext.layer,
       ProjectionStore.layer,
       layerProviderSessionManagerProvided,
+      // Lazurio overlay: the store of where messages came from.
+      LazurioMessageClients.layer,
     ),
   ),
 );
@@ -250,9 +255,11 @@ const layerRunFinalizationServiceProvided = RunFinalizationService.layer.pipe(
   Layer.provide(Layer.merge(layerCheckpointCaptureServiceProvided, ProjectionStore.layer)),
 );
 
-// Lazurio overlay (root decision 0210): the record of who acted keeps only what the guards let through.
+// Lazurio overlay: the record of who acted keeps only what the guards let through. The mark of
+// a client's message wraps upstream directly: a turn waits for it, so nothing may run between the
+// commit and the mark.
 const layerOrchestratorProvided = LazurioActingSenders.recordSteps(
-  LazurioManagedFolder.guardCommands(Orchestrator.layer),
+  LazurioManagedFolder.guardCommands(LazurioMessageClients.recordClients(Orchestrator.layer)),
 ).pipe(
   Layer.provide(
     Layer.mergeAll(

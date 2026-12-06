@@ -417,6 +417,7 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
               attempt: projection.attempts[0],
               message: {
                 id: MessageId.make("message:steer-app-context"),
+                role: "user",
                 text: "What did the app report?",
                 attachments: [],
                 createdBy: "agent",
@@ -464,7 +465,7 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
     assert.equal(steered.length, 1);
     assert.equal(
       steered[0]!.message.text,
-      '[T3 Code: the agent in T3 thread "thread:steer-sender" sent this message, not the user.]\n\nWhat did the app report?',
+      "<message_origin>Sent by the agent of T3 thread thread:steer-sender in this environment, not typed by the user.</message_origin>\n\nWhat did the app report?",
     );
     assert.deepEqual("appContext" in steered[0]! ? steered[0].appContext : undefined, [
       {
