@@ -439,6 +439,9 @@ describe("with the shell's element", () => {
     expect(screen.container.querySelector(NEW_TAB_ELEMENT)).toBeNull();
     const offer = screen.getByRole("button", { name: "Open Buddy in a new tab" });
     await expect.element(offer).toBeVisible();
+    // Nová karta's tools are not shown, so their letters run nothing.
+    await pressLetter("t");
+    expect(panel().surfaces).toEqual([]);
     using open = vi.spyOn(window, "open").mockReturnValue(null);
     await offer.click();
     expect(open).toHaveBeenCalledWith(window.location.href, "_blank", "noopener");
