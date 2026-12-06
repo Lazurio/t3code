@@ -149,7 +149,7 @@ const commandRefusal = (
   state: {
     readonly isFolderProject: (projectId: ProjectId) => Effect.Effect<boolean>;
     readonly isInFolderRoot: (threadId: ThreadId) => Effect.Effect<boolean>;
-    /** Whether the thread is in Buddy's project; null when that could not be read. */
+    /** Whether Buddy's project keeps the thread; null when that could not be read. */
     readonly isBuddyThread: (threadId: ThreadId) => Effect.Effect<boolean | null>;
   },
 ): Effect.Effect<string | null> => {
@@ -179,6 +179,7 @@ const commandRefusal = (
     case "thread.fork":
       return unless(state.isInFolderRoot(command.sourceThreadId), threadElsewhere);
     // An archived or deleted Buddy thread would leave the tasks it runs elsewhere listed in Chat.
+    // A side chat is its person's aside to one of them, closed and deleted like any other.
     case "thread.archive":
       return Effect.map(state.isBuddyThread(command.threadId), buddyRefusal);
     case "thread.delete":
@@ -239,7 +240,7 @@ export const guardCommands = <E, R>(live: Layer.Layer<Orchestrator.OrchestratorV
           ? Effect.succeed(false)
           : orchestrator.getThreadShell(threadId).pipe(
               Effect.flatMap((thread) =>
-                thread === null
+                thread === null || thread.lineage.sideChat === true
                   ? Effect.succeed(false)
                   : projects
                       .get(thread.projectId)
