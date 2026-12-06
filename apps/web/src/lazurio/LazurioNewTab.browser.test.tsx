@@ -106,7 +106,15 @@ function inView(answer: ThreadTabsSnapshot | null = snapshot) {
 
 /** Upstream's strip of an open panel as the store has it now, with upstream's "+" actions;
  * Terminal opens a terminal. */
-function strip(onAddDevice: () => void = noop, onAddSideChat?: () => Promise<boolean>) {
+function strip(
+  onAddDevice: () => void = noop,
+  onAddSideChat?: () => Promise<boolean>,
+  options?: {
+    readonly filesAvailable?: boolean;
+    readonly onAddFiles?: () => void;
+    readonly browserAvailable?: boolean;
+  },
+) {
   const state = panel();
   return (
     <RightPanelTabs
@@ -141,14 +149,14 @@ function strip(onAddDevice: () => void = noop, onAddSideChat?: () => Promise<boo
       onAddPullRequest={noop}
       onAddPullRequests={noop}
       onAddDiff={noop}
-      onAddFiles={noop}
+      onAddFiles={options?.onAddFiles ?? noop}
       onAddDevice={onAddDevice}
       onAddSideChat={onAddSideChat}
       sideChatAvailable={onAddSideChat !== undefined}
-      browserAvailable={false}
+      browserAvailable={options?.browserAvailable ?? false}
       terminalAvailable
       diffAvailable={false}
-      filesAvailable={false}
+      filesAvailable={options?.filesAvailable ?? false}
       pullRequestAvailable={false}
       pullRequestsAvailable={false}
       deviceAvailable
@@ -453,5 +461,50 @@ describe("with the shell's element", () => {
     await expect
       .element(screen.getByRole("button", { name: "Open Buddy in a new tab" }))
       .toBeVisible();
+  });
+
+  it("runs tools by click and by letter when RightPanelTabs renders a non-English locale", async () => {
+    using _page = await setup();
+    inView();
+    const newTab = newTabSurface();
+    const onAddDevice = vi.fn();
+    const onAddFiles = vi.fn(() =>
+      setPanel({
+        isOpen: true,
+        activeSurfaceId: files.id,
+        surfaces: [...panel().surfaces, files],
+      }),
+    );
+    setPanel({ isOpen: true, activeSurfaceId: newTab.id, surfaces: [newTab] });
+    await using screen = await render(
+      strip(onAddDevice, undefined, {
+        browserAvailable: true,
+        filesAvailable: true,
+        onAddFiles,
+      }),
+      { locale: "de" },
+    );
+    const element = screen.container.querySelector(NEW_TAB_ELEMENT);
+    const tools = JSON.parse(element?.getAttribute("tools") ?? "[]") as ReadonlyArray<{
+      readonly id: string;
+      readonly label: string;
+      readonly key: string;
+    }>;
+    // Stable English ids stay intact while labels are localized in German.
+    expect(tools).toEqual([
+      { id: "terminal", label: "Terminal", key: "T", icon: "terminal" },
+      { id: "files", label: "Dateien", key: "F", icon: "files" },
+      { id: "device", label: "Gerät", key: "M", icon: "device" },
+    ]);
+
+    // Letter entry point: pressing the localized Device tool's letter runs onAddDevice.
+    await pressLetter("m");
+    expect(onAddDevice).toHaveBeenCalledTimes(1);
+
+    // Click entry point: choosing the localized Files tool by its stable id replaces Nová karta.
+    await choose(screen.container, { kind: "tool", id: "files" });
+    expect(onAddFiles).toHaveBeenCalledTimes(1);
+    expect(panel().surfaces.map((surface) => surface.id)).toEqual(["files"]);
+    expect(panel().activeSurfaceId).toBe("files");
   });
 });

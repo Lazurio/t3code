@@ -45,6 +45,18 @@ describe("Nová karta's tools", () => {
     expect(new Set(tools.map((tool) => tool.key.toLowerCase())).size).toBe(tools.length);
   });
 
+  it("derives stable English tool ids from action.key while preserving translated labels", () => {
+    const tools = newTabTools([
+      { key: "Browser", label: "Webbrowser", shortcut: "B", available: true, onClick: () => {} },
+      { key: "Files", label: "Dateien", shortcut: "F", available: true, onClick: () => {} },
+      { key: "Device", label: "Gerät", shortcut: "M", available: true, onClick: () => {} },
+    ]);
+    expect(tools).toEqual([
+      { id: "files", label: "Dateien", key: "F", icon: "files" },
+      { id: "device", label: "Gerät", key: "M", icon: "device" },
+    ]);
+  });
+
   it("take only the element's choices", () => {
     expect(parseNewTabChoice({ kind: "tool", id: "terminal" })).toEqual({
       kind: "tool",

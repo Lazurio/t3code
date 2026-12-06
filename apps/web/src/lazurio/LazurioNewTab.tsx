@@ -132,7 +132,10 @@ let publishedActions: ReadonlyArray<SurfaceAction> = [];
  */
 function runTool(threadRef: ScopedThreadRef, newTabId: string | null, id: string): void {
   const action = publishedActions.find(
-    (entry) => entry.available && entry.label !== "Browser" && toolId(entry.label) === id,
+    (entry) =>
+      entry.available &&
+      (entry.key ?? entry.label) !== "Browser" &&
+      toolId(entry.key ?? entry.label) === id,
   );
   if (action === undefined) return;
   const before = panelOf(threadRef).surfaces;
@@ -189,7 +192,12 @@ const sameTools = (left: readonly NewTabTool[], right: readonly NewTabTool[]) =>
   left.length === right.length &&
   left.every((tool, index) => {
     const other = right[index];
-    return other !== undefined && other.id === tool.id && other.key === tool.key;
+    return (
+      other !== undefined &&
+      other.id === tool.id &&
+      other.label === tool.label &&
+      other.key === tool.key
+    );
   });
 
 /** The thread or draft in view while the server keeps its tabs, else null. */
