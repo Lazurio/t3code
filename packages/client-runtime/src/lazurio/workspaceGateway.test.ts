@@ -125,7 +125,10 @@ const pairAndConnect = Effect.gen(function* () {
     host: HOST,
     pairingCode: "pairing-token",
   });
-  if (registration._tag !== "BearerConnectionRegistration") {
+  if (
+    registration._tag !== "BearerConnectionRegistration" ||
+    registration.credential._tag !== "BearerConnectionCredential"
+  ) {
     return yield* Effect.die(`unexpected registration ${registration._tag}`);
   }
   const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
