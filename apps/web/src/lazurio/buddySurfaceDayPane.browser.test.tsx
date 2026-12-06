@@ -5,6 +5,7 @@ import "~/index.css";
 
 import { render } from "../../test/render";
 import { ComposerSurface, composerMainSurfaceClassName } from "../components/chat/ComposerSurface";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../components/ui/sidebar";
 import { BuddySurfaceLayout } from "./BuddySurface";
 
 vi.mock(import("./useBuddyFrame"), async (original) => ({
@@ -61,6 +62,22 @@ describe("the day pane in Buddy's window", () => {
     expect(dayPane()).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Show days" }));
     await vi.waitFor(() => expect(dayPane()).not.toBeNull());
+  });
+});
+
+describe("T3's routes in Buddy's window", () => {
+  it("renders the settings nav, whose menu buttons read the sidebar context (#311)", async () => {
+    await page.viewport(1280, 800);
+    await using screen = await render(
+      <BuddySurfaceLayout>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton>Automations</SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </BuddySurfaceLayout>,
+    );
+    await expect.element(screen.getByRole("button", { name: "Automations" })).toBeVisible();
   });
 });
 
