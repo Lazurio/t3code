@@ -1,0 +1,25 @@
+/*
+ * Lazurio T3 Code (plan LZD-0051): on a phone the Control Plane's page gets the panel's height.
+ * In Buddy's window, while the panel shows the Control Plane, the attachment's
+ * "Attachment > Control Plane" row goes; the tab bar stays to switch, close and add surfaces.
+ */
+
+@media (max-width: 639px) {
+  [data-lazurio-buddy-surface]
+    [data-right-panel-surface-content]:has(iframe[title="Control Plane"])
+    [data-surface-subheader] {
+    display: none;
+  }
+}
+
+/*
+ * The Control Plane form (C7) has no file behind it, so the attachment's row and its source view go
+ * at every width; its bar with "Co se odešle" and "Potvrdit" stays above the phone's home bar.
+ */
+[data-right-panel-surface-content]:has([data-lazurio-control-plane-form]) [data-surface-subheader] {
+  display: none;
+}
+
+[data-lazurio-control-plane-bar] {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}

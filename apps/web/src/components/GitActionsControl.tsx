@@ -1573,7 +1573,12 @@ function CheckoutGitActionsControl({
     </>
   );
 
-  if (!gitCwd || serverConfig?.lazurioFolder === gitCwd) return null;
+  if (
+    !gitCwd ||
+    serverConfig?.lazurioFolder === gitCwd ||
+    serverConfig?.lazurioBuddyFolder === gitCwd
+  )
+    return null;
 
   return (
     <>

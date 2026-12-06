@@ -21,10 +21,15 @@ import {
   useVisibleThreadShells,
 } from "../state/entities";
 import { useEnvironments } from "../state/environments";
+import { BuddySurfaceIndex, useBuddySurfaceMode } from "../lazurio/BuddySurface";
 
 function ChatIndexRouteView() {
   const { authGateState } = Route.useRouteContext();
   const { environments, isReady } = useEnvironments();
+  // Lazurio overlay: Buddy's window opens Buddy's thread.
+  const buddySurface = useBuddySurfaceMode();
+  if (buddySurface === null) return null;
+  if (buddySurface) return <BuddySurfaceIndex />;
 
   if (authGateState.status === "hosted-static") {
     if (!isReady) return null;

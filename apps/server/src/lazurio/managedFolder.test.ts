@@ -98,4 +98,34 @@ it("gives clients the managed Folder and the tools page only when they are set",
     }),
     { lazurioFolder: folder, lazurioToolsUrl: "https://launchpad.example.test/tools" },
   );
+  // Chat's origin goes only with Buddy's window, which opens other threads there.
+  const chat = new URL("https://t3code.example.test");
+  assert.deepStrictEqual(
+    managedFolderClientConfig({ lazurioFolder: folder, externalOrigin: chat }),
+    { lazurioFolder: folder },
+  );
+  assert.deepStrictEqual(
+    managedFolderClientConfig({
+      lazurioFolder: folder,
+      lazurioBuddyFolder: `${folder}/Buddy`,
+      lazurioBuddyOrigin: "https://buddy.example.test",
+      externalOrigin: chat,
+    }),
+    {
+      lazurioFolder: folder,
+      lazurioBuddyFolder: `${folder}/Buddy`,
+      lazurioBuddyOrigin: "https://buddy.example.test",
+      lazurioChatOrigin: "https://t3code.example.test",
+    },
+  );
+  // A dev server's Chat is its dev URL.
+  assert.strictEqual(
+    managedFolderClientConfig({
+      lazurioFolder: folder,
+      lazurioBuddyFolder: `${folder}/Buddy`,
+      lazurioBuddyOrigin: "http://127.0.0.1:5733",
+      devUrl: new URL("http://localhost:5733/"),
+    }).lazurioChatOrigin,
+    "http://localhost:5733",
+  );
 });

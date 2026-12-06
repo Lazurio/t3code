@@ -968,8 +968,11 @@ const layerMakeRoutes = Layer.mergeAll(
       ),
     ),
   ),
-  // Lazurio overlay (Lazurio/t3code#200): the preview list and close see the threads' strips.
-  LazurioOverlay.withEnvironmentBrowserTabs(McpHttpServer.layer).pipe(
+  // Lazurio overlay (Lazurio/t3code#200): the preview list and close see the threads' strips,
+  // and Buddy's thread gets control_plane_publish on Lazurio Environments.
+  LazurioOverlay.withEnvironmentBrowserTabs(
+    LazurioOverlay.withControlPlaneTool(McpHttpServer.layerTools),
+  ).pipe(
     Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
     Layer.provide(withAgentCliRequestNamespace(McpOAuth.layerMcpClientAuthenticator)),
     Layer.provide(ProjectionStoreV2.layer),

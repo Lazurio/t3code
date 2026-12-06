@@ -68,7 +68,6 @@ import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./cha
 import { cancelHeldComposerSend, useComposerSendHeld } from "./chat/preparingComposerImages";
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
-import { useChatShortcuts } from "./chat/useChatShortcuts";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspaceAtom } from "../state/threadWorkspace";
 import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
@@ -210,6 +209,20 @@ import {
   LazurioRightPanelSurfaces,
   useLazurioThreadTabs,
 } from "../lazurio/LazurioEnvironmentBrowser";
+import {
+  BuddyBackToConversation,
+  buddyRightPanelState,
+  buddyTerminalUiState,
+  useBuddyChatShortcuts,
+  useBuddyPage,
+  useBuddyPanelEscape,
+  useBuddyPanels,
+  useBuddyWindowInView,
+  useBuddyWholeWindowForOpenedFile,
+} from "../lazurio/BuddySurface";
+import { buddyOpenedPanelKey } from "../lazurio/buddyOpenedPanel";
+import { buddyPanelOpensItself } from "../lazurio/buddySurfaceFrame";
+import { BuddyPageChip } from "../lazurio/BuddySurfacePageChip";
 import {
   ThreadPreviewMiniPlayer,
   useThreadPreviewCanvasSource,
@@ -725,6 +738,18 @@ export default function ChatView(props: ChatViewProps) {
     }
     return ids;
   })();
+  // Lazurio overlay: Buddy's small window offers neither the right panel nor the terminal, and in
+  // his narrow full-screen window the right panel opens over the whole window (BuddySurface.tsx).
+  // Read as plain values: the React Compiler memoizes what reads them.
+  const {
+    offered: buddyPanelsOffered,
+    wholeWindow: buddyWholeWindow,
+    framed: buddyFramed,
+    backLabel: buddyBackLabel,
+  } = useBuddyPanels();
+  // The page Buddy is asked from travels with the person's next message (buddySurfacePage.ts).
+  const buddyPage = useBuddyPage(environmentId);
+  const buddyInView = useBuddyWindowInView(environmentId);
   const settings = useEnvironmentSettings(environmentId);
   const clientSettingsHydrated = useClientSettingsHydrated();
   const timestampFormat = settings.timestampFormat;
@@ -908,8 +933,12 @@ export default function ChatView(props: ChatViewProps) {
   const setMultipleModelSelectionsStable = useStableCallback(setMultipleModelSelections);
   const feedbackUploadsInFlightRef = useRef(new Set<string>());
 
+  // Lazurio overlay: Buddy's small window hides the terminal, whatever the thread holds.
   const terminalUiState = useTerminalUiStateStore((state) =>
-    selectThreadTerminalUiState(state.terminalUiStateByThreadKey, routeThreadRef),
+    buddyTerminalUiState(
+      !buddyPanelsOffered,
+      selectThreadTerminalUiState(state.terminalUiStateByThreadKey, routeThreadRef),
+    ),
   );
 
   const fallbackDraftProjectRef = draftThread
@@ -1261,13 +1290,25 @@ export default function ChatView(props: ChatViewProps) {
     selectActiveRightPanel(state.byThreadKey, activeThreadRef),
   );
   const diffOpen = activeRightPanelKind === "diff";
+  // Lazurio overlay: Buddy's small window hides the right panel and his narrow full-screen window
+  // maximizes it over the conversation (BuddySurface.tsx). Read inside the selector so the React
+  // Compiler keeps memoizing what reads rightPanelState.
   const rightPanelState = useRightPanelStore((state) =>
-    selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
+    buddyRightPanelState(
+      !buddyPanelsOffered,
+      selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
+      buddyWholeWindow,
+    ),
   );
   const shouldUsePlanSidebarSheet = prefersPlanSidebarSheet && rightPanelState.maximized !== true;
   const activeRightPanelSurface = useRightPanelStore((state) =>
     selectActiveRightPanelSurface(state.byThreadKey, activeThreadRef),
   );
+  // Lazurio overlay: a file or folder opened in Buddy's small window takes it to full screen.
+  const buddyOpenedPanel = useRightPanelStore((state) =>
+    buddyOpenedPanelKey(state, activeThreadRef),
+  );
+  useBuddyWholeWindowForOpenedFile(buddyOpenedPanel);
   const activePreviewState = useThreadPreviewState(activeThreadRef);
   const activePreviewServerEpoch = activePreviewState.serverEpoch;
   const resolvePreviewRuntimeTabId = activeThreadRef
@@ -1287,7 +1328,7 @@ export default function ChatView(props: ChatViewProps) {
   // Lazurio overlay: the thread's Environment browser tabs in the panel (apps/web/src/lazurio).
   // A side chat has no panel of its own (upstream's `embedded`); its parent's strip serves it.
   useLazurioThreadTabs(embedded ? null : activeThreadRef, {
-    inlinePanel: !shouldUsePlanSidebarSheet,
+    inlinePanel: buddyPanelOpensItself(!shouldUsePlanSidebarSheet, buddyFramed),
     draft: !isServerThread,
   });
   const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
@@ -2327,7 +2368,9 @@ export default function ChatView(props: ChatViewProps) {
   const activeRunningTurnId = activeRuntime?.activeRunId ?? null;
   useProactivePanels({
     threadRef: isServerThread && !embedded ? activeThreadRef : null,
-    enabled: settings.proactivePanelsEnabled && !shouldUsePlanSidebarSheet && !embedded,
+    // Lazurio overlay: nothing opens by itself over Buddy's conversation in his window.
+    enabled:
+      settings.proactivePanelsEnabled && !shouldUsePlanSidebarSheet && !embedded && !buddyFramed,
     settingsHydrated: clientSettingsHydrated,
     threadDetailLoading,
     runningTurnId: activeRunningTurnId,
@@ -2745,6 +2788,7 @@ export default function ChatView(props: ChatViewProps) {
     activeProjectCwd,
     onDiffPanelOpen,
   });
+  useBuddyPanelEscape(buddyWholeWindow && rightPanelOpen, toggleRightPanelStable);
   const pullRequestSurfaceAvailable = supportsPullRequests && pullRequestPanelTarget !== null;
   const {
     acknowledgeActiveThreadWoke,
@@ -3109,7 +3153,9 @@ export default function ChatView(props: ChatViewProps) {
     if (activeRightPanelSurface) closeRightPanelSurface(activeRightPanelSurface);
   });
 
-  useChatShortcuts({
+  // Lazurio overlay: Buddy's small window has no terminal or right panel, so their keys stay the
+  // browser's there (buddySurfaceControls.ts).
+  useBuddyChatShortcuts(!buddyPanelsOffered, {
     enabled: activeThreadId !== null && !backgroundThread,
     embedded,
     composerElement: composerOverlayElement,
@@ -3385,6 +3431,7 @@ export default function ChatView(props: ChatViewProps) {
     handleNewThreadInActiveProject,
     persistThreadSettingsForNextTurn,
     linkCheckoutPullRequest,
+    buddyPageRecord: buddyPage.record,
   });
 
   const onWorktreeSetupWorkLocally = () => {
@@ -3760,6 +3807,8 @@ export default function ChatView(props: ChatViewProps) {
     onToggleTerminal: toggleTerminalVisibilityStable,
     onToggleThreadPanel: toggleThreadPanelStable,
     onToggleRightPanel: toggleRightPanelStable,
+    showTerminalControl: buddyPanelsOffered,
+    showRightPanelControl: buddyPanelsOffered,
   } satisfies PanelLayoutControlsProps;
   const rightPanelMaximizeShortcutLabel = shortcutLabelForCommand(
     keybindings,
@@ -3774,13 +3823,16 @@ export default function ChatView(props: ChatViewProps) {
   const threadPanelHeaderControl = <ThreadPanelHeaderControl {...panelToggleControlProps} />;
   const panelLayoutControls = (
     <WorkspaceTitlebarControls
-      showMaximizeControl={!shouldUsePlanSidebarSheet}
+      showMaximizeControl={!shouldUsePlanSidebarSheet && !buddyWholeWindow}
       rightPanelOpen={rightPanelOpen}
       animationsActive={panelAnimationsActive}
       maximized={rightPanelMaximized}
       onToggleMaximized={toggleRightPanelMaximizedStable}
       maximizeShortcutLabel={rightPanelMaximizeShortcutLabel}
     >
+      {buddyWholeWindow && rightPanelOpen ? (
+        <BuddyBackToConversation label={buddyBackLabel} onBack={toggleRightPanelStable} />
+      ) : null}
       {panelToggleControls}
     </WorkspaceTitlebarControls>
   );
@@ -3914,6 +3966,7 @@ export default function ChatView(props: ChatViewProps) {
             />
             <div
               {...conversationArea}
+              data-thread-conversation=""
               className="relative flex min-h-0 flex-1 flex-col bg-background"
             >
               <WorkspaceMutationIdContext value={workspaceMutationId}>
@@ -4123,6 +4176,13 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                               />
                             ) : null}
+                            {buddyPage.record === null || queuedRunEdit.isEditing ? null : (
+                              <BuddyPageChip
+                                label={buddyPage.record.label}
+                                removeLabel={buddyPage.removeLabel}
+                                onRemove={buddyPage.remove}
+                              />
+                            )}
                             {!composerMounted ? null : (
                               <ChatComposer
                                 canOperateThread={canOperateThread}
@@ -4592,7 +4652,7 @@ export default function ChatView(props: ChatViewProps) {
       />
       {embedded ? null : <LinkPullRequestDialogHost />}
       {embedded || backgroundThread ? null : <ThreadHandoffFollower shell={activeThreadShell} />}
-      <ThreadVisitWatermark threadRef={routeThreadRef} />
+      {buddyInView ? <ThreadVisitWatermark threadRef={routeThreadRef} /> : null}
       <ExpandedImageDialogHost
         threadKey={routeThreadKey}
         onAttachFile={canAttachPreviewFile ? onAttachPreviewFile : undefined}

@@ -80,6 +80,12 @@ import {
   rememberTimelinePosition,
 } from "./timelineScrollAnchoring";
 import { useLazurioActingSenderRows } from "../../lazurio/LazurioActingSender";
+import {
+  BuddyDayLine,
+  useBuddyDayJump,
+  useBuddyDayLines,
+  useBuddySurfaceMode,
+} from "../../lazurio/BuddySurface";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { type AssistantCitationRequest } from "./AssistantCitationSource";
@@ -733,6 +739,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     useStableRows(rawRows, listIdentityKey),
     parseScopedThreadKey(listIdentityKey),
   );
+  const buddyDays = useBuddySurfaceMode(activeThreadEnvironmentId) === true;
+  const buddyDayLines = useBuddyDayLines(rows, buddyDays);
   const matchedApprovalRequestIds = new Set<string>();
   for (const row of pendingApprovalRequestIds.size > 0 ? rows : []) {
     const entries =
@@ -771,6 +779,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const listOpenedOn = nextOpening.mounted ? nextOpening.identity : null;
   const viewportRef = useRef<TimelineViewport | null>(null);
   const navigateTimeline = () => viewportRef.current?.navigate({ releasesFollow: true });
+  useBuddyDayJump({
+    buddy: buddyDays,
+    rows,
+    listRef,
+    onManualNavigation: navigateTimeline,
+    history: historyControls,
+  });
   const restoreReady = restoringThreadPosition && rows.length > 0;
   // Z: syncs LegendList's scroll position with which thread it shows. The list
   // is not keyed per thread and reports no "new data" event, and the restore
@@ -1373,6 +1388,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
           className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
           data-timeline-root="true"
         >
+          {buddyDayLines.has(item.id) ? <BuddyDayLine label={buddyDayLines.get(item.id)!} /> : null}
           <AudioPreviewUnmountContext value={onAudioUnmount}>
             <TimelineRowContent row={item} />
           </AudioPreviewUnmountContext>
@@ -1385,6 +1401,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     rowCount: rows.length,
     sharedState,
     gapRowsKey,
+    buddyDays: [...buddyDayLines.keys()].join(),
   };
   const timelineListFooter = (
     <TimelineListFooter

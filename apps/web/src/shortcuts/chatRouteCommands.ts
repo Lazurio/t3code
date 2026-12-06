@@ -5,6 +5,7 @@ import { msg } from "gt-react";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
 import { isPreviewAvailableFor } from "../browser/previewRuntime";
+import { isBuddySurfaceNow } from "../lazurio/BuddySurface";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { dispatchPreviewAction, type PreviewAction } from "../components/preview/previewActionBus";
@@ -198,7 +199,9 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
       when: () =>
         router.state.matches.some((match) => match.routeId === CHAT_ROUTE_ID) &&
         !router.state.matches.some((match) => isAppModalPage(match.pathname)) &&
-        !isCommandPaletteOpen(),
+        !isCommandPaletteOpen() &&
+        // Lazurio overlay: Buddy's window has no new-thread or preview shortcuts.
+        !isBuddySurfaceNow(),
       context: () => {
         const threadRef = readRouteThreadRef();
         return {

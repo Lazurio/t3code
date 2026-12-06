@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import { describe } from "vite-plus/test";
 import * as NodeUtil from "node:util";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -21,6 +22,7 @@ import {
   HttpClientRequest,
   HttpClientResponse,
   HttpRouter,
+  HttpServer,
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
@@ -371,7 +373,10 @@ describe("desktop readiness proof", () => {
 
 const layerFileResponse = Layer.mergeAll(NodeHttpPlatform.layer, NodeServices.layer);
 
-const makeStaticRequest = Effect.fn("HttpTest.makeStaticRequest")(function* (staticDir: string) {
+const buildStaticServer = Effect.fn("HttpTest.buildStaticServer")(function* (
+  staticDir: string,
+  lazurio: { readonly buddyOrigin?: string } = {},
+) {
   const config = yield* ServerConfig.ServerConfig;
   const fileSystem = yield* FileSystem.FileSystem;
   const layerApp = Layer.merge(
@@ -381,14 +386,38 @@ const makeStaticRequest = Effect.fn("HttpTest.makeStaticRequest")(function* (sta
   // HttpRouter.serve prefers outer services; inject the test FileSystem between it and NodeHttpServer.layerTest.
   const services = yield* Layer.build(
     HttpRouter.serve(layerApp, { disableListenLog: true }).pipe(
-      Layer.provideMerge(ServerConfig.layer({ ...config, staticDir })),
+      Layer.provideMerge(
+        ServerConfig.layer({
+          ...config,
+          staticDir,
+          ...(lazurio.buddyOrigin === undefined ? {} : { lazurioBuddyOrigin: lazurio.buddyOrigin }),
+        }),
+      ),
       Layer.provideMerge(Layer.succeed(FileSystem.FileSystem, fileSystem)),
       Layer.provideMerge(NodeHttpServer.layerTest),
     ),
   );
-  const client = Context.get(services, HttpClient.HttpClient);
+  return services;
+});
+
+const makeStaticRequest = Effect.fn("HttpTest.makeStaticRequest")(function* (staticDir: string) {
+  const client = Context.get(yield* buildStaticServer(staticDir), HttpClient.HttpClient);
   return (resource: string, options?: HttpClientRequest.Options) =>
     client.execute(HttpClientRequest.make(options?.method ?? "GET")(resource, options));
+});
+
+// Fetch drops a request's own Host, which the gateway passes on; Node's client sends it.
+const makeHostRequest = Effect.fn("HttpTest.makeHostRequest")(function* (
+  ...server: Parameters<typeof buildStaticServer>
+) {
+  const { address } = Context.get(yield* buildStaticServer(...server), HttpServer.HttpServer);
+  const origin = new URL(HttpServer.formatAddress(address));
+  origin.hostname = "127.0.0.1";
+  const client = yield* HttpClient.HttpClient.pipe(Effect.provide(NodeHttpClient.layerNodeHttp));
+  return (resource: string, host: string) =>
+    client
+      .execute(HttpClientRequest.get(new URL(resource, origin), { headers: { host } }))
+      .pipe(Effect.map((response) => response.headers));
 });
 
 it.layer(
@@ -528,6 +557,34 @@ it.layer(
       expect(head.status).toBe(200);
       expect(head.headers["content-length"]).toBe(String(Buffer.byteLength(nextHtml)));
       expect(yield* head.text).toBe("");
+    }),
+  );
+
+  it.effect("leaves framing Buddy's pages to the gateway, and Chat's refused", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const staticDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-static-frame-" });
+      yield* fs.writeFileString(path.join(staticDir, "index.html"), "<html>app</html>");
+      const framing = (headers: Readonly<Record<string, string | undefined>>) => [
+        headers["content-security-policy"],
+        headers["x-frame-options"],
+      ];
+      const refused = ["frame-ancestors 'none'", "DENY"];
+      const gateway = [undefined, undefined];
+
+      const shared = yield* makeHostRequest(staticDir, {
+        buddyOrigin: "https://buddy.bob.lazurio.io",
+      });
+      for (const [host, expected] of [
+        ["buddy.bob.lazurio.io", gateway],
+        ["t3code.bob.lazurio.io", refused],
+        ["127.0.0.1", refused],
+      ] as const) {
+        for (const resource of ["/", "/threads/example"]) {
+          expect(framing(yield* shared(resource, host))).toEqual(expected);
+        }
+      }
     }),
   );
 

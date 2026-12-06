@@ -16,6 +16,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { APP_DISPLAY_NAME, APP_VERSION } from "../branding";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
+import { BuddySurfaceLayout, useBuddySurfaceMode } from "../lazurio/BuddySurface";
 import { CommandPalette } from "../components/CommandPalette";
 import { CustomSnoozeDialogHost } from "../components/CustomSnoozeDialog";
 import { GuestShareDialogHost } from "../components/chat/GuestShareControls";
@@ -162,6 +163,8 @@ function RootRouteBranch() {
   const primaryEnvironmentAuthenticated = authGateState.status === "authenticated";
   // A sync IPC read; the setting only changes across a relaunch.
   const [localEnvironmentDisabled] = useState(isLocalEnvironmentDisabled);
+  // Lazurio overlay: Buddy's window origin shows Buddy's surface layout.
+  const buddySurface = useBuddySurfaceMode() === true;
   // Once true, stays true: a visit to /welcome means the bootstrap already chose a route.
   const [returningFromWelcome, setReturningFromWelcome] = useState(pathname === "/welcome");
   if (pathname === "/welcome" && !returningFromWelcome) setReturningFromWelcome(true);
@@ -205,21 +208,27 @@ function RootRouteBranch() {
       <ConnectOnboardingDialog />
       <SshPasswordPromptDialog />
       <SnapShotCoordinator />
-      <ReopenClosedViewShortcut />
+      {buddySurface ? null : <ReopenClosedViewShortcut />}
       <ConfirmDialogHost />
       <WorktreeLayoutApprovalDialogHost />
       <CustomSnoozeDialogHost />
-      <GuestShareDialogHost />
+      {/* Lazurio overlay: Buddy's conversation belongs to a Personalspace, never shared. */}
+      {buddySurface ? null : <GuestShareDialogHost />}
       <ThreadHandoffDialogHost />
       <ThreadWorkspaceDialogHost />
       <ProjectCloneToastCoordinator />
       <ConnectDeviceApprovalCoordinator />
       <AddProjectToMachineDialogHost />
-      <UseInAnotherAppDialogHost />
+      {/* Lazurio overlay: Buddy's window is no workspace to hand to another app. */}
+      {buddySurface ? null : <UseInAnotherAppDialogHost />}
       {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}
     </>
   );
-  const appShell = (
+  const appShell = buddySurface ? (
+    <BuddySurfaceLayout>
+      <Outlet />
+    </BuddySurfaceLayout>
+  ) : (
     <CommandPalette>
       {/* Setup starts with an empty workspace, so the Welcome page has no thread list. */}
       <AppSidebarLayout showSidebar={!isWelcome}>
@@ -238,7 +247,7 @@ function RootRouteBranch() {
         </>
       ) : (
         <FirstRunGate
-          enabled={primaryEnvironmentAuthenticated}
+          enabled={primaryEnvironmentAuthenticated && !buddySurface}
           hostedStatic={authGateState.status === "hosted-static"}
         >
           {appHosts}

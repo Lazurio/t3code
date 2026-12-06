@@ -1,4 +1,4 @@
-import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import { projectComposerContextForProvider as projectLazurioComposerContextForProvider } from "../lazurio/buddyPrompt.ts";
 import {
   MessageId,
   type ModelSelection,
@@ -466,7 +466,7 @@ export const layer: Layer.Layer<
                 messageId: message.id,
                 text: withMessageSenderNote(
                   message,
-                  projectComposerContextForProvider({
+                  projectLazurioComposerContextForProvider({
                     text: message.text,
                     records: message.context?.records ?? [],
                   }),
