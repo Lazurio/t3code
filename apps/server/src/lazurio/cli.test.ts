@@ -8,6 +8,7 @@ import * as NodePath from "node:path";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  AuthRelayConfigureScope,
   AuthRelayWriteScope,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -403,6 +404,7 @@ describe("t3 lazurio", () => {
       ]);
       assert.deepStrictEqual(issued.scopes, operatorScopes);
       assert.notInclude(issued.scopes as ReadonlyArray<string>, AuthRelayWriteScope);
+      assert.notInclude(issued.scopes as ReadonlyArray<string>, AuthRelayConfigureScope);
       assert.strictEqual(issued.label, "lazurio-chat");
       // The web client takes no other credential from the Launchpad's answer.
       assert.match(String(issued.credential), /^[A-Za-z0-9_-]{8,128}$/);
