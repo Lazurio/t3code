@@ -36,6 +36,12 @@ vi.mock(import("~/browser/browserDefaults"), async (original) => ({
   ...(await original()),
   useBrowserDefaults: () => ({ profiles: [] }) as never,
 }));
+/** Whether Buddy's window sits on another Environment's page; `setup` resets it. */
+const buddyHost = { elsewhere: false };
+vi.mock(import("./useBuddyFrame"), async (original) => ({
+  ...(await original()),
+  buddyOnAnotherEnvironment: () => buddyHost.elsewhere,
+}));
 
 const viewOrigin = "https://browser.vm-01.example.lazurio.io";
 const threadA = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("thread-A"));
@@ -61,6 +67,7 @@ const noop = () => undefined;
  * file.
  */
 async function setup() {
+  buddyHost.elsewhere = false;
   resetThreadTabs();
   useRightPanelStore.setState({ byThreadKey: {}, userActionRevisionByThreadKey: {} });
   if (customElements.get(NEW_TAB_ELEMENT) === undefined) {
@@ -420,5 +427,27 @@ describe("with the shell's element", () => {
       expect(onAddDevice, state).toHaveBeenCalledTimes(1);
       popup.removeAttribute(state);
     }
+  });
+
+  it("offers Buddy in a new tab instead of Nová karta and its pages on another Environment's page", async () => {
+    using _page = await setup();
+    buddyHost.elsewhere = true;
+    inView();
+    setPanel({ isOpen: true, activeSurfaceId: null, surfaces: [] });
+    await using screen = await render(strip());
+    expect(screen.container.querySelector(NEW_TAB_ELEMENT)).toBeNull();
+    const offer = screen.getByRole("button", { name: "Open Buddy in a new tab" });
+    await expect.element(offer).toBeVisible();
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    await offer.click();
+    expect(open).toHaveBeenCalledWith(window.location.href, "_blank", "noopener");
+    // A page's tab would frame the same refused page.
+    const page: RightPanelSurface = { id: tabSurfaceId(tabId), kind: "environment-browser" };
+    setPanel({ isOpen: true, activeSurfaceId: page.id, surfaces: [page] });
+    await screen.rerender(strip());
+    expect(screen.container.querySelector("iframe")).toBeNull();
+    await expect
+      .element(screen.getByRole("button", { name: "Open Buddy in a new tab" }))
+      .toBeVisible();
   });
 });

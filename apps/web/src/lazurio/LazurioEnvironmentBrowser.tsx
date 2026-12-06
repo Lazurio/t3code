@@ -57,6 +57,8 @@ import {
   THREAD_TABS_ROUTE,
   useThreadTabsStore,
 } from "./threadTabs";
+import { BuddyPanelElsewhere } from "./BuddyPanelElsewhere";
+import { buddyOnAnotherEnvironment } from "./useBuddyFrame";
 
 // RightPanelTabs reaches the overlay through this one module: Nová karta is LazurioNewTab.tsx's.
 export { NewTab, NewTabButton, openNewTab } from "./LazurioNewTab";
@@ -499,6 +501,7 @@ function LazurioEnvironmentBrowser(props: {
         : "Environment browser"
       : anotherEnvironment(czech);
 
+  if (buddyOnAnotherEnvironment()) return <BuddyPanelElsewhere />;
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", isForeign && "border-2 border-warning")}>
       {view ? (

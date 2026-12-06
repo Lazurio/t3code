@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   acceptBuddyContext,
   acceptBuddyShown,
+  buddyHostElsewhere,
   buddyHostOriginOf,
   buddyLayoutRequest,
   buddyReady,
@@ -46,6 +47,22 @@ describe("the host Buddy's surface listens to", () => {
       expect(buddyHostOriginOf(null, `${origin}/`)).toBeNull();
     }
     expect(buddyHostOriginOf("null", "")).toBeNull();
+  });
+});
+
+describe("whether Buddy's window sits on another Environment's page", () => {
+  const buddy = "https://buddy.example-person.lazurio.io";
+
+  it("is so on a host of another Environment, whose frames refuse Buddy's pages", () => {
+    expect(buddyHostElsewhere(host, buddy)).toBe(true);
+    expect(buddyHostElsewhere("https://launchpad.example-other.lazurio.io", buddy)).toBe(true);
+  });
+
+  it("is not so on his own Environment's page, without a host, or off an app origin", () => {
+    expect(buddyHostElsewhere("https://t3code.example-person.lazurio.io", buddy)).toBe(false);
+    expect(buddyHostElsewhere("https://launchpad.example-person.lazurio.io", buddy)).toBe(false);
+    expect(buddyHostElsewhere(null, buddy)).toBe(false);
+    expect(buddyHostElsewhere(host, "http://127.0.0.1:5733")).toBe(false);
   });
 });
 

@@ -30,6 +30,8 @@ import {
   snapshotOf,
   useThreadTabsStore,
 } from "./threadTabs";
+import { BuddyPanelElsewhere } from "./BuddyPanelElsewhere";
+import { buddyOnAnotherEnvironment } from "./useBuddyFrame";
 
 export const NEW_TAB_ELEMENT = "lazurio-new-tab";
 
@@ -317,6 +319,7 @@ function NewTabView(props: {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [threadRef, newTabId, tools]);
 
+  if (buddyOnAnotherEnvironment()) return <BuddyPanelElsewhere />;
   if (snapshot === undefined || snapshot === null) {
     return (
       <div

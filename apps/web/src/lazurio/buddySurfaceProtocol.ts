@@ -157,6 +157,16 @@ export function buddyHostOriginOf(
   }
 }
 
+/**
+ * Whether Buddy's window, on `ownOrigin`, sits on another Environment's page: there every frame of
+ * his Environment's pages is refused, since their `frame-ancestors` name only his own apps.
+ */
+export function buddyHostElsewhere(hostOrigin: string | null, ownOrigin: string): boolean {
+  const host = buddyHostEnvironment(hostOrigin);
+  const own = environmentOfAppOrigin(ownOrigin);
+  return host !== null && own !== null && host !== own;
+}
+
 /** A page's path as a context names it: absolute, no `//`, whitespace, backslash, `?` or `#`. */
 export const isBuddyPagePath = (value: unknown): value is string =>
   isText(value, BUDDY_CONTEXT_CAPS.path) && PAGE_PATH.test(value);
