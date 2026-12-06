@@ -254,6 +254,7 @@ describe("orchestration commands in a managed Environment", () => {
   const folderProject = ProjectId.make("project-lazurio");
   const buddyProject = ProjectId.make("project-buddy");
   const buddyThread = ThreadId.make("thread-buddy");
+  const buddySideChat = ThreadId.make("thread-buddy-side-chat");
   const unreadableThread = ThreadId.make("thread-unreadable");
   const historyProject = ProjectId.make("project-history");
   const folderThread = ThreadId.make("thread-lazurio");
@@ -263,6 +264,19 @@ describe("orchestration commands in a managed Environment", () => {
     [folderThread, { projectId: folderProject, worktreePath: null }],
     [historyThread, { projectId: historyProject, worktreePath: null }],
     [buddyThread, { projectId: buddyProject, worktreePath: null }],
+    [
+      buddySideChat,
+      {
+        projectId: buddyProject,
+        worktreePath: null,
+        lineage: {
+          parentThreadId: buddyThread,
+          relationshipToParent: "fork",
+          rootThreadId: buddyThread,
+          sideChat: true,
+        },
+      },
+    ],
     [worktreeThread, { projectId: folderProject, worktreePath: `${folder}-worktree` }],
   ]);
   const roots = new Map([
@@ -286,7 +300,18 @@ describe("orchestration commands in a managed Environment", () => {
         getThreadShell: (threadId) =>
           threadId === unreadableThread
             ? Effect.fail(new Error("projection unavailable") as never)
-            : Effect.succeed((threads.get(threadId) ?? null) as never),
+            : Effect.succeed(
+                Option.getOrNull(
+                  Option.map(Option.fromUndefinedOr(threads.get(threadId)), (thread) => ({
+                    lineage: {
+                      parentThreadId: null,
+                      relationshipToParent: null,
+                      rootThreadId: threadId,
+                    },
+                    ...thread,
+                  })),
+                ) as never,
+              ),
       }),
     ).pipe(
       Layer.provide(
@@ -504,6 +529,12 @@ describe("orchestration commands in a managed Environment", () => {
         "delete if unused": yield* refusalOf(
           organize("delete-unused-buddy", "thread.delete", buddyThread, true),
         ),
+        "archive a side chat": yield* refusalOf(
+          organize("archive-side-chat", "thread.archive", buddySideChat),
+        ),
+        "delete a side chat": yield* refusalOf(
+          organize("delete-side-chat", "thread.delete", buddySideChat),
+        ),
         "archive a Chat thread": yield* refusalOf(
           organize("archive-folder", "thread.archive", folderThread),
         ),
@@ -522,6 +553,8 @@ describe("orchestration commands in a managed Environment", () => {
         archive: buddyThreadKept,
         delete: buddyThreadKept,
         "delete if unused": null,
+        "archive a side chat": null,
+        "delete a side chat": null,
         "archive a Chat thread": null,
         "archive an unreadable thread": buddyThreadUnknown,
         "create elsewhere": threadElsewhere,
@@ -532,6 +565,8 @@ describe("orchestration commands in a managed Environment", () => {
         "message-buddy",
         "fork-buddy",
         "delete-unused-buddy",
+        "archive-side-chat",
+        "delete-side-chat",
         "archive-folder",
       ]);
     }).pipe(Effect.provide(layer));
