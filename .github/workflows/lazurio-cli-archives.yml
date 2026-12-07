@@ -27,6 +27,11 @@ on:
         required: false
         default: macos-15
         type: string
+      darwin:
+        description: Build darwin-arm64 too; pull requests leave it out while hosted macOS takes no job (#218)
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -35,28 +40,21 @@ permissions:
 jobs:
   build:
     name: Build ${{ matrix.key }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.key == 'darwin-arm64' && inputs.darwin_runner || 'ubuntu-24.04' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - key: linux-x64
-            runner: ubuntu-24.04
-            platform: linux
-            arch: x64
-            rust_target: x86_64-unknown-linux-gnu
-            transcribe_native: linux-x64-cpu-vulkan
-            transcribe_library: libtranscribe.so
-          - key: darwin-arm64
-            runner: ${{ inputs.darwin_runner }}
-            platform: mac
-            arch: arm64
-            rust_target: aarch64-apple-darwin
-            transcribe_native: darwin-arm64-metal
-            transcribe_library: libtranscribe.dylib
+        # A matrix `include` would add darwin back as a new combination, so each target's settings
+        # follow from its key below.
+        key: ${{ fromJSON(inputs.darwin && '["linux-x64","darwin-arm64"]' || '["linux-x64"]') }}
     env:
       VERSION: ${{ inputs.version }}
+      PLATFORM: ${{ matrix.key == 'darwin-arm64' && 'mac' || 'linux' }}
+      ARCH: ${{ matrix.key == 'darwin-arm64' && 'arm64' || 'x64' }}
+      RUST_TARGET: ${{ matrix.key == 'darwin-arm64' && 'aarch64-apple-darwin' || 'x86_64-unknown-linux-gnu' }}
+      TRANSCRIBE_NATIVE: ${{ matrix.key == 'darwin-arm64' && 'darwin-arm64-metal' || 'linux-x64-cpu-vulkan' }}
+      TRANSCRIBE_LIBRARY: ${{ matrix.key == 'darwin-arm64' && 'libtranscribe.dylib' || 'libtranscribe.so' }}
     steps:
       - name: Fetch exact source without credentials
         shell: bash
@@ -89,7 +87,7 @@ jobs:
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         with:
           toolchain: stable
-          targets: ${{ matrix.rust_target }}
+          targets: ${{ env.RUST_TARGET }}
 
       # The binary reports apps/server/package.json and the launcher checks it
       # for exact equality, so versions are stamped before anything is built.
@@ -104,7 +102,7 @@ jobs:
         run: node scripts/apply-lazurio-brand-assets.mjs apps/server/dist/client
 
       - name: Build resource monitor
-        run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "${{ matrix.rust_target }}"
+        run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "${{ env.RUST_TARGET }}"
 
       # The single executable embeds the Node setup-vp installed from package.json's exact
       # engines.node; apps/server/vite.config.ts refuses any other.
@@ -117,12 +115,12 @@ jobs:
           set -euo pipefail
           target_dir="$RUNNER_TEMP/cli-resource-monitor/${{ matrix.key }}"
           mkdir -p "$target_dir"
-          cp "native/resource-monitor/target/${{ matrix.rust_target }}/release/t3-resource-monitor" "$target_dir/t3-resource-monitor"
+          cp "native/resource-monitor/target/${{ env.RUST_TARGET }}/release/t3-resource-monitor" "$target_dir/t3-resource-monitor"
 
       # The Linux archive ships libatomic.so.1 and points t3's RUNPATH at it (upstream's
       # release-desktop.yml installs patchelf the same way, pingdotgg/t3code#26912).
       - name: Install patchelf
-        if: matrix.platform == 'linux'
+        if: env.PLATFORM == 'linux'
         shell: bash
         run: command -v patchelf || { sudo apt-get update && sudo apt-get install -y patchelf; }
 
@@ -131,8 +129,8 @@ jobs:
       - name: Build CLI archive
         run: |
           node scripts/build-cli-archive.ts \
-            --platform "${{ matrix.platform }}" \
-            --arch "${{ matrix.arch }}" \
+            --platform "${{ env.PLATFORM }}" \
+            --arch "${{ env.ARCH }}" \
             --version "$VERSION" \
             --resource-monitor-dir "$RUNNER_TEMP/cli-resource-monitor" \
             --output-dir release-cli
@@ -169,9 +167,9 @@ jobs:
         run: |
           set -euo pipefail
           stem="t3-$VERSION-${{ matrix.key }}"
-          native="node_modules/@transcribe-cpp/${{ matrix.transcribe_native }}"
+          native="node_modules/@transcribe-cpp/${{ env.TRANSCRIBE_NATIVE }}"
           tar -tzf "release-cli/$stem.tar.gz" > "$RUNNER_TEMP/archive-files"
-          for file in node_modules/transcribe-cpp/package.json "$native/package.json" "$native/${{ matrix.transcribe_library }}"; do
+          for file in node_modules/transcribe-cpp/package.json "$native/package.json" "$native/${{ env.TRANSCRIBE_LIBRARY }}"; do
             grep -Fqx "$stem/$file" "$RUNNER_TEMP/archive-files" || { echo "::error::The archive has no $file"; exit 1; }
           done
 

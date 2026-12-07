@@ -1854,14 +1854,18 @@ git diff --stat "$NEW_SHA" HEAD                           # celý overlay na nov
 git range-diff "$OLD_SHA..origin/main" "$NEW_SHA..HEAD"   # overlay proti starému main
 ```
 
-Povinné checky main rulesetu jsou čtyři:
+Povinné checky main rulesetu jsou tři:
 
 ```bash
 gh api repos/Lazurio/t3code/rulesets/21717536 \
   --jq '[.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context]'
-# ["CLI archives / Build darwin-arm64","CLI archives / Build linux-x64",
-#  "CLI archives / Launcher install linux-x64","Server and web compatibility"]
+# ["CLI archives / Build linux-x64","CLI archives / Launcher install linux-x64",
+#  "Server and web compatibility"]
 ```
+
+„CLI archives / Build darwin-arm64“ povinný není: hostovaný macOS v tomto repozitáři úlohy nebere
+(#218). Pull request ho proto nestaví (`darwin: false` ve Fork CI), push do `main` ano a vydání
+ho staví na vlastním Macu (`darwin_runner: lazurio-release-macos`).
 
 Co hlídají a co dělat, když selžou (podrobně
 [Testování před vydáním](#testování-před-vydáním), krok 1):
