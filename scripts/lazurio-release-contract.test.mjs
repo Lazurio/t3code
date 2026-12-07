@@ -324,6 +324,8 @@ NodeTest.test("archives are built with upstream's own release steps", () => {
   );
   NodeAssert.match(archives, /darwin:\n(?: {8}.*\n)*? {8}default: true\n/);
   NodeAssert.match(ci, /darwin: \$\{\{ github\.event_name != 'pull_request' \}\}/);
+  // The release never leaves darwin out: it passes no `darwin` input, so the default builds it.
+  NodeAssert.doesNotMatch(release, /^ +darwin:/m);
   NodeAssert.match(archives, /darwin_runner:\n(?: {8}.*\n)*? {8}default: macos-15\n/);
   NodeAssert.match(
     release,
