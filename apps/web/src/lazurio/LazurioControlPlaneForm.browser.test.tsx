@@ -506,7 +506,9 @@ describe("the Control Plane form in a real browser", () => {
     expect(localStorage.getItem(foldedKey)).toBeNull();
   });
 
-  it("says the answers an irreversible step leaves behind, before and after it goes alone", async () => {
+  it("says what is ready after each irreversible step goes alone, so the rest can go next", async () => {
+    // Matěj's evening of 2026-12-07: two irreversible steps went one by one, then the rest. The bar
+    // said only "Odesláno" while the other answers stayed filled in and ready to send.
     const threadId = "thread-buddy-held";
     const decision = (id: string) => ({
       id,
@@ -514,6 +516,14 @@ describe("the Control Plane form in a real browser", () => {
       title: `Rozhodnutí ${id}`,
       contentDigest: id,
       options: [{ id: "a", label: "Ano" }],
+    });
+    const step = (id: string, title: string) => ({
+      id,
+      kind: "irreversible",
+      title,
+      contentDigest: `d${id}`,
+      action: `${title}: přesná věta kroku.`,
+      category: "delete",
     });
     await act(() =>
       receiveControlPlaneSnapshot(environmentId, {
@@ -531,14 +541,8 @@ describe("the Control Plane form in a real browser", () => {
               id: "ceka",
               title: "Čeká na vás",
               items: [
-                {
-                  id: "s1",
-                  kind: "irreversible",
-                  title: "Smazat zálohy Chatu",
-                  contentDigest: "ds",
-                  action: "Smaže zálohy Chatu z 27. 11.",
-                  category: "delete",
-                },
+                step("s1", "Smazat zálohy Chatu"),
+                step("s2", "Smazat staré větve"),
                 decision("h1"),
                 decision("h2"),
               ],
@@ -559,33 +563,32 @@ describe("the Control Plane form in a real browser", () => {
     await userEvent.click(screen.getByRole("button", { name: "Ano" }).nth(0));
     await userEvent.click(screen.getByRole("button", { name: "Ano" }).nth(1));
     await expect.element(screen.getByRole("status")).toHaveTextContent("Připraveno: 2 odpovědi");
-    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(0));
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(1));
     await expect
       .element(screen.getByRole("status"))
-      .toHaveTextContent("Připraveno: nevratný krok a 2 odpovědi, odešlou se zvlášť");
-    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
-    await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+      .toHaveTextContent("Připraveno: nevratný krok a 3 odpovědi, odešlou se zvlášť");
+    const sendOnce = async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+      await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+    };
+    await sendOnce();
+    // The first step went; the bar says it, and what is ready for the next send.
     await expect
       .element(screen.getByRole("status"))
-      .toHaveTextContent("Odesláno Buddymu. Na odeslání ještě čekají 2 odpovědi.");
-    // A later revision closes what the step left behind: nothing is said to wait any more.
-    await act(() =>
-      receiveControlPlaneSnapshot(environmentId, {
-        threadId,
-        attachmentId: "buddy-00000013-0000-4000-8000-000000000013-form",
-        title: "Control Plane",
-        revision: "rev-h2",
-        lang: "cs",
-        form: {
-          schema: 1,
-          title: "Ranní přehled",
-          revision: "rev-h2",
-          sections: [{ id: "ceka", title: "Čeká na vás", items: [decision("h3")] }],
-        },
-      }),
+      .toHaveTextContent(
+        "Odesláno Buddymu. Připraveno: nevratný krok a 2 odpovědi, odešlou se zvlášť",
+      );
+    await sendOnce();
+    await expect
+      .element(screen.getByRole("status"))
+      .toHaveTextContent("Odesláno Buddymu. Připraveno: 2 odpovědi");
+    // The answers left are still chosen and go with one more send, without touching them again.
+    await sendOnce();
+    await vi.waitFor(() =>
+      expect(screen.getByRole("status").element().textContent?.trim()).toBe("Odesláno Buddymu."),
     );
-    await expect.element(screen.getByRole("status")).not.toHaveTextContent("čeká");
-    expect(screen.getByRole("status").element().textContent?.trim()).toBe("Odesláno Buddymu.");
+    expect(screen.container.querySelectorAll("article")).toHaveLength(0);
   });
 
   it("forgets an answer once its item changed, also when the old content comes back", async () => {
@@ -711,7 +714,9 @@ describe("the Control Plane form in a real browser", () => {
     expect(screen.container.textContent).not.toContain("Answer again");
   });
 
-  it("keeps a question and Edit wording open as waiting for Buddy, and drops a section whose items all settled", async () => {
+  it("folds every answer that went, also a question and Edit wording that wait for Buddy", async () => {
+    // Matěj, 2026-12-07: some answered cards folded after the send and some stayed, so he could not
+    // tell whether they went. A question or an edited wording went as well: it folds and says so.
     const threadId = "thread-buddy-waiting";
     const key = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
     const went = (id: string, draft: object) => ({
@@ -765,6 +770,13 @@ describe("the Control Plane form in a real browser", () => {
                   attachments: [],
                   messageDigest: "m1-w",
                 },
+                {
+                  id: "q3",
+                  kind: "decision",
+                  title: "Název zálohy",
+                  contentDigest: "q3-a",
+                  options: [{ id: "a", label: "Ano" }],
+                },
               ],
             },
             {
@@ -792,17 +804,34 @@ describe("the Control Plane form in a real browser", () => {
       </div>,
       { router: false },
     );
-    await expect.element(screen.getByRole("article", { name: "Klíč Kompasu" })).toBeVisible();
-    const waiting = screen.container.querySelectorAll("[data-lazurio-control-plane-waiting]");
-    expect([...waiting].map((mark) => mark.closest("article")?.getAttribute("aria-label"))).toEqual(
-      ["Klíč Kompasu", "Zpráva Aleně"],
+    // Only the item nothing went for is open; the overdue question that went presses no more.
+    await vi.waitFor(() =>
+      expect(
+        [...screen.container.querySelectorAll("article")].map((card) =>
+          card.getAttribute("aria-label"),
+        ),
+      ).toEqual(["Název zálohy"]),
     );
-    expect(waiting[0]?.textContent).toBe("Waiting for Buddy");
-    // Its answer went: the overdue question waits for Buddy and does not press.
     expect(screen.container.textContent).not.toContain("Pressing:");
-    // The decided item went to Settled, and its section heads nothing.
     expect(screen.container.querySelector('section[aria-label="Rozhodnuto dnes"]')).toBeNull();
-    await expect.element(screen.getByText("Settled (1)")).toBeVisible();
+    // A question sent now folds at once, like a choice.
+    await userEvent.click(screen.getByRole("button", { name: "Other answer" }));
+    await userEvent.fill(screen.getByRole("textbox", { name: /^Your answer/ }), "Jaký název?");
+    await userEvent.click(screen.getByRole("button", { name: "What will be sent" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await vi.waitFor(() =>
+      expect(screen.getByRole("status").element().textContent?.trim()).toBe("Sent to Buddy."),
+    );
+    expect(screen.container.querySelectorAll("article")).toHaveLength(0);
+    await userEvent.click(screen.getByText("Settled (4)"));
+    const rows = [...screen.container.querySelectorAll("[data-lazurio-control-plane-settled] li")];
+    expect(
+      rows
+        .filter((row) => row.textContent?.includes("Waiting for Buddy"))
+        .map((row) => row.querySelector("span")?.textContent),
+    ).toEqual(["Klíč Kompasu", "Zpráva Aleně", "Název zálohy"]);
+    // Answer again opens a waiting item with what went.
+    expect(screen.getByRole("button", { name: "Answer again" }).elements()).toHaveLength(4);
   });
 
   it.each([

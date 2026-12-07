@@ -2,7 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   type Drafts,
-  answeredWaiting,
   awaitsBuddy,
   confirmable,
   draftsAfterSend,
@@ -309,7 +308,7 @@ describe("the Control Plane form", () => {
     expect(again.drafts["2026-11-28-a1"]).toEqual(drafts["2026-11-28-a1"]);
   });
 
-  it("keeps an answer that waits for Buddy open: own text without a choice and Upravit znění; a choice settles", () => {
+  it("folds an answer that waits for Buddy marked as waiting: own text without a choice and Upravit znění", () => {
     const item = parseControlPlaneForm({
       schema: 1,
       title: "Ranní přehled",
@@ -352,12 +351,14 @@ describe("the Control Plane form", () => {
       ...went("2026-11-28-a1", "d1", { own: "Jaké jméno klíče?" }),
       ...went("b1", "b1", { value: { kind: "decision", option: "ano" } }),
     });
-    // The question stays open and waiting; the decided item settles and its section goes.
-    expect(split.open.sections.map((section) => section.id)).toEqual(["ceka"]);
-    expect(Object.keys(split.waiting)).toEqual(["2026-11-28-a1"]);
-    expect(split.settled.map(({ item: settled }) => settled.id)).toEqual(["b1"]);
+    // Both went: they fold, the question marked as waiting for Buddy, and both sections go.
+    expect(split.open.sections).toEqual([]);
+    expect(split.settled.map(({ item: settled, waiting }) => [settled.id, waiting])).toEqual([
+      ["2026-11-28-a1", true],
+      ["b1", false],
+    ]);
     expect(Object.keys(split.sent).toSorted()).toEqual(["2026-11-28-a1", "b1"]);
-    // Buddy closing the item settles it after all.
+    // Buddy closing the item closes it: it no longer waits for him.
     const closed = settledItems(
       parseControlPlaneForm({
         schema: 1,
@@ -367,67 +368,7 @@ describe("the Control Plane form", () => {
       })!,
       went("2026-11-28-a1", "d1", { own: "Jaké jméno klíče?" }),
     );
-    expect(closed.waiting).toEqual({});
-    expect(closed.settled.map(({ item: settled }) => settled.id)).toEqual(["2026-11-28-a1"]);
-
-    // An overdue question that went waits for Buddy and presses no more, until a new answer is
-    // drafted on it: that one presses again until it is sent.
-    const now = Date.parse("2026-11-29T10:00:00Z");
-    const overdue = parseControlPlaneForm({
-      schema: 1,
-      title: "Ranní přehled",
-      revision: "r9",
-      sections: [
-        {
-          id: "ceka",
-          title: "Čeká na vás",
-          items: [{ ...decision, deadlineAt: "2026-11-29T08:00:00Z" }],
-        },
-      ],
-    })!;
-    const asked = settledItems(overdue, went("2026-11-28-a1", "d1", { own: "Jaké jméno klíče?" }));
-    expect(pressingItems(asked.open, answeredWaiting(asked.waiting, {}), now)).toEqual([]);
-    const drafted = {
-      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano" } },
-    } as unknown as Drafts;
-    expect(pressingItems(asked.open, answeredWaiting(asked.waiting, drafted), now)).toEqual([
-      "2026-11-28-a1",
-    ]);
-    // Also an answer not complete yet presses: one option of a choice that needs two.
-    const choice = parseControlPlaneForm({
-      schema: 1,
-      title: "Ranní přehled",
-      revision: "r9",
-      sections: [
-        {
-          id: "ceka",
-          title: "Čeká na vás",
-          items: [
-            {
-              id: "c1",
-              kind: "choice",
-              title: "Které dny?",
-              contentDigest: "dc",
-              deadlineAt: "2026-11-29T08:00:00Z",
-              min: 2,
-              options: [
-                { id: "po", label: "Pondělí" },
-                { id: "ut", label: "Úterý" },
-                { id: "st", label: "Středa" },
-              ],
-            },
-          ],
-        },
-      ],
-    })!;
-    const waitingChoice = settledItems(choice, went("c1", "dc", { own: "Proč dva?" }));
-    const partial = {
-      c1: { digest: "dc", value: { kind: "choice", options: ["po"] } },
-    } as unknown as Drafts;
-    expect(outgoingMessage(waitingChoice.open, "r9", partial, true, now)).toBeNull();
-    expect(
-      pressingItems(waitingChoice.open, answeredWaiting(waitingChoice.waiting, partial), now),
-    ).toEqual(["c1"]);
+    expect(closed.settled).toMatchObject([{ waiting: false, reopenable: false }]);
   });
 
   it("marks an item due today or past due, and counts the pressing ones still without an answer", () => {
@@ -483,8 +424,7 @@ describe("the Control Plane form", () => {
       },
     ]);
     expect(urgencyOf(late.sections[0]!.items[0]!, now, "Europe/Prague")).toBeNull();
-    expect(pressingItems(view, [], now, "Europe/Prague")).toEqual(["a", "b"]);
-    expect(pressingItems(view, ["a"], now, "Europe/Prague")).toEqual(["b"]);
+    expect(pressingItems(view, now, "Europe/Prague")).toEqual(["a", "b"]);
     // The clock next changes the form at item b's due time; item c's day starts after that.
     expect(nextBoundary(view, now)).toBe(Date.parse("2026-11-29T15:00:00Z"));
     const dayOfC = new Date(Date.parse("2026-11-30T08:00:00Z"));
@@ -621,25 +561,6 @@ describe("the Control Plane form", () => {
     } as unknown as Drafts;
     expect(outgoingMessage(grouped, "x", both, true, 0)!.ids).toEqual(["s8"]);
 
-    // A waiting item drafted again keeps pressing while a step goes alone: what is held still presses.
-    const now = Date.parse("2026-11-29T10:00:00Z");
-    const pressingView = form([{ ...decision, deadlineAt: "2026-11-29T08:00:00Z" }, step]);
-    const waitingAsk = settledItems(pressingView, {
-      "2026-11-28-a1": {
-        digest: "d1",
-        at: "2026-11-29T09:00:00Z",
-        said: "- [2026-11-28-a1]",
-        draft: { digest: "d1", own: "Jaké jméno?" },
-      },
-    });
-    const again = {
-      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano" } },
-      s1: { digest: "ds", value: { kind: "irreversible", choice: "approve" } },
-    } as unknown as Drafts;
-    expect(outgoingMessage(waitingAsk.open, "x", again, true, now)!.ids).toEqual(["s1"]);
-    expect(pressingItems(waitingAsk.open, answeredWaiting(waitingAsk.waiting, again), now)).toEqual(
-      ["2026-11-28-a1"],
-    );
     expect(
       awaitsBuddy(item!, { digest: "ds", value: { kind: "irreversible", choice: "approve" } }),
     ).toBe(false);

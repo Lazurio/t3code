@@ -772,12 +772,15 @@ export interface SettledItem {
   readonly sent: Sent | null;
   /** "Odpovědět znovu" is offered: an answer went and Buddy has not closed the item. */
   readonly reopenable: boolean;
+  /** Its answer went and waits for Buddy (`awaitsBuddy`): a question, or an edited wording. */
+  readonly waiting: boolean;
 }
 
 /**
- * Open items, and "Vyřízeno": an answer that went for exactly this content, or an item Buddy closed.
- * An answer that waits for Buddy (`awaitsBuddy`) keeps its item open. Changed content opens an item
- * again and forgets its old answer. A section without open items is not shown.
+ * Open items, and "Vyřízeno": every answer that went for exactly this content, and every item
+ * Buddy closed. An answer that waits for Buddy folds too, marked so, until Buddy changes the item.
+ * Changed content opens an item again and forgets its old answer. A section without open items is
+ * not shown.
  */
 export function settledItems(
   form: ControlPlaneFormView,
@@ -786,11 +789,8 @@ export function settledItems(
   readonly open: ControlPlaneFormView;
   readonly settled: ReadonlyArray<SettledItem>;
   readonly sent: SentAnswers;
-  /** Open items whose answer went and waits for Buddy, by id. */
-  readonly waiting: SentAnswers;
 } {
   const kept: Record<string, Sent> = {};
-  const waiting: Record<string, Sent> = {};
   const settled: Array<SettledItem> = [];
   const sections = form.sections
     .map((section) => ({
@@ -800,18 +800,19 @@ export function settledItems(
         const went = answer !== undefined && answer.digest === item.contentDigest ? answer : null;
         if (went) kept[item.id] = went;
         if (!item.done && went === null) return true;
-        if (!item.done && went !== null && awaitsBuddy(item, went.draft)) {
-          waiting[item.id] = went;
-          return true;
-        }
         // An item Buddy closed stays closed: what went for it shows, but it does not open again.
-        settled.push({ item, sent: went, reopenable: went !== null && !item.done });
+        settled.push({
+          item,
+          sent: went,
+          reopenable: went !== null && !item.done,
+          waiting: went !== null && !item.done && awaitsBuddy(item, went.draft),
+        });
         return false;
       }),
     }))
     // A section whose items all went to "Vyřízeno" has nothing to head; an empty one never had.
     .filter((section) => section.items.length > 0);
-  return { open: { ...form, sections }, settled, sent: kept, waiting };
+  return { open: { ...form, sections }, settled, sent: kept };
 }
 
 /** "Odpovědět znovu": the item opens again with the answer that went, to change and send again. */
@@ -844,25 +845,16 @@ export function urgencyOf(item: FormItem, now: number, timeZone?: string): Urgen
   return dayOf(due, timeZone) === dayOf(now, timeZone) ? "today" : null;
 }
 
-/** The waiting items that press no more: their answer went and nothing is drafted on them since,
- * not even an incomplete answer. */
-export function answeredWaiting(waiting: SentAnswers, drafts: Drafts): ReadonlyArray<string> {
-  return Object.keys(waiting).filter((id) => drafts[id] === undefined);
-}
-
-/** The open items that press, in reading order, but those in `answered` (`answeredWaiting`). A
- * draft not sent yet still presses. */
+/** The open items that press, in reading order. */
 export function pressingItems(
   form: ControlPlaneFormView,
-  answered: ReadonlyArray<string>,
   now: number,
   timeZone?: string,
 ): ReadonlyArray<string> {
-  const done = new Set(answered);
   return form.sections.flatMap((section) =>
     groupedItems(section)
       .map(({ item }) => item)
-      .filter((item) => !done.has(item.id) && urgencyOf(item, now, timeZone) !== null)
+      .filter((item) => urgencyOf(item, now, timeZone) !== null)
       .map((item) => item.id),
   );
 }

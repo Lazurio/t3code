@@ -34,7 +34,6 @@ import {
   formTime,
   normalizeDrafts,
   pressingItems,
-  answeredWaiting,
   urgencyOf,
   reopened,
   type SettledItem,
@@ -135,10 +134,7 @@ const TEXT = {
     copied: "Zkopírováno",
     pick: (min: number, max: number) => (min === max ? `Vyberte ${min}` : `Vyberte ${min}–${max}`),
     sending: "Odesílám…",
-    sent: (left: number) =>
-      left === 0
-        ? "Odesláno Buddymu."
-        : `Odesláno Buddymu. Na odeslání ještě ${left === 1 ? "čeká" : left < 5 ? "čekají" : "čeká"} ${answersCs(left)}.`,
+    sent: "Odesláno Buddymu.",
     failed: "Odeslání se nepovedlo. Odpovědi zůstaly vyplněné, zkuste to znovu.",
     changed: "Zpráva se mezitím změnila. Zkontrolujte ji a potvrďte znovu.",
     expired:
@@ -215,10 +211,7 @@ const TEXT = {
     copied: "Copied",
     pick: (min: number, max: number) => (min === max ? `Pick ${min}` : `Pick ${min}–${max}`),
     sending: "Sending…",
-    sent: (left: number) =>
-      left === 0
-        ? "Sent to Buddy."
-        : `Sent to Buddy. ${left} more ${left === 1 ? "answer waits" : "answers wait"} to be sent.`,
+    sent: "Sent to Buddy.",
     failed: "Sending failed. The answers stay filled in; try again.",
     changed: "The message changed meanwhile. Check it and confirm again.",
     expired:
@@ -437,9 +430,8 @@ export function LazurioControlPlaneForm(props: {
     return <p className="p-4 text-muted-foreground text-sm">{words.loading}</p>;
 
   const outgoing = outgoingMessage(open, snapshot.revision, drafts, czech, now);
-  // Items due today or overdue that have no answer yet; the bar steps through them in order.
-  // A draft not sent yet still presses, also on an item whose earlier answer waits for Buddy.
-  const pressing = pressingItems(open, answeredWaiting(split.waiting, drafts), now);
+  // Open items due today or overdue; the bar steps through them in order.
+  const pressing = pressingItems(open, now);
   const nextPressing = () => {
     // The pressing item after the last one the bar went to, whatever the scroll allows.
     const id = nextPressingId(pressing, currentPressing);
@@ -519,7 +511,6 @@ export function LazurioControlPlaneForm(props: {
               now={now}
               setDraft={setDraft}
               setFold={(sectionId, fold) => setFolded(thread, withFolded(folded, sectionId, fold))}
-              waiting={split.waiting}
               words={words}
             />
             <SettledSection
@@ -551,7 +542,9 @@ export function LazurioControlPlaneForm(props: {
             ? words.sending
             : status === "sent"
               ? // From the answers valid now: a later revision may close what the step left behind.
-                words.sent((outgoing?.ids.length ?? 0) + (outgoing?.held ?? 0))
+                outgoing === null
+                ? words.sent
+                : `${words.sent} ${words.ready(outgoing.ids.length, outgoing.held)}`
               : status === "failed"
                 ? words.failed
                 : status === "changed"
@@ -597,8 +590,6 @@ function FormBody(props: {
   /** The open sections the person folded, by section id. */
   readonly folded: ReadonlyArray<string>;
   readonly setFold: (sectionId: string, fold: boolean) => void;
-  /** Answers that went and wait for Buddy, by item id. */
-  readonly waiting: SentAnswers;
 }) {
   const { form, words } = props;
   const items = form.sections.reduce((sum, section) => sum + section.items.length, 0);
@@ -631,7 +622,6 @@ function FormBody(props: {
                     own={props.drafts[item.id]?.own ?? ""}
                     other={props.drafts[item.id]?.other === true}
                     current={props.current === item.id}
-                    waiting={props.waiting[item.id] !== undefined}
                     grouped={grouped}
                     item={item}
                     key={item.id}
@@ -665,8 +655,6 @@ function FormItemCard(props: {
   readonly grouped: boolean;
   /** The item "Další spěchající" went to last. */
   readonly current: boolean;
-  /** Its answer went and waits for Buddy: marked, with no call to send again. */
-  readonly waiting: boolean;
   readonly words: Words;
   readonly now: number;
   readonly setDraft: (value: DraftValue | null) => void;
@@ -700,11 +688,6 @@ function FormItemCard(props: {
         {item.kind === "irreversible" ? (
           <span className="rounded-sm bg-destructive/12 px-1.5 py-0.5 font-medium text-destructive text-xs">
             {words.irreversible}
-          </span>
-        ) : null}
-        {props.waiting ? (
-          <span className="text-muted-foreground text-xs" data-lazurio-control-plane-waiting="">
-            {words.waiting}
           </span>
         ) : null}
       </div>
@@ -986,7 +969,7 @@ function SettledSection(props: {
         {words.settled(settled.length)}
       </summary>
       <ul className="flex flex-col gap-3 border-t p-3">
-        {settled.map(({ item, sent, reopenable }) => (
+        {settled.map(({ item, sent, reopenable, waiting }) => (
           <li className="flex min-w-0 flex-col gap-1" key={item.id}>
             <span className="text-balance font-medium text-sm wrap-anywhere">{item.title}</span>
             <span className="text-muted-foreground text-xs">
@@ -996,8 +979,8 @@ function SettledSection(props: {
                   <time dateTime={sent.at}>{formTime(sent.at, words.locale, props.now)}</time>
                 </>
               )}
-              {sent !== null && item.done ? " · " : null}
-              {item.done ? words.closedByBuddy : null}
+              {sent !== null && (item.done || waiting) ? " · " : null}
+              {item.done ? words.closedByBuddy : waiting ? words.waiting : null}
             </span>
             {sent === null ? null : (
               <p className="whitespace-pre-wrap text-sm wrap-anywhere">{sent.said}</p>
