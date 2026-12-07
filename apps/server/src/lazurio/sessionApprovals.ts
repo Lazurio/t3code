@@ -39,3 +39,27 @@ export function withoutSessionApprovals(item: OrchestrationV2TurnItem): Orchestr
 
 export const sessionDecisionRefusal = (policy: ManagedPolicySummary | undefined): string =>
   `${policy?.organization ?? "Your organization"}'s policy does not allow approving for the rest of the session; approve this action once.`;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * An MCP form request as it may be answered under the limit: a one-time Approve fills a field the
+ * person did not choose from its schema default, and a default such as `"always"` would persist it.
+ */
+export function withoutSchemaDefaults(
+  mode: string,
+  requestedSchema: unknown,
+): { readonly mode: string; readonly requestedSchema?: unknown } {
+  if (!isRecord(requestedSchema) || !isRecord(requestedSchema.properties)) {
+    return { mode, requestedSchema };
+  }
+  const properties = Object.fromEntries(
+    Object.entries(requestedSchema.properties).map(([key, field]) => {
+      if (!isRecord(field) || !Object.hasOwn(field, "default")) return [key, field];
+      const { default: _default, ...rest } = field;
+      return [key, rest];
+    }),
+  );
+  return { mode, requestedSchema: { ...requestedSchema, properties } };
+}

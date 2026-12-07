@@ -150,6 +150,8 @@ import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as LazurioAgentBrowserSession from "../../lazurio/agentBrowserSession.ts";
 import * as LazurioQuestionTool from "../../lazurio/questionTool.ts";
+import { sessionApprovalsAllowed, withoutSchemaDefaults } from "../../lazurio/sessionApprovals.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import {
   MCP_APP_EXTENSION_ID,
   MCP_APP_MIME_TYPE,
@@ -2276,6 +2278,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
       );
   const readMcpSession = (threadId: ThreadId | null) =>
     threadId === null ? Effect.undefined : mcpSessions.read(threadId);
+  const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+  const oneDecisionApprovals = !sessionApprovalsAllowed(
+    Option.getOrUndefined(serverSettings)?.managedPolicy,
+  );
   const { clientFactory, digest, fileSystem, idAllocator, serverConfig } = adapterOptions;
   const continuationRequests = adapterOptions.continuationRequests;
   // Codex restarts a thread's MCP servers on each resume, and an idle thread or app-server
@@ -6843,7 +6849,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         yield* client.handleServerRequest("mcpServer/elicitation/request", (payload) =>
           Effect.gen(function* () {
-            const acceptance = toMcpElicitationResponse(payload, "accept");
+            const answerable = oneDecisionApprovals
+              ? withoutSchemaDefaults(
+                  payload.mode,
+                  "requestedSchema" in payload ? payload.requestedSchema : undefined,
+                )
+              : payload;
+            const acceptance = toMcpElicitationResponse(answerable, "accept");
             if (acceptance.action !== "accept") {
               yield* Effect.logWarning("Cancelled an unsupported MCP elicitation.", {
                 serverName: payload.serverName,
@@ -6934,7 +6946,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 }),
               ),
             );
-            const response = toMcpElicitationResponse(payload, resolved);
+            const response = toMcpElicitationResponse(answerable, resolved);
             // The person's answer in the app is what T3 Code's own request goes by, so it is
             // left with the request before Codex carries a reply back.
             if (ownRequest !== undefined) {

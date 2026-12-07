@@ -390,8 +390,9 @@ jobs:
             packages/client-runtime/src/state/vcsAction.ts
             # `limits.sessionApprovals: false` keeps every approval to one decision (row 41): the
             # policy key and its summary (managedPolicy.ts, ManagedPolicy.ts), the options an
-            # approval request offers (ProviderEventIngestor.ts) and the refusal of a session
-            # decision (Orchestrator.ts, above), with their tests and the replay harness that
+            # approval request offers (ProviderEventIngestor.ts), the refusal of a session
+            # decision (Orchestrator.ts, above), the MCP answer without persisting schema defaults
+            # (CodexAdapterV2.ts, above), with their tests and the replay harness that
             # provides the settings. Its code lives in apps/server/src/lazurio/sessionApprovals.ts.
             apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts
             apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts

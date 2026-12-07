@@ -47,6 +47,7 @@ import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@t3tools/shared/mcpApp"
 import { resolveAttachmentPathById } from "../../attachmentStore.ts";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as ServerSettings from "../../serverSettings.ts";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -1889,12 +1890,25 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       ),
   );
 
+  const onceOrAlways = {
+    schema: { approval: { type: "string", enum: ["once", "always"] } },
+    sent: { action: "accept", content: { approval: "once" } },
+    sessionApprovals: true,
+  } as const;
+  // Lazurio overlay (row 41): under the limit a one-time Approve never sends a persisting default.
+  const persistingDefault = {
+    schema: { approval: { type: "string", enum: ["session", "always"], default: "always" } },
+    sent: { action: "accept", content: {} },
+    sessionApprovals: false,
+  } as const;
   it.effect.each([
-    { runtimeMode: "full-access", turnIdKind: "present" },
-    { runtimeMode: "auto-accept-edits", turnIdKind: "null" },
+    { runtimeMode: "full-access", turnIdKind: "present", ...onceOrAlways },
+    { runtimeMode: "auto-accept-edits", turnIdKind: "null", ...onceOrAlways },
+    { runtimeMode: "full-access", turnIdKind: "present", ...persistingDefault },
+    { runtimeMode: "auto-accept-edits", turnIdKind: "null", ...persistingDefault },
   ] as const)(
-    "handles MCP access approvals in $runtimeMode with a $turnIdKind turn id",
-    ({ runtimeMode, turnIdKind }) =>
+    "handles MCP access approvals in $runtimeMode with a $turnIdKind turn id (session approvals $sessionApprovals)",
+    ({ runtimeMode, turnIdKind, schema, sent, sessionApprovals }) =>
       Effect.gen(function* () {
         const nativeThreadId = "mcp-approval-thread";
         const nativeTurnId = "mcp-approval-turn";
@@ -1930,15 +1944,15 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                     message: "Allow ChatGPT to use Google Chrome?",
                     requestedSchema: {
                       type: "object",
-                      properties: { approval: { type: "string", enum: ["once", "always"] } },
-                      required: ["approval"],
+                      properties: schema,
+                      ...(sessionApprovals ? { required: ["approval"] } : {}),
                     },
                   },
                 },
               },
               {
                 type: "expect_outbound",
-                frame: { id: 0, result: { action: "accept", content: { approval: "once" } } },
+                frame: { id: 0, result: sent },
               },
               {
                 type: "emit_inbound",
@@ -2013,6 +2027,12 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             McpProviderSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
+            sessionApprovals
+              ? Layer.empty
+              : ServerSettings.ServerSettingsService.layerTest(
+                  {},
+                  { organization: "Example", lockedSettings: [], limits: { sessionApprovals } },
+                ),
           ),
         ),
       ),
