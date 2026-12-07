@@ -1,3 +1,4 @@
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -82,6 +83,29 @@ const surface = () => (
 );
 
 describe("Buddy surface language stays unified with the i18n catalog", () => {
+  it("renders Czech out of the box with DEFAULT_CLIENT_SETTINGS on a Czech browser or host", async () => {
+    await using _env = await languageEnvironment({
+      browserLanguages: ["cs-CZ", "en-US"],
+      language: DEFAULT_CLIENT_SETTINGS.language,
+      hostLang: null,
+    });
+
+    await using screen = await render(
+      <div>
+        <BuddySurfaceLayout>
+          <LanguageProbe />
+        </BuddySurfaceLayout>
+        <NewTabButton />
+      </div>,
+    );
+    await vi.waitFor(() => {
+      expect(DEFAULT_CLIENT_SETTINGS.language).toBe("system");
+      expect(getI18nSnapshot().locale).toBe("cs");
+      expect(screen.container.querySelector("output")?.getAttribute("data-czech")).toBe("true");
+      expect(screen.container.querySelector('button[aria-label="Nová karta"]')).not.toBeNull();
+    });
+  });
+
   it("follows the host page language when setting is system (Czech host on English browser)", async () => {
     await using _env = await languageEnvironment({
       browserLanguages: ["en-US"],

@@ -590,4 +590,136 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("SessionStore.lay
       }
     }).pipe(Effect.provide(layerSessionStore())),
   );
+
+  it.effect(
+    "renews native-lease DPoP sessions without extending the fixed deadline and clamps exp to the hard wall",
+    () =>
+      Effect.gen(function* () {
+        const sessions = yield* SessionStore.SessionStore;
+        const subject = "lazurio-native-lease:lease_0123456789abcdef_fixedwall";
+        const issuedAt = (yield* DateTime.now).epochMilliseconds;
+        const hardWall = issuedAt + Duration.toMillis(Duration.hours(8));
+        const issued = yield* sessions.issue({
+          subject,
+          method: "dpop-access-token",
+          proofKeyThumbprint: "native-proof-key",
+          ttl: Duration.hours(1),
+          renewalWindow: Duration.hours(8),
+          client: { label: "Lazurio App", deviceType: "desktop" },
+        });
+        const invalidated = yield* Deferred.make<void>();
+        const watcher = yield* sessions
+          .awaitInvalidation(issued.sessionId, "native-proof-key")
+          .pipe(
+            Effect.andThen(Deferred.succeed(invalidated, undefined)),
+            Effect.forkScoped({ startImmediately: true }),
+          );
+
+        const rowExpiry = () =>
+          sessions
+            .listActive()
+            .pipe(
+              Effect.map(
+                (active) =>
+                  active.find((entry) => entry.sessionId === issued.sessionId)?.expiresAt
+                    .epochMilliseconds,
+              ),
+            );
+        expect(yield* rowExpiry()).toBe(hardWall);
+
+        // Renew mid-window: token gets 1h, row expiry NEVER moves past hardWall.
+        yield* TestClock.adjust(Duration.hours(3));
+        const midRenewed = yield* sessions.renew(issued.token, {
+          proofKeyThumbprint: "native-proof-key",
+          ttl: Duration.hours(1),
+          renewalWindow: Duration.days(30),
+          consumeProof: Effect.void,
+        });
+        expect(midRenewed.expiresAt.epochMilliseconds).toBe(
+          issuedAt + Duration.toMillis(Duration.hours(4)),
+        );
+        expect(yield* rowExpiry()).toBe(hardWall);
+
+        // Renew near the hard wall: token exp is clamped to hardWall.
+        yield* TestClock.adjust(Duration.minutes(270)); // t = 7h30m
+        const clamped = yield* sessions.renew(midRenewed.token, {
+          proofKeyThumbprint: "native-proof-key",
+          ttl: Duration.hours(1),
+          renewalWindow: Duration.days(30),
+          consumeProof: Effect.void,
+        });
+        expect(clamped.expiresAt.epochMilliseconds).toBe(hardWall);
+        expect((yield* sessions.verify(clamped.token)).expiresAt?.epochMilliseconds).toBe(hardWall);
+        expect(yield* rowExpiry()).toBe(hardWall);
+        expect(yield* Deferred.isDone(invalidated)).toBe(false);
+
+        // At hardWall, socket invalidates and renewal fails with SessionTokenExpiredError.
+        yield* TestClock.adjust(Duration.minutes(30)); // t = 8h00m
+        yield* Fiber.join(watcher);
+        const expiredError = yield* sessions
+          .renew(clamped.token, {
+            proofKeyThumbprint: "native-proof-key",
+            ttl: Duration.hours(1),
+            renewalWindow: Duration.days(30),
+            consumeProof: Effect.die("Must not consume proof after hard wall."),
+          })
+          .pipe(Effect.flip);
+        expect(expiredError._tag).toBe("SessionTokenExpiredError");
+      }).pipe(Effect.scoped, Effect.provide(Layer.merge(layerSessionStore(), TestClock.layer()))),
+  );
+
+  it.effect(
+    "rejects native-lease DPoP renewal on pre-existing or concurrent revocation and expiry",
+    () =>
+      Effect.gen(function* () {
+        const sessions = yield* SessionStore.SessionStore;
+        const issueLease = (suffix: string) =>
+          sessions.issue({
+            subject: `lazurio-native-lease:lease_0123456789abcdef_${suffix}`,
+            method: "dpop-access-token",
+            proofKeyThumbprint: `proof-${suffix}`,
+            ttl: Duration.hours(1),
+            renewalWindow: Duration.hours(2),
+            client: { label: "Lazurio App", deviceType: "desktop" },
+          });
+
+        // 1. Revoked before renew -> SessionTokenRevokedError before consuming proof.
+        const preRevoked = yield* issueLease("prerevoked");
+        yield* sessions.revoke(preRevoked.sessionId);
+        const preRevokedErr = yield* sessions
+          .renew(preRevoked.token, {
+            proofKeyThumbprint: "proof-prerevoked",
+            ttl: Duration.hours(1),
+            renewalWindow: Duration.days(30),
+            consumeProof: Effect.die("Must not consume proof on revoked session."),
+          })
+          .pipe(Effect.flip);
+        expect(preRevokedErr._tag).toBe("SessionTokenRevokedError");
+
+        // 2. Revoked concurrently while consumeProof runs -> SessionTokenNotRenewableError.
+        const raceRevoked = yield* issueLease("racerevoked");
+        const raceRevokedErr = yield* sessions
+          .renew(raceRevoked.token, {
+            proofKeyThumbprint: "proof-racerevoked",
+            ttl: Duration.hours(1),
+            renewalWindow: Duration.days(30),
+            consumeProof: sessions.revoke(raceRevoked.sessionId).pipe(Effect.asVoid, Effect.orDie),
+          })
+          .pipe(Effect.flip);
+        expect(raceRevokedErr._tag).toBe("SessionTokenNotRenewableError");
+
+        // 3. Hard wall crossed while consumeProof runs -> SessionTokenNotRenewableError.
+        const raceExpired = yield* issueLease("raceexpired");
+        yield* TestClock.adjust(Duration.minutes(119));
+        const raceExpiredErr = yield* sessions
+          .renew(raceExpired.token, {
+            proofKeyThumbprint: "proof-raceexpired",
+            ttl: Duration.hours(1),
+            renewalWindow: Duration.days(30),
+            consumeProof: TestClock.adjust(Duration.minutes(2)),
+          })
+          .pipe(Effect.flip);
+        expect(raceExpiredErr._tag).toBe("SessionTokenNotRenewableError");
+      }).pipe(Effect.provide(Layer.merge(layerSessionStore(), TestClock.layer()))),
+  );
 });

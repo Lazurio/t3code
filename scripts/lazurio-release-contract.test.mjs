@@ -1167,18 +1167,15 @@ NodeTest.test("the managed Lazurio Folder keeps its seams", async () => {
     source.contractsServer,
     /lazurioFolder: Schema\.optionalKey\(TrimmedNonEmptyString\),/,
   );
-  // The Platform's recommended model becomes the Folder project's own model, upstream's override
-  // per project, never the Environment's default; the overlay keeps its last write in a file of
-  // its own, so upstream's settings contract stays as it is. The route takes upstream's scope for
-  // writing settings.
+  // The recommended model uses upstream's per-project override and stores its last write in an
+  // overlay file, so `packages/contracts/src/settings.ts` carries no model-recommendation fields.
+  // The route takes upstream's scope for writing settings.
   NodeAssert.match(
     source.recommendation,
     /projectSettingsOverrides: \{\n\s+\.\.\.current\.projectSettingsOverrides,\n\s+\[projectId\]: \{ \.\.\.overrides, defaultModelSelection: selection \},\n\s+\},/,
   );
-  NodeAssert.ok(
-    !overlayMayChange("packages/contracts/src/settings.ts"),
-    "upstream's settings contract stays as it is",
-  );
+  const settingsContract = await read("packages/contracts/src/settings.ts");
+  NodeAssert.doesNotMatch(settingsContract, /modelRecommendation|lastManaged|lazurioFolder/);
   NodeAssert.match(
     source.recommendationRoute,
     /authenticateOverlayRoute\(requiredScopeForRpcMethod\(WS_METHODS\.serverUpdateSettings\)\)/,
@@ -3698,3 +3695,54 @@ NodeTest.test(
     );
   },
 );
+
+NodeTest.test(
+  "upstream translation catalogs stay untouched and default client language is system",
+  async () => {
+    const upstreamSha = /UPSTREAM_SHA: ([0-9a-f]{40})/.exec(ci)?.[1];
+    NodeAssert.ok(upstreamSha);
+    const upstreamLocales = ["de", "en", "es", "fr", "ja", "ko", "pl", "pt-BR", "ru", "sv", "zh"];
+    const upstreamTranslationFiles = upstreamLocales.flatMap((locale) => [
+      `apps/web/src/i18n/translations/${locale}.json`,
+      `apps/mobile/src/i18n/translations/${locale}.json`,
+    ]);
+    NodeAssert.doesNotThrow(() =>
+      NodeChildProcess.execFileSync("git", [
+        "diff",
+        "--quiet",
+        upstreamSha,
+        "--",
+        ...upstreamTranslationFiles,
+      ]),
+    );
+    for (const file of upstreamTranslationFiles) {
+      NodeAssert.ok(!overlayMayChange(file), `${file} must not be on allowed_upstream_changes`);
+    }
+    const settingsContract = await read("packages/contracts/src/settings.ts");
+    NodeAssert.match(
+      settingsContract,
+      /language: Schema\.String\.pipe\(Schema\.withDecodingDefault\(Effect\.succeed\("system"\)\)\),/,
+    );
+    NodeAssert.ok(overlayMayChange("packages/contracts/src/settings.ts"));
+  },
+);
+
+NodeTest.test("native-lease pairing binding stays within existing overlay seams", async () => {
+  const [cli, envAuth, sessionStore, nativeLease] = await Promise.all(
+    [
+      "apps/server/src/lazurio/cli.ts",
+      "apps/server/src/auth/EnvironmentAuth.ts",
+      "apps/server/src/auth/SessionStore.ts",
+      "apps/server/src/lazurio/nativeLease.ts",
+    ].map(read),
+  );
+  NodeAssert.match(cli, /nativeLeaseBinding: true/);
+  NodeAssert.match(cli, /Flag\.String\("lease-id"\)/);
+  NodeAssert.match(cli, /Flag\.String\("session-ttl"\)/);
+  NodeAssert.match(nativeLease, /NATIVE_LEASE_SUBJECT_PREFIX = "lazurio-native-lease:"/);
+  NodeAssert.match(envAuth, /parseNativeLeasePairingSubject\(grant\.subject\)/);
+  NodeAssert.match(envAuth, /isNativeLeaseSessionSubject/);
+  NodeAssert.match(sessionStore, /isNativeLeaseSessionSubject\(claims\.sub\)/);
+  NodeAssert.ok(overlayMayChange("apps/server/src/auth/EnvironmentAuth.ts"));
+  NodeAssert.ok(overlayMayChange("apps/server/src/auth/SessionStore.ts"));
+});

@@ -68,30 +68,6 @@ const USERNAME_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const RECORD_PATH_RE = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/;
 const HEADSCALE_URL_RE = /^https:\/\/[a-z0-9.-]+\/?$/;
 
-const MACHINE_KEYS = new Set(["id", "kind", "name", "vmid"]);
-const OPERATOR_KEYS = new Set(["os_user", "home", "lazurio_root"]);
-const INSTALLED_KEYS = new Set(["machines_release", "deployment_head", "recorded_at"]);
-const MACHINES_RELEASE_KEYS = new Set(["repository", "version", "commit"]);
-const NETWORK_KEYS = new Set(["headscale_server_url", "headscale_hostname"]);
-const RECEIPT_KEYS = new Set(["path", "schema_version"]);
-const PERSONAL_HOST_KEYS = new Set(["kind", "estate_id", "custody_repository", "record_path"]);
-const WORKSPACE_HOST_KEYS = new Set(["kind", "machine_id", "custody_repository", "provider"]);
-const WORKSPACE_OWNER_KEYS = new Set([
-  "kind",
-  "organization",
-  "organization_key",
-  "organization_id",
-  "team",
-  "assignment",
-]);
-const PRINCIPAL_OWNER_KEYS = new Set(["kind", "github_login", "github_id"]);
-const LAZURIO_ACCOUNT_OWNER_KEYS = new Set(["kind", "issuer", "subject", "username"]);
-const AUTH_SOURCE_KEYS = new Set(["kind", "source"]);
-const KIND_ONLY_KEYS = new Set(["kind"]);
-
-const hasOnlyKeys = (record: Record<string, unknown>, allowed: ReadonlySet<string>): boolean =>
-  Object.keys(record).every((key) => allowed.has(key));
-
 const isStringMatching = (value: unknown, pattern: RegExp, maxLength?: number): value is string =>
   typeof value === "string" &&
   (maxLength === undefined || value.length <= maxLength) &&
@@ -106,16 +82,13 @@ const isSafePositiveInt = (
 
 const isValidOperator = (value: unknown): boolean =>
   isRecord(value) &&
-  hasOnlyKeys(value, OPERATOR_KEYS) &&
   isStringMatching(value.os_user, OS_USER_RE) &&
   isStringMatching(value.home, HOME_RE) &&
   isStringMatching(value.lazurio_root, LAZURIO_ROOT_RE);
 
 const isValidInstalled = (value: unknown): boolean =>
   isRecord(value) &&
-  hasOnlyKeys(value, INSTALLED_KEYS) &&
   isRecord(value.machines_release) &&
-  hasOnlyKeys(value.machines_release, MACHINES_RELEASE_KEYS) &&
   isStringMatching(value.machines_release.repository, REPO_RE) &&
   isStringMatching(value.machines_release.version, VERSION_RE) &&
   isStringMatching(value.machines_release.commit, COMMIT_RE) &&
@@ -124,41 +97,58 @@ const isValidInstalled = (value: unknown): boolean =>
 
 const isValidNetwork = (value: unknown): boolean =>
   isRecord(value) &&
-  hasOnlyKeys(value, NETWORK_KEYS) &&
   isStringMatching(value.headscale_server_url, HEADSCALE_URL_RE) &&
   isStringMatching(value.headscale_hostname, SLUG_RE);
 
 const isValidAssignmentReceipt = (value: unknown): boolean =>
   isRecord(value) &&
-  hasOnlyKeys(value, RECEIPT_KEYS) &&
   value.path === "/etc/lazurio/assignment.json" &&
   value.schema_version === "lazurio.assignment.v1";
 
 const isValidReceiptPresence = (value: unknown, authSourced: boolean): boolean =>
   authSourced ? isValidAssignmentReceipt(value) : value === undefined;
 
-const classifyPersonalOwner = (owner: unknown): { readonly authSourced: boolean } | null => {
-  if (!isRecord(owner)) return null;
+const classifyPersonalOwner = (owner: Record<string, unknown>): { authSourced: boolean } | null => {
+  // Reject known cross-variant workspace owner fields so contradictory personal/org documents fail closed.
+  if (
+    owner.organization !== undefined ||
+    owner.organization_key !== undefined ||
+    owner.organization_id !== undefined ||
+    owner.assignment !== undefined ||
+    owner.team !== undefined
+  ) {
+    return null;
+  }
   if (owner.kind === "principal") {
-    return hasOnlyKeys(owner, PRINCIPAL_OWNER_KEYS) &&
-      isStringMatching(owner.github_login, SLUG_RE, 39) &&
-      isSafePositiveInt(owner.github_id)
+    return isStringMatching(owner.github_login, SLUG_RE, 39) &&
+      isSafePositiveInt(owner.github_id) &&
+      owner.source === undefined &&
+      owner.issuer === undefined &&
+      owner.subject === undefined &&
+      owner.username === undefined
       ? { authSourced: false }
       : null;
   }
   if (owner.kind === "lazurio-account") {
-    return hasOnlyKeys(owner, LAZURIO_ACCOUNT_OWNER_KEYS) &&
-      isStringMatching(owner.issuer, HTTPS_URL_RE, 255) &&
+    return isStringMatching(owner.issuer, HTTPS_URL_RE, 255) &&
       isStringMatching(owner.subject, UUID_RE) &&
       typeof owner.username === "string" &&
       owner.username.length >= 3 &&
       owner.username.length <= 32 &&
-      USERNAME_RE.test(owner.username)
+      USERNAME_RE.test(owner.username) &&
+      owner.source === undefined &&
+      owner.github_login === undefined &&
+      owner.github_id === undefined
       ? { authSourced: false }
       : null;
   }
   if (owner.kind === "assignment") {
-    return hasOnlyKeys(owner, AUTH_SOURCE_KEYS) && owner.source === "auth"
+    return owner.source === "auth" &&
+      owner.github_login === undefined &&
+      owner.github_id === undefined &&
+      owner.issuer === undefined &&
+      owner.subject === undefined &&
+      owner.username === undefined
       ? { authSourced: true }
       : null;
   }
@@ -170,37 +160,62 @@ const classifyWorkspaceAssignment = (
 ): { readonly tier: "work" | "team"; readonly authSourced: boolean } | null => {
   if (!isRecord(assignment)) return null;
   if (assignment.kind === "team") {
-    return hasOnlyKeys(assignment, KIND_ONLY_KEYS) ? { tier: "team", authSourced: false } : null;
+    return assignment.github_login === undefined &&
+      assignment.github_id === undefined &&
+      assignment.source === undefined
+      ? { tier: "team", authSourced: false }
+      : null;
   }
   if (assignment.kind === "services") {
-    return hasOnlyKeys(assignment, KIND_ONLY_KEYS) ? { tier: "work", authSourced: false } : null;
+    return assignment.github_login === undefined &&
+      assignment.github_id === undefined &&
+      assignment.source === undefined
+      ? { tier: "work", authSourced: false }
+      : null;
   }
   if (assignment.kind === "operator") {
     if (
-      hasOnlyKeys(assignment, PRINCIPAL_OWNER_KEYS) &&
       isStringMatching(assignment.github_login, SLUG_RE, 39) &&
-      isSafePositiveInt(assignment.github_id)
+      isSafePositiveInt(assignment.github_id) &&
+      assignment.source === undefined
     ) {
       return { tier: "work", authSourced: false };
     }
-    if (hasOnlyKeys(assignment, AUTH_SOURCE_KEYS) && assignment.source === "auth") {
+    if (
+      assignment.source === "auth" &&
+      assignment.github_login === undefined &&
+      assignment.github_id === undefined
+    ) {
       return { tier: "work", authSourced: true };
     }
     return null;
   }
   if (assignment.kind === "automation") {
-    return hasOnlyKeys(assignment, PRINCIPAL_OWNER_KEYS) &&
-      isStringMatching(assignment.github_login, SLUG_RE, 39) &&
-      isSafePositiveInt(assignment.github_id)
+    return isStringMatching(assignment.github_login, SLUG_RE, 39) &&
+      isSafePositiveInt(assignment.github_id) &&
+      assignment.source === undefined
       ? { tier: "work", authSourced: false }
       : null;
   }
   return null;
 };
 
+const isValidPersonalHost = (host: Record<string, unknown>): boolean =>
+  host.kind === "provider-estate" &&
+  isStringMatching(host.estate_id, SLUG_RE) &&
+  isStringMatching(host.custody_repository, REPO_RE) &&
+  isStringMatching(host.record_path, RECORD_PATH_RE, 256);
+
+const isValidWorkspaceHost = (host: Record<string, unknown>): boolean =>
+  host.kind === "virtualization-host" &&
+  isStringMatching(host.machine_id, SLUG_RE) &&
+  isStringMatching(host.custody_repository, REPO_RE) &&
+  isStringMatching(host.provider, SLUG_RE);
+
 /**
- * Validates and classifies `/etc/lazurio/lazurio.machine.json` (`lazurio.machine.v1`).
- * Any malformed, incomplete, contradictory, or unassigned workspace document fails closed as `"unknown"`.
+ * Validates required and optional known fields of `/etc/lazurio/lazurio.machine.json`
+ * (`lazurio.machine.v1`) without rejecting additive keys in future handovers. Malformed,
+ * incomplete, contradictory, or unassigned workspace documents fail closed as `"unknown"`.
  */
 export function classifyMachineIdentityJson(raw: string): Exclude<LazurioMachineTier, "unmanaged"> {
   let parsed: unknown;
@@ -215,16 +230,6 @@ export function classifyMachineIdentityJson(raw: string): Exclude<LazurioMachine
   if (!isValidOperator(parsed.operator)) return "unknown";
   if (!isValidInstalled(parsed.installed)) return "unknown";
 
-  const machine = parsed.machine;
-  if (
-    !isRecord(machine) ||
-    !hasOnlyKeys(machine, MACHINE_KEYS) ||
-    !isStringMatching(machine.id, SLUG_RE) ||
-    !isSafePositiveInt(machine.vmid, 100, 999_999_999)
-  ) {
-    return "unknown";
-  }
-
   const relationships = parsed.relationships;
   let zone: string | undefined;
   if (relationships !== undefined) {
@@ -232,22 +237,25 @@ export function classifyMachineIdentityJson(raw: string): Exclude<LazurioMachine
     zone = relationships.zone;
   }
 
+  const machine = parsed.machine;
+  const owner = parsed.owner;
+  const host = parsed.host;
+  if (
+    !isRecord(machine) ||
+    !isStringMatching(machine.id, SLUG_RE) ||
+    !isSafePositiveInt(machine.vmid, 100, 999_999_999) ||
+    !isRecord(owner) ||
+    !isRecord(host)
+  ) {
+    return "unknown";
+  }
+
   if (machine.kind === "personal-vm") {
     if (!isStringMatching(machine.name, SLUG_RE, 32)) return "unknown";
     if (zone !== undefined && zone !== "personal") return "unknown";
+    if (!isValidPersonalHost(host)) return "unknown";
     if (!isValidNetwork(parsed.network)) return "unknown";
-    const host = parsed.host;
-    if (
-      !isRecord(host) ||
-      !hasOnlyKeys(host, PERSONAL_HOST_KEYS) ||
-      host.kind !== "provider-estate" ||
-      !isStringMatching(host.estate_id, SLUG_RE) ||
-      !isStringMatching(host.custody_repository, REPO_RE) ||
-      !isStringMatching(host.record_path, RECORD_PATH_RE, 256)
-    ) {
-      return "unknown";
-    }
-    const ownerResult = classifyPersonalOwner(parsed.owner);
+    const ownerResult = classifyPersonalOwner(owner);
     if (ownerResult === null) return "unknown";
     if (!isValidReceiptPresence(parsed.assignment_receipt, ownerResult.authSourced)) {
       return "unknown";
@@ -258,24 +266,17 @@ export function classifyMachineIdentityJson(raw: string): Exclude<LazurioMachine
   if (machine.kind === "workspace-vm") {
     if (!isStringMatching(machine.name, MACHINE_NAME_RE)) return "unknown";
     if (zone !== undefined && zone !== "work") return "unknown";
+    if (!isValidWorkspaceHost(host)) return "unknown";
     if (parsed.network !== undefined && !isValidNetwork(parsed.network)) return "unknown";
-    const host = parsed.host;
     if (
-      !isRecord(host) ||
-      !hasOnlyKeys(host, WORKSPACE_HOST_KEYS) ||
-      host.kind !== "virtualization-host" ||
-      !isStringMatching(host.machine_id, SLUG_RE) ||
-      !isStringMatching(host.custody_repository, REPO_RE) ||
-      !isStringMatching(host.provider, SLUG_RE)
-    ) {
-      return "unknown";
-    }
-    const owner = parsed.owner;
-    if (
-      !isRecord(owner) ||
-      !hasOnlyKeys(owner, WORKSPACE_OWNER_KEYS) ||
       owner.kind !== "organization" ||
-      !isStringMatching(owner.organization, SLUG_RE)
+      !isStringMatching(owner.organization, SLUG_RE) ||
+      owner.github_login !== undefined ||
+      owner.github_id !== undefined ||
+      owner.issuer !== undefined ||
+      owner.subject !== undefined ||
+      owner.username !== undefined ||
+      owner.source !== undefined
     ) {
       return "unknown";
     }
