@@ -542,7 +542,7 @@ Environmentu skončily na párovací stránce.
   krátkých tokenů ořezává k aktuálnímu `auth_sessions.expires_at` bez jeho prodlužování
   v `SessionStore.renew`. Aktivní nativní lease prodlužuje na místě příkaz
   `t3 lazurio lease-extend [--base-dir <dir>] --lease-id <id> --expires-at <ISO-UTC> [--json]`,
-  který přijme jen budoucí UTC timestamp nejvýš `300s` před `now` (rozhodnutí 0252), posune
+  který přijme jen budoucí UTC timestamp nejvýš `300s` po `now` (rozhodnutí 0252), posune
   `auth_sessions.expires_at` vpřed pouze u živých sezení (`revoked_at IS NULL AND expires_at > now`)
   se stejným subjectem a nikdy neoživí odvolané ani vypršelé sezení ani nezkrátí delší platnost;
   živé WebSockety sledující `SessionStore.awaitInvalidation` při prodloužení zůstanou připojené

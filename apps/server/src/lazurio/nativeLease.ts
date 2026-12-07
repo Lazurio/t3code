@@ -9,8 +9,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-
-import * as AuthSessions from "../persistence/AuthSessions.ts";
+import * as SqlClient from "effect/sql/SqlClient";
 
 export const NATIVE_LEASE_SUBJECT_PREFIX = "lazurio-native-lease:";
 export const NATIVE_LEASE_MIN_SESSION_TTL_SECONDS = 1;
@@ -239,8 +238,8 @@ export function isNativeLeaseSessionSubject(subject: string): boolean {
 }
 
 /**
- * Advances `auth_sessions.expires_at` in place for live sessions of `leaseId` up to 300s ahead of
- * `now`. Never revives revoked or expired rows and never moves `expires_at` backwards.
+ * Advances live `auth_sessions.expires_at` for `leaseId` up to 300s ahead of `now` inside a
+ * `BEGIN IMMEDIATE` transaction so SQLite busy-wait finishes before liveness is sampled.
  */
 export const extendNativeLeaseSessions = Effect.fn("nativeLease.extendNativeLeaseSessions")(
   function* (input: { readonly leaseId: string; readonly expiresAt: DateTime.Utc }) {
@@ -262,37 +261,48 @@ export const extendNativeLeaseSessions = Effect.fn("nativeLease.extendNativeLeas
         detail: `--expires-at must be within ${NATIVE_LEASE_MAX_EXTEND_SECONDS}s of now.`,
       });
     }
-    const authSessions = yield* AuthSessions.AuthSessionRepository;
+    const sql = yield* SqlClient.SqlClient;
     const targetSubject = formatNativeLeaseSessionSubject(input.leaseId);
-    const activeSessions = yield* authSessions.listActive({ now });
-    const matching = activeSessions.filter(
-      (session) =>
-        session.revokedAt === null &&
-        session.subject === targetSubject &&
-        DateTime.toEpochMillis(session.expiresAt) > nowMs,
+    const targetIso = DateTime.formatIso(input.expiresAt);
+
+    // `sql.withTransaction` executes `BEGIN IMMEDIATE`, so any competing writer lock wait completes
+    // before `writeNow` is sampled immediately prior to the synchronous SQLite check & UPDATE.
+    const counts = yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const writeNow = yield* DateTime.now;
+        const writeNowMs = DateTime.toEpochMillis(writeNow);
+        if (writeNowMs >= targetMs) {
+          return { matched: 0, extended: 0 };
+        }
+        const writeNowIso = DateTime.formatIso(writeNow);
+        const liveRows = yield* sql<{ readonly sessionId: string }>`
+          SELECT session_id AS "sessionId"
+          FROM auth_sessions
+          WHERE subject = ${targetSubject}
+            AND revoked_at IS NULL
+            AND expires_at > ${writeNowIso}
+        `;
+        if (liveRows.length === 0) {
+          return { matched: 0, extended: 0 };
+        }
+        const updatedRows = yield* sql<{ readonly sessionId: string }>`
+          UPDATE auth_sessions
+          SET expires_at = ${targetIso}
+          WHERE subject = ${targetSubject}
+            AND revoked_at IS NULL
+            AND expires_at > ${writeNowIso}
+            AND expires_at < ${targetIso}
+          RETURNING session_id AS "sessionId"
+        `;
+        return { matched: liveRows.length, extended: updatedRows.length };
+      }),
     );
-    const onlyIfExpiresBy = Option.getOrThrow(DateTime.make(targetMs - 1));
-    let extended = 0;
-    for (const session of matching) {
-      if (DateTime.toEpochMillis(session.expiresAt) >= targetMs) {
-        continue;
-      }
-      const extendNow = yield* DateTime.now;
-      const updated = yield* authSessions.extend({
-        sessionId: session.sessionId,
-        now: extendNow,
-        expiresAt: input.expiresAt,
-        onlyIfExpiresBy,
-      });
-      if (updated) {
-        extended += 1;
-      }
-    }
+
     return {
       leaseId: input.leaseId,
       expiresAt: input.expiresAt,
-      matched: matching.length,
-      extended,
+      matched: counts.matched,
+      extended: counts.extended,
     } satisfies ExtendNativeLeaseSessionsResult;
   },
 );

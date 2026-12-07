@@ -33,7 +33,6 @@ import { formatIssuedPairingCredential } from "../cliAuthFormat.ts";
 import { buddyCommand } from "./buddySurfaceCli.ts";
 import * as ServerConfig from "../config.ts";
 import { resolveBaseDir } from "../os-jank.ts";
-import * as AuthSessions from "../persistence/AuthSessions.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
 import {
@@ -432,8 +431,7 @@ const leaseExtendCommand = Command.make("lease-extend", {
             Effect.fail(new CliError.UserError({ cause: error.detail })),
         }),
         Effect.provide(
-          AuthSessions.layer.pipe(
-            Layer.provide(SqlitePersistence.layerCliConfig),
+          SqlitePersistence.layerCliConfig.pipe(
             Layer.provide(ServerConfig.layer(config)),
             Layer.provide(Layer.succeed(References.MinimumLogLevel, "Error")),
           ),

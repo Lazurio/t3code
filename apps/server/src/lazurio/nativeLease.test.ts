@@ -1,12 +1,18 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off - spawns a separate OS process to hold a competing SQLite write lock.
+import * as NodeChildProcess from "node:child_process";
+import * as NodeSqlite from "node:sqlite";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { type ManagedPolicyDocument } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
@@ -785,4 +791,106 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         }).pipe(Effect.provide(Layer.merge(layerEnvironmentAuth(), TestClock.layer()))),
     );
   },
+);
+
+it.live(
+  "does not revive a session that expires while extendNativeLeaseSessions waits on a SQLite writer lock",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const tempDir = yield* fs.makeTempDirectory({ prefix: "t3-native-lease-lock-" });
+      const dbPath = path.join(tempDir, "state.sqlite");
+      let holder: ReturnType<typeof NodeChildProcess.spawn> | undefined;
+      try {
+        const dbLayer = EnvironmentAuth.layer.pipe(
+          Layer.provide(ManagedPolicy.layerTest()),
+          Layer.provideMerge(SqlitePersistence.layerFromPath(dbPath)),
+          Layer.provideMerge(ServerSecretStore.layer),
+          Layer.provideMerge(ServerEnvironment.layerIdentity),
+          Layer.provide(layerServerConfig()),
+        );
+
+        const nowMs = yield* Clock.currentTimeMillis;
+        const initialExpiresAtMs = nowMs + 900;
+        const targetExpiresAtMs = nowMs + 60_000;
+        const leaseSubject = `${NATIVE_LEASE_SUBJECT_PREFIX}${VALID_LEASE_ID}`;
+
+        const sessionId = yield* Effect.gen(function* () {
+          const sessions = yield* SessionStore.SessionStore;
+          const issued = yield* sessions.issue({
+            subject: leaseSubject,
+            method: "dpop-access-token",
+            proofKeyThumbprint: "k-lock-race",
+            ttl: Duration.millis(900),
+            renewalWindow: Duration.millis(900),
+            sessionExpiresAt: Option.getOrThrow(DateTime.make(initialExpiresAtMs)),
+          });
+          return issued.sessionId;
+        }).pipe(Effect.provide(dbLayer));
+
+        // Hold an exclusive SQLite write lock in a separate OS process across the 900ms session
+        // expiry (well under the 5s busy_timeout) so `extendNativeLeaseSessions` genuinely waits
+        // in SQLite before its BEGIN IMMEDIATE transaction runs.
+        yield* Effect.promise(
+          () =>
+            new Promise<void>((resolve, reject) => {
+              const script = [
+                'const { DatabaseSync } = require("node:sqlite");',
+                "const db = new DatabaseSync(process.argv[1]);",
+                'db.exec("BEGIN IMMEDIATE");',
+                'process.stdout.write("LOCKED\\n");',
+                "setTimeout(() => {",
+                '  try { db.exec("COMMIT"); } finally { db.close(); }',
+                "}, 1400);",
+              ].join("\n");
+              holder = NodeChildProcess.spawn(process.execPath, ["-e", script, dbPath], {
+                stdio: ["ignore", "pipe", "pipe"],
+              });
+              let out = "";
+              holder.stdout?.on("data", (chunk: Buffer) => {
+                out += chunk.toString("utf8");
+                if (out.includes("LOCKED")) resolve();
+              });
+              holder.on("error", reject);
+              holder.on("exit", (code) => {
+                if (!out.includes("LOCKED")) {
+                  reject(new Error(`lock holder exited early (${code})`));
+                }
+              });
+            }),
+        );
+
+        const startedAt = yield* Clock.currentTimeMillis;
+        const result = yield* extendNativeLeaseSessions({
+          leaseId: VALID_LEASE_ID,
+          expiresAt: Option.getOrThrow(DateTime.make(targetExpiresAtMs)),
+        }).pipe(
+          Effect.provide(
+            SqlitePersistence.layerFromPath(dbPath).pipe(Layer.provide(layerServerConfig())),
+          ),
+        );
+        const elapsedMs = (yield* Clock.currentTimeMillis) - startedAt;
+
+        // Must have genuinely waited for the other writer past the 900ms session expiry.
+        expect(elapsedMs).toBeGreaterThanOrEqual(1_000);
+        expect(result.matched).toBe(0);
+        expect(result.extended).toBe(0);
+
+        // Confirm the row in SQLite was NOT revived or extended past its original deadline.
+        const checkDb = new NodeSqlite.DatabaseSync(dbPath);
+        try {
+          const row = checkDb
+            .prepare("SELECT expires_at FROM auth_sessions WHERE session_id = ?")
+            .get(sessionId) as { expires_at: string } | undefined;
+          expect(row).toBeDefined();
+          expect(Date.parse(row!.expires_at)).toBe(initialExpiresAtMs);
+        } finally {
+          checkDb.close();
+        }
+      } finally {
+        holder?.kill("SIGKILL");
+        yield* fs.remove(tempDir, { recursive: true, force: true }).pipe(Effect.ignore);
+      }
+    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
