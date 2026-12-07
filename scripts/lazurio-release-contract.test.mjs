@@ -311,10 +311,19 @@ NodeTest.test("releases and the image carry Lazurio Chat with unofficial attribu
 NodeTest.test("archives are built with upstream's own release steps", () => {
   NodeAssert.match(archives, /on:\n {2}workflow_call:/);
   NodeAssert.match(archives, /^permissions:\n {2}contents: read\n {2}id-token: none/m);
-  NodeAssert.match(archives, /key: linux-x64\n {12}runner: ubuntu-24\.04/);
-  // Only the release builds darwin-arm64 on its own Mac (Lazurio/t3code#218); pull requests keep
-  // GitHub's macos-15, so no pull request's code runs on the machine that builds releases.
-  NodeAssert.match(archives, /key: darwin-arm64\n {12}runner: \$\{\{ inputs\.darwin_runner \}\}/);
+  NodeAssert.match(
+    archives,
+    /runs-on: \$\{\{ matrix\.key == 'darwin-arm64' && inputs\.darwin_runner \|\| 'ubuntu-24\.04' \}\}/,
+  );
+  // Only the release builds darwin-arm64 on its own Mac (Lazurio/t3code#218); the fork CI never
+  // names a darwin runner, so no pull request's code runs on the machine that builds releases.
+  // Hosted macOS takes no job here, so a pull request leaves darwin out and a push to main keeps it.
+  NodeAssert.match(
+    archives,
+    /key: \$\{\{ fromJSON\(inputs\.darwin && '\["linux-x64","darwin-arm64"\]' \|\| '\["linux-x64"\]'\) \}\}/,
+  );
+  NodeAssert.match(archives, /darwin:\n(?: {8}.*\n)*? {8}default: true\n/);
+  NodeAssert.match(ci, /darwin: \$\{\{ github\.event_name != 'pull_request' \}\}/);
   NodeAssert.match(archives, /darwin_runner:\n(?: {8}.*\n)*? {8}default: macos-15\n/);
   NodeAssert.match(
     release,
@@ -338,15 +347,15 @@ NodeTest.test("archives are built with upstream's own release steps", () => {
   // Dictation's packages stay outside the bundle, so each archive must stage them.
   NodeAssert.match(
     archives,
-    /transcribe_native: linux-x64-cpu-vulkan\n {12}transcribe_library: libtranscribe\.so\n/,
+    /TRANSCRIBE_NATIVE: \$\{\{ matrix\.key == 'darwin-arm64' && 'darwin-arm64-metal' \|\| 'linux-x64-cpu-vulkan' \}\}\n/,
   );
   NodeAssert.match(
     archives,
-    /transcribe_native: darwin-arm64-metal\n {12}transcribe_library: libtranscribe\.dylib\n/,
+    /TRANSCRIBE_LIBRARY: \$\{\{ matrix\.key == 'darwin-arm64' && 'libtranscribe\.dylib' \|\| 'libtranscribe\.so' \}\}\n/,
   );
   NodeAssert.ok(
     archives.includes(
-      'for file in node_modules/transcribe-cpp/package.json "$native/package.json" "$native/${{ matrix.transcribe_library }}"; do',
+      'for file in node_modules/transcribe-cpp/package.json "$native/package.json" "$native/${{ env.TRANSCRIBE_LIBRARY }}"; do',
     ),
     "the archive check looks for transcribe-cpp, the native package and its library",
   );
@@ -499,7 +508,7 @@ NodeTest.test(
         check,
         new RegExp(`key: ${key}\\n {12}runner: ${runner}\\n {12}native: ${native}\\n`),
       );
-      NodeAssert.match(archives, new RegExp(`transcribe_native: ${native}\\n`));
+      NodeAssert.match(archives, new RegExp(`'${native}'`));
     }
     // The published archive, checked against the release's own sums and attestation.
     NodeAssert.match(

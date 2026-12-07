@@ -674,3 +674,6 @@ jobs:
       version: 0.1.14-lazurio.0
       source_sha: ${{ github.event.pull_request.head.sha || github.sha }}
       source_repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      # Hosted macOS takes no job in this repository (#218); a pull request would stay unstable on a
+      # check that is not required. A push to main still builds darwin-arm64, the release on its Mac.
+      darwin: ${{ github.event_name != 'pull_request' }}
