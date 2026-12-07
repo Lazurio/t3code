@@ -2262,7 +2262,7 @@ NodeTest.test("a thread's tabs live in its holder file behind an overlay route",
   );
   NodeAssert.match(
     overlay,
-    /\nexport const layer = Layer\.mergeAll\(\s*ThreadTabsRoute\.layer\.pipe\(Layer\.provide\(environmentBrowser\)\),\s*ModelRecommendationRoute\.layer,\s*ProviderRefreshRoute\.layer\.pipe\(Layer\.provide\(ProviderRefresh\.layer\)\),\s*BuddySurfaceThreadRoute\.layer,\s*BuddySignal\.layer\.pipe\(Layer\.provide\(BuddyTaskFailures\.layer\)\),\s*AgentCliSendState\.layer,\s*ControlPlaneRoute\.layer\.pipe\(Layer\.provide\(controlPlane\), Layer\.provide\(ThreadLifecycle\.layer\)\),\s*Layer\.mergeAll\(BuddySurfaceDays\.layer, ActingSendersRoute\.layer\)\.pipe\(\s*Layer\.provide\(ActingSenders\.layer\),?\s*\),?\s*\)\.pipe\(Layer\.provide\(threadTabs\)\);/,
+    /\nexport const layer = Layer\.mergeAll\(\s*ThreadTabsRoute\.layer\.pipe\(Layer\.provide\(environmentBrowser\)\),\s*ModelRecommendationRoute\.layer,\s*ProviderRefreshRoute\.layer\.pipe\(Layer\.provide\(ProviderRefresh\.layer\)\),\s*BuddySurfaceThreadRoute\.layer,\s*BuddySignal\.layer\.pipe\(\s*Layer\.provide\(BuddyTaskFailures\.layer\),\s*Layer\.provide\(controlPlane\),?\s*\),\s*AgentCliSendState\.layer,\s*ControlPlaneRoute\.layer\.pipe\(Layer\.provide\(controlPlane\), Layer\.provide\(ThreadLifecycle\.layer\)\),\s*Layer\.mergeAll\(BuddySurfaceDays\.layer, ActingSendersRoute\.layer\)\.pipe\(\s*Layer\.provide\(ActingSenders\.layer\),?\s*\),?\s*\)\.pipe\(Layer\.provide\(threadTabs\)\);/,
   );
   NodeAssert.match(
     overlay,
@@ -3522,12 +3522,12 @@ NodeTest.test("the Control Plane is an isolated page of Buddy's thread only", as
   NodeAssert.match(tool, /McpToolAccess\.actsAsCaller/);
   NodeAssert.match(tool, /McpInvocationContext\.hiddenFromOutsideClients/);
   // The route reads with the scope of upstream's thread subscription; the tool and the route
-  // share one store by layer memoization.
+  // share one store by layer memoization, and so does Buddy's signal, which reads the form.
   NodeAssert.match(
     route,
     /requiredScopeForRpcMethod\(ORCHESTRATION_V2_WS_METHODS\.subscribeThread\)/,
   );
-  NodeAssert.equal(overlay.match(/Layer\.provide\(controlPlane\)/g)?.length, 2);
+  NodeAssert.equal(overlay.match(/Layer\.provide\(controlPlane\)/g)?.length, 3);
 });
 
 NodeTest.test("no way leads from the Control Plane's page into the app", async () => {
