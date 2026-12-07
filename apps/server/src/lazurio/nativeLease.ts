@@ -237,9 +237,17 @@ export function isNativeLeaseSessionSubject(subject: string): boolean {
   return NATIVE_LEASE_SESSION_SUBJECT_RE.test(subject);
 }
 
+// Sample real wall-clock milliseconds to compute the exact elapsed delay between JS timestamp
+// sampling and SQLite UPDATE execution inside `extendNativeLeaseSessions`, while preserving
+// deterministic `TestClock` behavior in unit tests.
+// @effect-diagnostics-next-line globalDate:off - paired with SQLite unixepoch('now', 'subsec') to measure post-sample execution delay.
+const currentWallClockMillis = (): number => Date.now();
+
 /**
- * Advances live `auth_sessions.expires_at` for `leaseId` up to 300s ahead of `now` inside a
- * `BEGIN IMMEDIATE` transaction so SQLite busy-wait finishes before liveness is sampled.
+ * Advances live `auth_sessions.expires_at` for `leaseId` up to 300s ahead of `now`.
+ * Evaluates liveness atomically inside SQLite at UPDATE execution time via
+ * `unixepoch('now', 'subsec')` inside `BEGIN IMMEDIATE`, so neither lock wait nor
+ * worker-queue / scheduling delay after sampling can revive an expired session.
  */
 export const extendNativeLeaseSessions = Effect.fn("nativeLease.extendNativeLeaseSessions")(
   function* (input: { readonly leaseId: string; readonly expiresAt: DateTime.Utc }) {
@@ -265,8 +273,9 @@ export const extendNativeLeaseSessions = Effect.fn("nativeLease.extendNativeLeas
     const targetSubject = formatNativeLeaseSessionSubject(input.leaseId);
     const targetIso = DateTime.formatIso(input.expiresAt);
 
-    // `sql.withTransaction` executes `BEGIN IMMEDIATE`, so any competing writer lock wait completes
-    // before `writeNow` is sampled immediately prior to the synchronous SQLite check & UPDATE.
+    // Execute the UPDATE first and advance `writeNowMs` by SQLite's execution-time wall-clock
+    // delta (`MAX(0, unixepoch('now', 'subsec') * 1000 - sampleWallMs)`) inside SQLite itself, so
+    // any delay between JS sampling and SQLite worker execution fails closed without reviving rows.
     const counts = yield* sql.withTransaction(
       Effect.gen(function* () {
         const writeNow = yield* DateTime.now;
@@ -274,27 +283,35 @@ export const extendNativeLeaseSessions = Effect.fn("nativeLease.extendNativeLeas
         if (writeNowMs >= targetMs) {
           return { matched: 0, extended: 0 };
         }
-        const writeNowIso = DateTime.formatIso(writeNow);
-        const liveRows = yield* sql<{ readonly sessionId: string }>`
-          SELECT session_id AS "sessionId"
-          FROM auth_sessions
-          WHERE subject = ${targetSubject}
-            AND revoked_at IS NULL
-            AND expires_at > ${writeNowIso}
-        `;
-        if (liveRows.length === 0) {
-          return { matched: 0, extended: 0 };
-        }
+        const sampleWallMs = currentWallClockMillis();
         const updatedRows = yield* sql<{ readonly sessionId: string }>`
           UPDATE auth_sessions
           SET expires_at = ${targetIso}
           WHERE subject = ${targetSubject}
             AND revoked_at IS NULL
-            AND expires_at > ${writeNowIso}
-            AND expires_at < ${targetIso}
+            AND unixepoch(expires_at, 'subsec') * 1000.0
+              > (${writeNowMs} + MAX(0.0, unixepoch('now', 'subsec') * 1000.0 - ${sampleWallMs}))
+            AND (${writeNowMs} + MAX(0.0, unixepoch('now', 'subsec') * 1000.0 - ${sampleWallMs}))
+              < ${targetMs}
+            AND unixepoch(expires_at, 'subsec') * 1000.0 < ${targetMs}
           RETURNING session_id AS "sessionId"
         `;
-        return { matched: liveRows.length, extended: updatedRows.length };
+        const liveRows = yield* sql<{ readonly sessionId: string }>`
+          SELECT session_id AS "sessionId"
+          FROM auth_sessions
+          WHERE subject = ${targetSubject}
+            AND revoked_at IS NULL
+            AND unixepoch(expires_at, 'subsec') * 1000.0
+              > (${writeNowMs} + MAX(0.0, unixepoch('now', 'subsec') * 1000.0 - ${sampleWallMs}))
+        `;
+        const matchedIds = new Set<string>();
+        for (const row of updatedRows) {
+          matchedIds.add(row.sessionId);
+        }
+        for (const row of liveRows) {
+          matchedIds.add(row.sessionId);
+        }
+        return { matched: matchedIds.size, extended: updatedRows.length };
       }),
     );
 

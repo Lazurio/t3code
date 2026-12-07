@@ -13,6 +13,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as SqlClient from "effect/sql/SqlClient";
+import type * as SqlError from "effect/sql/SqlError";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
@@ -890,6 +892,98 @@ it.live(
         }
       } finally {
         holder?.kill("SIGKILL");
+        yield* fs.remove(tempDir, { recursive: true, force: true }).pipe(Effect.ignore);
+      }
+    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.live(
+  "does not revive a session that expires during a delay after writeNow is sampled and before the SQLite UPDATE executes",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const tempDir = yield* fs.makeTempDirectory({ prefix: "t3-native-lease-post-sample-" });
+      const dbPath = path.join(tempDir, "state.sqlite");
+      try {
+        const dbLayer = EnvironmentAuth.layer.pipe(
+          Layer.provide(ManagedPolicy.layerTest()),
+          Layer.provideMerge(SqlitePersistence.layerFromPath(dbPath)),
+          Layer.provideMerge(ServerSecretStore.layer),
+          Layer.provideMerge(ServerEnvironment.layerIdentity),
+          Layer.provide(layerServerConfig()),
+        );
+
+        const nowMs = yield* Clock.currentTimeMillis;
+        const initialExpiresAtMs = nowMs + 900;
+        const targetExpiresAtMs = nowMs + 60_000;
+        const leaseSubject = `${NATIVE_LEASE_SUBJECT_PREFIX}${VALID_LEASE_ID}`;
+
+        const sessionId = yield* Effect.gen(function* () {
+          const sessions = yield* SessionStore.SessionStore;
+          const issued = yield* sessions.issue({
+            subject: leaseSubject,
+            method: "dpop-access-token",
+            proofKeyThumbprint: "k-post-sample-delay",
+            ttl: Duration.millis(900),
+            renewalWindow: Duration.millis(900),
+            sessionExpiresAt: Option.getOrThrow(DateTime.make(initialExpiresAtMs)),
+          });
+          return issued.sessionId;
+        }).pipe(Effect.provide(dbLayer));
+
+        let interceptedUpdates = 0;
+        const delayedSqlLayer = Layer.effect(
+          SqlClient.SqlClient,
+          Effect.gen(function* () {
+            const base = yield* SqlClient.SqlClient;
+            return new Proxy(base, {
+              apply(target, thisArg, argArray) {
+                const statement = Reflect.apply(target, thisArg, argArray);
+                const firstArg = argArray[0];
+                const sqlText = Array.isArray(firstArg) ? firstArg.join("") : "";
+                if (sqlText.includes("UPDATE auth_sessions")) {
+                  interceptedUpdates += 1;
+                  // oxlint-disable-next-line t3code/no-real-time-wait-in-tests -- deliberately delays SQLite UPDATE execution past real-clock expiry so SQLite unixepoch('now', 'subsec') proves liveness.
+                  return Effect.sleep(Duration.millis(1_400)).pipe(
+                    Effect.andThen(
+                      statement as Effect.Effect<ReadonlyArray<unknown>, SqlError.SqlError, never>,
+                    ),
+                  );
+                }
+                return statement;
+              },
+            });
+          }),
+        ).pipe(
+          Layer.provide(
+            SqlitePersistence.layerFromPath(dbPath).pipe(Layer.provide(layerServerConfig())),
+          ),
+        );
+
+        const startedAt = yield* Clock.currentTimeMillis;
+        const result = yield* extendNativeLeaseSessions({
+          leaseId: VALID_LEASE_ID,
+          expiresAt: Option.getOrThrow(DateTime.make(targetExpiresAtMs)),
+        }).pipe(Effect.provide(delayedSqlLayer));
+        const elapsedMs = (yield* Clock.currentTimeMillis) - startedAt;
+
+        expect(interceptedUpdates).toBe(1);
+        expect(elapsedMs).toBeGreaterThanOrEqual(1_300);
+        expect(result.matched).toBe(0);
+        expect(result.extended).toBe(0);
+
+        const checkDb = new NodeSqlite.DatabaseSync(dbPath);
+        try {
+          const row = checkDb
+            .prepare("SELECT expires_at FROM auth_sessions WHERE session_id = ?")
+            .get(sessionId) as { expires_at: string } | undefined;
+          expect(row).toBeDefined();
+          expect(Date.parse(row!.expires_at)).toBe(initialExpiresAtMs);
+        } finally {
+          checkDb.close();
+        }
+      } finally {
         yield* fs.remove(tempDir, { recursive: true, force: true }).pipe(Effect.ignore);
       }
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
