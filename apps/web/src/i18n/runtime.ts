@@ -17,6 +17,9 @@ let requestedLocale: ReturnType<typeof resolveWebLocaleSelection> = {
   formattingLocale: undefined,
 };
 
+let hostLocale: string | null = null;
+let started = false;
+
 function activateLocale(locale: string): void {
   if (requestedLocale.catalogLocale !== locale) return;
   const { formattingLocale } = requestedLocale;
@@ -28,15 +31,28 @@ function activateLocale(locale: string): void {
 
 function applyLanguageSetting(): void {
   // Not desktopBridge.getSystemLocale(): that is the regional/time locale, not the UI language.
+  const browserLocales =
+    hostLocale !== null ? [hostLocale, ...navigator.languages] : navigator.languages;
   requestedLocale = resolveWebLocaleSelection(
     getClientSettings().language,
-    navigator.languages,
+    browserLocales,
     window.desktopBridge?.getPreferredSystemLanguages(),
   );
   void whenLocaleReady();
 }
 
+/**
+ * Sets a host-frame language preference (e.g. from the Lazurio shell) used only while the user's
+ * language setting is `"system"`. Pass `null` to clear.
+ */
+export function setHostLocale(locale: string | null): void {
+  if (hostLocale === locale) return;
+  hostLocale = locale;
+  if (started) applyLanguageSetting();
+}
+
 export function startI18n(): void {
+  started = true;
   initializeI18n();
   subscribeClientSettings(applyLanguageSetting);
   window.addEventListener("languagechange", applyLanguageSetting);

@@ -48,6 +48,7 @@ import {
 import { isPreviewFocused } from "~/lib/previewFocus";
 import { isTerminalFocused } from "~/lib/terminalFocus";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { setHostLocale } from "~/i18n/runtime";
 import { subscribeRenderedAppearance, syncBrowserChromeTheme, useTheme } from "~/hooks/useTheme";
 import { applyThemePalette } from "~/themePalette";
 import { selectThreadRightPanelState } from "~/rightPanelStore";
@@ -779,12 +780,30 @@ function useLinksInNewTab() {
 }
 
 /**
+ * In the bubble the i18n runtime follows the host page's language (`cs`/`en`) when the user's own
+ * language preference is `"system"`, so Czech Environments show Czech UI copy even when the
+ * browser itself is set to English.
+ */
+function useHostLanguage() {
+  const { context } = useBuddyFrame(true);
+  const hostLang = context?.lang ?? null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- applies the host page's language, which arrives over postMessage, to the i18n runtime
+  useEffect(() => {
+    setHostLocale(hostLang);
+    return () => {
+      setHostLocale(null);
+    };
+  }, [hostLang]);
+}
+
+/**
  * The app around Buddy's thread, in place of T3's sidebar and command palette. The day pane is
  * beside the conversation where the window has room for it, as in full screen, and opens from the
  * header elsewhere. A link in the conversation opens in a new tab.
  */
 export function BuddySurfaceLayout({ children }: { readonly children: ReactNode }) {
   useHostTheme();
+  useHostLanguage();
   useLinksInNewTab();
   const roomForDays = useMediaQuery("sm");
   const { framed } = useBuddyFrame(true);
