@@ -47,6 +47,7 @@ import type { ActingSender } from "../lazurio/actingSender.ts";
 import {
   isNativeLeaseSessionSubject,
   parseNativeLeasePairingSubject,
+  type ParsedNativeLeasePairingSubject,
 } from "../lazurio/nativeLease.ts";
 import * as LazurioPeerLinkPolicy from "../lazurio/peerLinkPolicy.ts";
 import * as EnvironmentAuthPolicy from "./EnvironmentAuthPolicy.ts";
@@ -841,6 +842,32 @@ function isBrowserOriginAllowed(
   );
 }
 
+const resolveNativeLeaseDeadline = Effect.fnUntraced(function* (
+  nativeLease: ParsedNativeLeasePairingSubject | null,
+) {
+  if (nativeLease === null) return undefined;
+  if (nativeLease.sessionExpiresAtMs !== undefined) {
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    const sessionExpiresAt = DateTime.make(nativeLease.sessionExpiresAtMs);
+    if (Option.isNone(sessionExpiresAt) || nowMs >= nativeLease.sessionExpiresAtMs) {
+      return yield* new ServerAuthInvalidCredentialError({
+        diagnostic: "Native lease pairing credential is past its absolute session deadline.",
+      });
+    }
+    return {
+      ttl: Duration.millis(nativeLease.sessionExpiresAtMs - nowMs),
+      sessionExpiresAt: sessionExpiresAt.value,
+    } as const;
+  }
+  if (nativeLease.sessionTtlSeconds !== undefined) {
+    return {
+      ttl: Duration.seconds(nativeLease.sessionTtlSeconds),
+      sessionExpiresAt: undefined,
+    } as const;
+  }
+  return undefined;
+});
+
 /** @public */
 export const make = Effect.gen(function* () {
   const policy = yield* EnvironmentAuthPolicy.EnvironmentAuthPolicy;
@@ -1043,23 +1070,33 @@ export const make = Effect.gen(function* () {
     const nativeLease = parseNativeLeasePairingSubject(grant.subject);
     const session = yield* issueUnlessOthersRevokedSince(
       revocationsAtStart,
-      sessions
-        .issue({
-          method: "browser-session-cookie",
-          subject: nativeLease ? nativeLease.sessionSubject : grant.subject,
-          scopes: grant.scopes,
-          ...(nativeLease?.sessionTtlSeconds !== undefined
-            ? { ttl: Duration.seconds(nativeLease.sessionTtlSeconds) }
-            : {}),
-          ...(previousSession?.method === "browser-session-cookie"
-            ? { replaceSessionId: previousSession.sessionId }
-            : {}),
-          client: {
-            ...requestMetadata,
-            ...(grant.label ? { label: grant.label } : {}),
-          },
-        })
-        .pipe(Effect.mapError((cause) => new ServerAuthAuthenticatedSessionIssueError({ cause }))),
+      Effect.gen(function* () {
+        const deadline = yield* resolveNativeLeaseDeadline(nativeLease);
+        return yield* sessions
+          .issue({
+            method: "browser-session-cookie",
+            subject: nativeLease ? nativeLease.sessionSubject : grant.subject,
+            scopes: grant.scopes,
+            ...(deadline !== undefined
+              ? {
+                  ttl: deadline.ttl,
+                  ...(deadline.sessionExpiresAt !== undefined
+                    ? { sessionExpiresAt: deadline.sessionExpiresAt }
+                    : {}),
+                }
+              : {}),
+            ...(previousSession?.method === "browser-session-cookie"
+              ? { replaceSessionId: previousSession.sessionId }
+              : {}),
+            client: {
+              ...requestMetadata,
+              ...(grant.label ? { label: grant.label } : {}),
+            },
+          })
+          .pipe(
+            Effect.mapError((cause) => new ServerAuthAuthenticatedSessionIssueError({ cause })),
+          );
+      }),
     );
     return {
       response: {
@@ -1197,60 +1234,64 @@ export const make = Effect.gen(function* () {
               }
               const nativeLease = parseNativeLeasePairingSubject(grant.subject);
               const sessionSubject = nativeLease ? nativeLease.sessionSubject : grant.subject;
-              const nativeLeaseSessionTtl =
-                nativeLease?.sessionTtlSeconds !== undefined
-                  ? Duration.seconds(nativeLease.sessionTtlSeconds)
-                  : undefined;
-              // Only plain pairing links (and bounded native-lease pairing links with an explicit
-              // session TTL) renew. T3 Connect, CLI, desktop and peer sessions keep their own
-              // lifetimes, so unlinking Connect or rotating a credential still cuts off.
               const isPlainPairingLink =
                 grant.method === "one-time-token" && grant.subject === PAIRING_LINK_SUBJECT;
-              const isBoundedNativeLease =
-                grant.method === "one-time-token" && nativeLeaseSessionTtl !== undefined;
-              const renewable =
-                input?.proofKeyThumbprint !== undefined &&
-                (isPlainPairingLink || isBoundedNativeLease);
-              const dpopTokenTtl =
-                isBoundedNativeLease && nativeLeaseSessionTtl !== undefined
-                  ? Duration.isLessThan(nativeLeaseSessionTtl, RENEWABLE_ACCESS_TOKEN_TTL)
-                    ? nativeLeaseSessionTtl
-                    : RENEWABLE_ACCESS_TOKEN_TTL
-                  : renewable
-                    ? RENEWABLE_ACCESS_TOKEN_TTL
-                    : Duration.hours(1);
-              const issue = sessions
-                .issue({
-                  method: input?.proofKeyThumbprint ? "dpop-access-token" : "bearer-access-token",
-                  subject: sessionSubject,
-                  scopes: grantedScopes,
-                  ...(input?.proofKeyThumbprint
-                    ? {
-                        proofKeyThumbprint: input.proofKeyThumbprint,
-                        ttl: dpopTokenTtl,
-                      }
-                    : nativeLeaseSessionTtl !== undefined
-                      ? { ttl: nativeLeaseSessionTtl }
+              const issue = Effect.gen(function* () {
+                const deadline = yield* resolveNativeLeaseDeadline(nativeLease);
+                const nativeLeaseSessionTtl = deadline?.ttl;
+                // Only plain pairing links (and bounded native-lease pairing links with an
+                // explicit session TTL or absolute deadline) renew. T3 Connect, CLI, desktop and
+                // peer sessions keep their own lifetimes, so unlinking Connect or rotating a
+                // credential still cuts off.
+                const isBoundedNativeLease =
+                  grant.method === "one-time-token" && nativeLeaseSessionTtl !== undefined;
+                const renewable =
+                  input?.proofKeyThumbprint !== undefined &&
+                  (isPlainPairingLink || isBoundedNativeLease);
+                const dpopTokenTtl =
+                  isBoundedNativeLease && nativeLeaseSessionTtl !== undefined
+                    ? Duration.isLessThan(nativeLeaseSessionTtl, RENEWABLE_ACCESS_TOKEN_TTL)
+                      ? nativeLeaseSessionTtl
+                      : RENEWABLE_ACCESS_TOKEN_TTL
+                    : renewable
+                      ? RENEWABLE_ACCESS_TOKEN_TTL
+                      : Duration.hours(1);
+                return yield* sessions
+                  .issue({
+                    method: input?.proofKeyThumbprint ? "dpop-access-token" : "bearer-access-token",
+                    subject: sessionSubject,
+                    scopes: grantedScopes,
+                    ...(input?.proofKeyThumbprint
+                      ? {
+                          proofKeyThumbprint: input.proofKeyThumbprint,
+                          ttl: dpopTokenTtl,
+                        }
+                      : nativeLeaseSessionTtl !== undefined
+                        ? { ttl: nativeLeaseSessionTtl }
+                        : {}),
+                    ...(deadline?.sessionExpiresAt !== undefined
+                      ? { sessionExpiresAt: deadline.sessionExpiresAt }
                       : {}),
-                  ...(renewable
-                    ? {
-                        renewalWindow:
-                          isBoundedNativeLease && nativeLeaseSessionTtl !== undefined
-                            ? nativeLeaseSessionTtl
-                            : RENEWABLE_SESSION_WINDOW,
-                      }
-                    : {}),
-                  replaceActiveForSubjectAndMethod: grant.method === "desktop-bootstrap",
-                  client: {
-                    ...requestMetadata,
-                    ...(grant.label ? { label: grant.label } : {}),
-                  },
-                })
-                .pipe(
-                  Effect.mapError(
-                    (cause) => new ServerAuthAuthenticatedAccessTokenIssueError({ cause }),
-                  ),
-                );
+                    ...(renewable
+                      ? {
+                          renewalWindow:
+                            isBoundedNativeLease && nativeLeaseSessionTtl !== undefined
+                              ? nativeLeaseSessionTtl
+                              : RENEWABLE_SESSION_WINDOW,
+                        }
+                      : {}),
+                    replaceActiveForSubjectAndMethod: grant.method === "desktop-bootstrap",
+                    client: {
+                      ...requestMetadata,
+                      ...(grant.label ? { label: grant.label } : {}),
+                    },
+                  })
+                  .pipe(
+                    Effect.mapError(
+                      (cause) => new ServerAuthAuthenticatedAccessTokenIssueError({ cause }),
+                    ),
+                  );
+              });
               // A proof-key exchange holds the lock from before it spends its credential.
               return yield* input?.proofKeyThumbprint
                 ? issue

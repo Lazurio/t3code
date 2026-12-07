@@ -1368,7 +1368,7 @@ NodeTest.test(
     );
     NodeAssert.match(
       cli,
-      /Command\.withSubcommands\(\[\s*modelCommand,\s*providersCommand,\s*pairingCommand,\s*capabilitiesCommand,\s*buddyCommand,?\s*\]\)/,
+      /Command\.withSubcommands\(\[\s*modelCommand,\s*providersCommand,\s*pairingCommand,\s*leaseExtendCommand,\s*capabilitiesCommand,\s*buddyCommand,?\s*\]\)/,
     );
     NodeAssert.match(cli, /providerRefresh: true/);
 
@@ -3737,9 +3737,14 @@ NodeTest.test("native-lease pairing binding stays within existing overlay seams"
     ].map(read),
   );
   NodeAssert.match(cli, /nativeLeaseBinding: true/);
+  NodeAssert.match(cli, /nativeLeaseExtend: true/);
   NodeAssert.match(cli, /Flag\.String\("lease-id"\)/);
   NodeAssert.match(cli, /Flag\.String\("session-ttl"\)/);
+  NodeAssert.match(cli, /Flag\.String\("session-expires-at"\)/);
+  NodeAssert.match(cli, /Command\.make\("lease-extend"/);
   NodeAssert.match(nativeLease, /NATIVE_LEASE_SUBJECT_PREFIX = "lazurio-native-lease:"/);
+  NodeAssert.match(nativeLease, /NATIVE_LEASE_MAX_EXTEND_SECONDS = 300/);
+  NodeAssert.match(nativeLease, /NATIVE_LEASE_MAX_ABSOLUTE_HORIZON_SECONDS = 24 \* 60 \* 60/);
   NodeAssert.match(envAuth, /parseNativeLeasePairingSubject\(grant\.subject\)/);
   NodeAssert.match(envAuth, /isNativeLeaseSessionSubject/);
   NodeAssert.match(sessionStore, /isNativeLeaseSessionSubject\(claims\.sub\)/);

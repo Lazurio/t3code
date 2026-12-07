@@ -421,6 +421,8 @@ export class SessionStore extends Context.Service<
       readonly replaceSessionId?: AuthSessionId;
       /** Keeps the session alive this long past each renewal; `ttl` then bounds only the token. */
       readonly renewalWindow?: Duration.Duration;
+      /** Optional absolute UTC deadline ceiling for the session row and token expiry. */
+      readonly sessionExpiresAt?: DateTime.Utc;
     }) => Effect.Effect<IssuedSession, SessionCredentialInternalError>;
     /** Trades a renewable token, even an expired one, for a fresh token on the same session. */
     readonly renew: (
@@ -742,14 +744,20 @@ const make = Effect.gen(function* () {
           .pipe(Effect.mapError((cause) => new SessionCredentialIssueError({ cause }))),
       );
       const issuedAt = yield* DateTime.now;
-      const expiresAt = DateTime.add(issuedAt, {
+      const rawExpiresAt = DateTime.add(issuedAt, {
         milliseconds: Duration.toMillis(
           input?.ttl ?? serverConfig.clientSessionTtl ?? DEFAULT_SESSION_TTL,
         ),
       });
-      const sessionExpiresAt = input?.renewalWindow
+      const rawSessionExpiresAt = input?.renewalWindow
         ? DateTime.add(issuedAt, { milliseconds: Duration.toMillis(input.renewalWindow) })
-        : expiresAt;
+        : rawExpiresAt;
+      const sessionExpiresAt = input?.sessionExpiresAt ?? rawSessionExpiresAt;
+      const expiresAt =
+        input?.sessionExpiresAt !== undefined &&
+        DateTime.isGreaterThan(rawExpiresAt, input.sessionExpiresAt)
+          ? input.sessionExpiresAt
+          : rawExpiresAt;
       const claims: SessionClaims = {
         v: 1,
         kind: "session",

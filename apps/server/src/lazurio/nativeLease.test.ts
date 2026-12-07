@@ -6,6 +6,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
@@ -18,15 +19,20 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import {
+  NATIVE_LEASE_MAX_ABSOLUTE_HORIZON_SECONDS,
+  NATIVE_LEASE_MAX_EXTEND_SECONDS,
   NATIVE_LEASE_MAX_SESSION_TTL_SECONDS,
   NATIVE_LEASE_MIN_SESSION_TTL_SECONDS,
   NATIVE_LEASE_SUBJECT_PREFIX,
+  extendNativeLeaseSessions,
   formatNativeLeasePairingSubject,
   isNativeLeaseSessionSubject,
+  isValidNativeLeaseAbsoluteExpiry,
   isValidNativeLeaseId,
   isValidNativeLeaseSessionTtlSeconds,
   nativeLeaseSessionTtlSecondsFromDuration,
   parseNativeLeasePairingSubject,
+  parseStrictUtcIsoTimestampMs,
 } from "./nativeLease.ts";
 
 const VALID_LEASE_ID = "lease_0123456789abcdef_ABCDEF-9876543210";
@@ -127,9 +133,33 @@ describe("nativeLease subject and TTL helpers", () => {
     });
     expect(isNativeLeaseSessionSubject(bounded)).toBe(false);
 
+    const absoluteMs = Date.UTC(2026, 11, 7, 22, 4, 0, 0);
+    const absolute = formatNativeLeasePairingSubject(VALID_LEASE_ID, {
+      sessionExpiresAtMs: absoluteMs,
+    });
+    expect(absolute).toBe(`${NATIVE_LEASE_SUBJECT_PREFIX}${VALID_LEASE_ID};exp=${absoluteMs}`);
+    expect(parseNativeLeasePairingSubject(absolute)).toEqual({
+      leaseId: VALID_LEASE_ID,
+      sessionSubject: bare,
+      sessionExpiresAtMs: absoluteMs,
+    });
+    expect(isNativeLeaseSessionSubject(absolute)).toBe(false);
+
     expect(() => formatNativeLeasePairingSubject("too-short")).toThrow(RangeError);
     expect(() => formatNativeLeasePairingSubject(VALID_LEASE_ID, 0)).toThrow(RangeError);
     expect(() => formatNativeLeasePairingSubject(VALID_LEASE_ID, 86_401)).toThrow(RangeError);
+    expect(() =>
+      formatNativeLeasePairingSubject(VALID_LEASE_ID, {
+        sessionTtlSeconds: 60,
+        sessionExpiresAtMs: absoluteMs,
+      }),
+    ).toThrow(RangeError);
+    expect(() =>
+      formatNativeLeasePairingSubject(VALID_LEASE_ID, { sessionExpiresAtMs: 0 }),
+    ).toThrow(RangeError);
+    expect(() =>
+      formatNativeLeasePairingSubject(VALID_LEASE_ID, { sessionExpiresAtMs: -1 }),
+    ).toThrow(RangeError);
 
     for (const invalid of [
       "one-time-token",
@@ -141,11 +171,80 @@ describe("nativeLease subject and TTL helpers", () => {
       `${bare};ttl=99999`,
       `${bare};ttl=abc`,
       `${bare};ttl=3600;extra=1`,
+      `${bare};exp=0`,
+      `${bare};exp=012345`,
+      `${bare};exp=abc`,
+      `${bare};exp=253402300800000`,
+      `${bare};ttl=60;exp=${absoluteMs}`,
+      `${bare};exp=${absoluteMs};ttl=60`,
       `${bare}:extra`,
     ]) {
       expect(parseNativeLeasePairingSubject(invalid)).toBeNull();
       expect(isNativeLeaseSessionSubject(invalid)).toBe(false);
     }
+  });
+
+  it("parses strict UTC ISO-8601/RFC3339 timestamps and enforces absolute/extend horizons", () => {
+    expect(parseStrictUtcIsoTimestampMs("2026-12-07T22:00:00Z")).toBe(
+      Date.UTC(2026, 11, 7, 22, 0, 0, 0),
+    );
+    expect(parseStrictUtcIsoTimestampMs("2026-12-07T22:00:00+00:00")).toBe(
+      Date.UTC(2026, 11, 7, 22, 0, 0, 0),
+    );
+    expect(parseStrictUtcIsoTimestampMs("2026-12-07T22:00:00.5Z")).toBe(
+      Date.UTC(2026, 11, 7, 22, 0, 0, 500),
+    );
+    expect(parseStrictUtcIsoTimestampMs("2026-12-07T22:00:00.123999Z")).toBe(
+      Date.UTC(2026, 11, 7, 22, 0, 0, 123),
+    );
+    expect(parseStrictUtcIsoTimestampMs("2024-02-29T23:59:59.999Z")).toBe(
+      Date.UTC(2024, 1, 29, 23, 59, 59, 999),
+    );
+
+    for (const invalid of [
+      "",
+      "2026-02-30T12:00:00Z",
+      "2026-02-29T12:00:00Z",
+      "2026-04-31T00:00:00Z",
+      "2026-13-01T00:00:00Z",
+      "2026-12-07T24:00:00Z",
+      "2026-12-07T23:59:60Z",
+      "2026-12-07T22:00:00+01:00",
+      "2026-12-07T22:00:00-00:00",
+      "2026-12-07T22:00:00-05:00",
+      "2026-12-07T22:00:00",
+      "2026-12-07 22:00:00Z",
+      "2026-12-07t22:00:00Z",
+      "2026-12-07T22:00:00z",
+      " 2026-12-07T22:00:00Z",
+      "2026-12-07T22:00:00.Z",
+      "1969-12-31T23:59:59Z",
+    ]) {
+      expect(parseStrictUtcIsoTimestampMs(invalid), invalid).toBeNull();
+    }
+
+    const nowMs = Date.UTC(2026, 11, 7, 22, 0, 0, 0);
+    expect(NATIVE_LEASE_MAX_EXTEND_SECONDS).toBe(300);
+    expect(NATIVE_LEASE_MAX_ABSOLUTE_HORIZON_SECONDS).toBe(24 * 60 * 60);
+
+    expect(
+      isValidNativeLeaseAbsoluteExpiry(nowMs + 1, nowMs, NATIVE_LEASE_MAX_EXTEND_SECONDS),
+    ).toBe(true);
+    expect(
+      isValidNativeLeaseAbsoluteExpiry(nowMs + 300_000, nowMs, NATIVE_LEASE_MAX_EXTEND_SECONDS),
+    ).toBe(true);
+    expect(
+      isValidNativeLeaseAbsoluteExpiry(nowMs + 300_001, nowMs, NATIVE_LEASE_MAX_EXTEND_SECONDS),
+    ).toBe(false);
+    expect(isValidNativeLeaseAbsoluteExpiry(nowMs, nowMs, NATIVE_LEASE_MAX_EXTEND_SECONDS)).toBe(
+      false,
+    );
+    expect(
+      isValidNativeLeaseAbsoluteExpiry(nowMs - 1, nowMs, NATIVE_LEASE_MAX_EXTEND_SECONDS),
+    ).toBe(false);
+
+    expect(isValidNativeLeaseAbsoluteExpiry(nowMs + 24 * 60 * 60 * 1_000, nowMs)).toBe(true);
+    expect(isValidNativeLeaseAbsoluteExpiry(nowMs + 24 * 60 * 60 * 1_000 + 1, nowMs)).toBe(false);
   });
 });
 
@@ -412,6 +511,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           yield* auth.createPairingLink({
             subject: formatNativeLeasePairingSubject(OTHER_LEASE_ID, 8 * 60 * 60),
           });
+          yield* auth.createPairingLink({
+            subject: formatNativeLeasePairingSubject(OTHER_LEASE_ID, {
+              sessionExpiresAtMs: (yield* DateTime.now).epochMilliseconds + 240 * 1_000,
+            }),
+          });
 
           const desktopAndLocalOnly: ManagedPolicyDocument = {
             schemaVersion: 1,
@@ -428,6 +532,257 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           expect(remainingSessions).not.toContain(redeemedSession.sessionId);
           expect(yield* pairingLinks.listActive()).toHaveLength(0);
         }).pipe(Effect.provide(layerEnvironmentAuth())),
+    );
+
+    it.effect(
+      "enforces exact absolute ;exp= deadline on delayed redemption and fails closed at or after the deadline",
+      () =>
+        Effect.gen(function* () {
+          const auth = yield* EnvironmentAuth.EnvironmentAuth;
+          const sessions = yield* SessionStore.SessionStore;
+          const key = makeDpopKey();
+          const baseTimeMs = Date.UTC(2026, 11, 7, 22, 0, 0, 0);
+          yield* TestClock.setTime(baseTimeMs);
+
+          const absoluteDeadlineMs = baseTimeMs + 240 * 1_000;
+          const expectedSubject = `${NATIVE_LEASE_SUBJECT_PREFIX}${VALID_LEASE_ID}`;
+          const pairingSubject = formatNativeLeasePairingSubject(VALID_LEASE_ID, {
+            sessionExpiresAtMs: absoluteDeadlineMs,
+          });
+
+          const cookiePairing = yield* auth.createPairingLink({
+            ttl: Duration.minutes(10),
+            subject: pairingSubject,
+            label: "Delayed Cookie",
+          });
+          const bearerPairing = yield* auth.createPairingLink({
+            ttl: Duration.minutes(10),
+            subject: pairingSubject,
+            label: "Delayed Bearer",
+          });
+          const dpopPairing = yield* auth.createPairingLink({
+            ttl: Duration.minutes(10),
+            subject: pairingSubject,
+            label: "Delayed DPoP",
+          });
+          const atDeadlineCookiePairing = yield* auth.createPairingLink({
+            ttl: Duration.minutes(10),
+            subject: pairingSubject,
+            label: "Expired At Wall Cookie",
+          });
+          const atDeadlineDpopPairing = yield* auth.createPairingLink({
+            ttl: Duration.minutes(10),
+            subject: pairingSubject,
+            label: "Expired At Wall DPoP",
+          });
+          const afterDeadlineBearerPairing = yield* auth.createPairingLink({
+            ttl: Duration.minutes(10),
+            subject: pairingSubject,
+            label: "Expired Past Wall Bearer",
+          });
+
+          // Delayed redemption (+50s): auth_sessions.expires_at MUST equal T+240s, NOT T+290s.
+          yield* TestClock.adjust(Duration.seconds(50));
+          const cookie = yield* auth.createBrowserSession(
+            cookiePairing.credential,
+            requestMetadata,
+          );
+          expect(cookie.response.expiresAt.epochMilliseconds).toBe(absoluteDeadlineMs);
+          expect((yield* sessions.verify(cookie.sessionToken)).subject).toBe(expectedSubject);
+
+          const bearer = yield* auth.exchangeBootstrapCredentialForAccessToken(
+            bearerPairing.credential,
+            undefined,
+            requestMetadata,
+          );
+          expect(bearer.expires_in).toBe(190);
+          const verifiedBearer = yield* sessions.verify(bearer.access_token);
+          expect(verifiedBearer.subject).toBe(expectedSubject);
+          expect(verifiedBearer.expiresAt?.epochMilliseconds).toBe(absoluteDeadlineMs);
+
+          const dpop = yield* auth.exchangeBootstrapCredentialForAccessToken(
+            dpopPairing.credential,
+            undefined,
+            requestMetadata,
+            { proofKeyThumbprint: key.thumbprint },
+          );
+          expect(dpop.token_type).toBe("DPoP");
+          expect(dpop.expires_in).toBe(190);
+          const verifiedDpop = yield* sessions.verify(dpop.access_token);
+          expect(verifiedDpop.subject).toBe(expectedSubject);
+          expect(verifiedDpop.expiresAt?.epochMilliseconds).toBe(absoluteDeadlineMs);
+
+          const activeBeforeWall = yield* auth.listSessions();
+          expect(activeBeforeWall).toHaveLength(3);
+          for (const session of activeBeforeWall) {
+            expect(session.subject).toBe(expectedSubject);
+            expect(session.subject).not.toContain(";exp=");
+            expect(session.expiresAt.epochMilliseconds).toBe(absoluteDeadlineMs);
+          }
+
+          // Advance to exact deadline (T+240s): redemption MUST fail closed with zero sessions created.
+          yield* TestClock.adjust(Duration.seconds(190));
+          const atWallCookieErr = yield* auth
+            .createBrowserSession(atDeadlineCookiePairing.credential, requestMetadata)
+            .pipe(Effect.flip);
+          expect(atWallCookieErr._tag).toBe("ServerAuthInvalidCredentialError");
+
+          const atWallDpopErr = yield* auth
+            .exchangeBootstrapCredentialForAccessToken(
+              atDeadlineDpopPairing.credential,
+              undefined,
+              requestMetadata,
+              { proofKeyThumbprint: key.thumbprint },
+            )
+            .pipe(Effect.flip);
+          expect(atWallDpopErr._tag).toBe("ServerAuthInvalidCredentialError");
+
+          // Advance past deadline (T+245s): bearer redemption MUST also fail closed.
+          yield* TestClock.adjust(Duration.seconds(5));
+          const pastWallBearerErr = yield* auth
+            .exchangeBootstrapCredentialForAccessToken(
+              afterDeadlineBearerPairing.credential,
+              undefined,
+              requestMetadata,
+            )
+            .pipe(Effect.flip);
+          expect(pastWallBearerErr._tag).toBe("ServerAuthInvalidCredentialError");
+
+          expect(yield* auth.listSessions()).toHaveLength(0);
+        }).pipe(
+          Effect.provide(
+            Layer.merge(
+              layerEnvironmentAuth({ clientSessionTtl: Duration.days(365) }),
+              TestClock.layer(),
+            ),
+          ),
+        ),
+    );
+
+    it.effect(
+      "extendNativeLeaseSessions enforces 300s bound, never revives revoked/expired sessions, never shortens, and isolates other subjects",
+      () =>
+        Effect.gen(function* () {
+          const auth = yield* EnvironmentAuth.EnvironmentAuth;
+          const sessions = yield* SessionStore.SessionStore;
+          const baseTimeMs = Date.UTC(2026, 11, 7, 22, 0, 0, 0);
+          yield* TestClock.setTime(baseTimeMs);
+
+          const leaseSubject = `${NATIVE_LEASE_SUBJECT_PREFIX}${VALID_LEASE_ID}`;
+          const otherLeaseSubject = `${NATIVE_LEASE_SUBJECT_PREFIX}${OTHER_LEASE_ID}`;
+          const initialDeadlineMs = baseTimeMs + 120 * 1_000;
+          const longDeadlineMs = baseTimeMs + 280 * 1_000;
+
+          const shortSession = yield* sessions.issue({
+            subject: leaseSubject,
+            method: "dpop-access-token",
+            proofKeyThumbprint: "k-short",
+            ttl: Duration.seconds(120),
+            renewalWindow: Duration.seconds(120),
+            sessionExpiresAt: Option.getOrThrow(DateTime.make(initialDeadlineMs)),
+          });
+          const longSession = yield* sessions.issue({
+            subject: leaseSubject,
+            method: "dpop-access-token",
+            proofKeyThumbprint: "k-long",
+            ttl: Duration.seconds(280),
+            renewalWindow: Duration.seconds(280),
+            sessionExpiresAt: Option.getOrThrow(DateTime.make(longDeadlineMs)),
+          });
+          const revokedSession = yield* sessions.issue({
+            subject: leaseSubject,
+            method: "dpop-access-token",
+            proofKeyThumbprint: "k-revoked",
+            ttl: Duration.seconds(120),
+            renewalWindow: Duration.seconds(120),
+          });
+          yield* sessions.revoke(revokedSession.sessionId);
+
+          const alreadyExpiredSession = yield* sessions.issue({
+            subject: leaseSubject,
+            method: "dpop-access-token",
+            proofKeyThumbprint: "k-expired",
+            ttl: Duration.seconds(30),
+            renewalWindow: Duration.seconds(30),
+          });
+          const siblingLease = yield* sessions.issue({
+            subject: otherLeaseSubject,
+            method: "dpop-access-token",
+            proofKeyThumbprint: "k-sibling",
+            ttl: Duration.seconds(120),
+            renewalWindow: Duration.seconds(120),
+          });
+          const browserSession = yield* sessions.issue({
+            subject: "one-time-token",
+            method: "browser-session-cookie",
+            ttl: Duration.seconds(120),
+          });
+          const mcpSession = yield* sessions.issue({
+            subject: "mcp-client",
+            method: "bearer-access-token",
+            ttl: Duration.seconds(120),
+          });
+
+          // Move clock +60s so `alreadyExpiredSession` (30s) has expired.
+          yield* TestClock.adjust(Duration.seconds(60));
+          const nowMs = baseTimeMs + 60 * 1_000;
+
+          // Validation refusals: past, equal to now, > now + 300s, invalid leaseId.
+          for (const badInput of [
+            { leaseId: VALID_LEASE_ID, expiresAt: Option.getOrThrow(DateTime.make(nowMs - 1_000)) },
+            { leaseId: VALID_LEASE_ID, expiresAt: Option.getOrThrow(DateTime.make(nowMs)) },
+            {
+              leaseId: VALID_LEASE_ID,
+              expiresAt: Option.getOrThrow(DateTime.make(nowMs + 300_001)),
+            },
+            { leaseId: "short", expiresAt: Option.getOrThrow(DateTime.make(nowMs + 120_000)) },
+          ]) {
+            const err = yield* extendNativeLeaseSessions(badInput).pipe(Effect.flip);
+            expect(err._tag).toBe("NativeLeaseExtendValidationError");
+          }
+
+          // Extend to base + 240s: only shortSession moves; longer/revoked/expired/other rows stay intact.
+          const targetMs = nowMs + 180 * 1_000;
+          const result = yield* extendNativeLeaseSessions({
+            leaseId: VALID_LEASE_ID,
+            expiresAt: Option.getOrThrow(DateTime.make(targetMs)),
+          });
+          expect(result).toEqual({
+            leaseId: VALID_LEASE_ID,
+            expiresAt: Option.getOrThrow(DateTime.make(targetMs)),
+            matched: 2,
+            extended: 1,
+          });
+
+          // Repeating the same extend is a no-op (extended === 0).
+          const repeat = yield* extendNativeLeaseSessions({
+            leaseId: VALID_LEASE_ID,
+            expiresAt: Option.getOrThrow(DateTime.make(targetMs)),
+          });
+          expect(repeat.matched).toBe(2);
+          expect(repeat.extended).toBe(0);
+
+          const activeById = new Map(
+            (yield* auth.listSessions()).map((session) => [session.sessionId, session]),
+          );
+          expect(activeById.get(shortSession.sessionId)?.expiresAt.epochMilliseconds).toBe(
+            targetMs,
+          );
+          expect(activeById.get(longSession.sessionId)?.expiresAt.epochMilliseconds).toBe(
+            longDeadlineMs,
+          );
+          expect(activeById.has(revokedSession.sessionId)).toBe(false);
+          expect(activeById.has(alreadyExpiredSession.sessionId)).toBe(false);
+          expect(activeById.get(siblingLease.sessionId)?.expiresAt.epochMilliseconds).toBe(
+            baseTimeMs + 120 * 1_000,
+          );
+          expect(activeById.get(browserSession.sessionId)?.expiresAt.epochMilliseconds).toBe(
+            baseTimeMs + 120 * 1_000,
+          );
+          expect(activeById.get(mcpSession.sessionId)?.expiresAt.epochMilliseconds).toBe(
+            baseTimeMs + 120 * 1_000,
+          );
+        }).pipe(Effect.provide(Layer.merge(layerEnvironmentAuth(), TestClock.layer()))),
     );
   },
 );
