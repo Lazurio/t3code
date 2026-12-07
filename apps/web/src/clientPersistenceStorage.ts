@@ -1,11 +1,6 @@
-import type { ClientSettings } from "@t3tools/contracts";
+import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts";
 
 import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
-import {
-  migrateFollowUpToSteerOnce,
-  StoredClientSettingsSchema,
-  withFollowUpSteerMarker,
-} from "./lazurio/followUpSteerMigration";
 
 const CLIENT_SETTINGS_STORAGE_KEY = "t3code:client-settings:v1";
 
@@ -18,19 +13,7 @@ export function readBrowserClientSettings(): ClientSettings | null {
     return null;
   }
 
-  const stored = getLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, StoredClientSettingsSchema);
-  if (stored === null) {
-    return null;
-  }
-  const { settings, migrated } = migrateFollowUpToSteerOnce(stored);
-  if (migrated) {
-    try {
-      writeBrowserClientSettings(settings);
-    } catch {
-      // Unwritten, the migration only runs again on the next read.
-    }
-  }
-  return settings;
+  return getLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, ClientSettingsSchema);
 }
 
 export function writeBrowserClientSettings(settings: ClientSettings): void {
@@ -38,11 +21,7 @@ export function writeBrowserClientSettings(settings: ClientSettings): void {
     return;
   }
 
-  setLocalStorageItem(
-    CLIENT_SETTINGS_STORAGE_KEY,
-    withFollowUpSteerMarker(settings),
-    StoredClientSettingsSchema,
-  );
+  setLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, settings, ClientSettingsSchema);
 }
 
 /** Storage events fire only for other tabs' writes; a null key means storage was cleared. */

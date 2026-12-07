@@ -1,5 +1,3 @@
-import { type SessionGrantInput, sessionHasLegacyPermissions } from "@t3tools/contracts";
-
 /**
  * Lazurio overlay (the Admin's decision of 2026-10-17): a page without a T3 session asks its own
  * HTTPS origin for a one-time credential (`GET /.lazurio/chat/pairing`, which the gateway forwards
@@ -61,18 +59,4 @@ export function fetchEnvironmentPairingCredential(): Promise<string | null> {
     return Promise.resolve(null);
   }
   return fetchPairingCredential(window.location.origin, (url, init) => fetch(url, init));
-}
-
-/**
- * A session paired on 0.0.45, with what 0.1.0 calls legacy scopes, pairs again with its
- * Environment's credential, exchanged like any bootstrap credential. When the Environment has none
- * or the exchange fails, the session stays as it was.
- */
-export async function pairAgainWithEnvironment(
-  session: SessionGrantInput,
-  exchange: (credential: string) => Promise<unknown>,
-): Promise<void> {
-  if (!sessionHasLegacyPermissions(session)) return;
-  const credential = await fetchEnvironmentPairingCredential();
-  if (credential !== null) await exchange(credential).catch(() => undefined);
 }
