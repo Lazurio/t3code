@@ -3,8 +3,8 @@ import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts";
 import { APP_DISPLAY_NAME } from "../branding";
 
 const FALLBACK_TRIAGE_COMMAND = "npx t3 triage";
-const DOWNLOAD_URL = "https://t3.codes/download";
-const ISSUE_URL = "https://github.com/pingdotgg/t3code/issues/new";
+const DOWNLOAD_URL = "https://github.com/Lazurio/lazurio-app/releases";
+const ISSUE_URL = "https://github.com/Lazurio/t3code/issues/new";
 const LAST_FAILURE_KEY = "t3code:boot-failed-at";
 const REPEAT_FAILURE_MS = 5 * 60_000;
 const MAX_CAUSES = 3;
@@ -353,8 +353,8 @@ export function showBootError(error: unknown) {
   );
 
   const issue = new URL(ISSUE_URL);
-  issue.searchParams.set("template", "bug_report.yml");
-  issue.searchParams.set("title", "T3 Code failed to start");
+  issue.searchParams.set("template", "1-lazurio-chat.yml");
+  issue.searchParams.set("title", `${APP_DISPLAY_NAME} failed to start`);
   issue.searchParams.set("area", "apps/web");
   issue.searchParams.set("version", `${environment.version} (${environment.channel})`);
   issue.searchParams.set("environment", `${environment.surface}, ${environment.platform}`);
@@ -370,7 +370,7 @@ export function showBootError(error: unknown) {
             nightly ? `${DOWNLOAD_URL}?channel=nightly` : DOWNLOAD_URL,
             nightly
               ? "Download and reinstall the latest nightly build"
-              : "Download and reinstall T3 Code",
+              : `Download and reinstall ${APP_DISPLAY_NAME}`,
           ),
         ]
       : []),

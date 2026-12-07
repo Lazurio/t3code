@@ -532,25 +532,18 @@ Environmentu skončily na párovací stránce.
   `t3 auth pairing create --json` (`id`, `credential`, `label`, `scopes`,
   `expiresAt`), takže ho Launchpad čte stejně. `t3 lazurio capabilities`
   uvádí `"operatorPairing": true`; podle něj Launchpad pozná T3, které příkaz má.
-- **Staré sezení se spáruje znovu.** Prohlížeč spárovaný na 0.0.45 má od v0.1.0
-  jen staré rozsahy (`sessionHasLegacyPermissions`), a tak nemá terminál,
-  soubory, Git, nastavení ani podržení záložek prohlížeče Environmentu. Takové
-  sezení se při načtení zeptá také a údaj vymění; server ho nahradí, takže
-  v Authorized clients nezůstane. Když Environment údaj nevydá nebo výměna
-  selže, zůstane staré sezení jako dřív. Sezení, které `sessionHasLegacyPermissions`
-  nepozná (třeba po dalším rozdělení rozsahů upstreamu), se samo znovu nespáruje.
 - **Desktop a mobil.** Na Environmentu v tailnetu si člověk pro desktopovou
-  a mobilní aplikaci T3 vytvoří párovací odkaz v Settings → Connections,
+  a mobilní aplikaci vytvoří párovací odkaz v Settings → Connections,
   s rozsahy nejvýš těmi, které má jeho sezení.
-- **Šev.** Upstream `apps/web/src/environments/primary/auth.ts` nese dvě volání
-  v `bootstrapServerAuth`: `pairAgainWithEnvironment` před upstream návratem
-  `authenticated` pro přihlášený prohlížeč a `fetchEnvironmentPairingCredential`
-  jako třetí zdroj údaje za odkazem a desktopovou aplikací. Kód je
+- **Šev.** Upstream `apps/web/src/environments/primary/auth.ts` nese jedno volání
+  v `bootstrapServerAuth`: `fetchEnvironmentPairingCredential`
+  jako třetí zdroj údaje za odkazem a desktopovou aplikací (jednorázové
+  přepárování klientů z 0.0.45 `pairAgainWithEnvironment` bylo vyřazeno
+  rozhodnutím Organization Admina z 2026-12-07). Kód je
   v `apps/web/src/lazurio/environmentPairing.ts` a `apps/server/src/lazurio/cli.ts`.
-  Kontraktní test hlídá obě volání, dotaz jen z vlastního originu přes HTTPS bez
-  přesměrování a mimo desktop, staré sezení, které neúspěch nechá, a rozsahy
-  operátora bez `relay:write`. Odkaz `/pair#token=…` se nemění a uložený grant
-  nahradí dál.
+  Kontraktní test hlídá dotaz jen z vlastního originu přes HTTPS bez
+  přesměrování a mimo desktop a rozsahy operátora bez `relay:write`.
+  Odkaz `/pair#token=…` se nemění a uložený grant nahradí dál.
 
 ## Kdo jednal: Buddy a Delegace
 

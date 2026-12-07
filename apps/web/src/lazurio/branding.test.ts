@@ -10,34 +10,36 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-it("names a Lazurio T3 Code build T3 Code (Lazurio) and keeps Dev for development", async () => {
+it("names a production build Lazurio Chat and keeps Dev for development", async () => {
   vi.stubEnv("DEV", false);
   const build = await import("../branding");
 
-  expect(build.APP_BASE_NAME).toBe("T3 Code");
-  expect(build.APP_STAGE_LABEL).toBe("Lazurio");
-  expect(build.APP_DISPLAY_NAME).toBe("T3 Code (Lazurio)");
+  expect(build.APP_BASE_NAME).toBe("Lazurio Chat");
+  expect(build.APP_STAGE_LABEL).toBe("Latest");
+  expect(build.APP_DISPLAY_NAME).toBe("Lazurio Chat");
+  expect(build.DESKTOP_DOWNLOAD_URL).toBe("https://github.com/Lazurio/lazurio-app/releases");
+  expect(build.MOBILE_APP_URL).toBeNull();
 
   vi.resetModules();
   vi.stubEnv("DEV", true);
   const development = await import("../branding");
 
-  expect(development.APP_DISPLAY_NAME).toBe("T3 Code (Dev)");
+  expect(development.APP_DISPLAY_NAME).toBe("Lazurio Chat (Dev)");
 });
 
 it("keeps the fallback stage label for preview primary server versions", () => {
   expect(
     resolveServerBackedAppStageLabel({
-      primaryServerVersion: "0.0.45-preview.20261013.1",
-      fallbackStageLabel: "Lazurio",
+      primaryServerVersion: "0.1.14-preview.20261207.1",
+      fallbackStageLabel: "Latest",
     }),
-  ).toBe("Lazurio");
+  ).toBe("Latest");
   expect(
     resolveServerBackedAppDisplayName({
-      baseName: "T3 Code",
-      fallbackDisplayName: "T3 Code (Lazurio)",
-      fallbackStageLabel: "Lazurio",
-      primaryServerVersion: "0.0.45-preview.20261013.1",
+      baseName: "Lazurio Chat",
+      fallbackDisplayName: "Lazurio Chat",
+      fallbackStageLabel: "Latest",
+      primaryServerVersion: "0.1.14-preview.20261207.1",
     }),
-  ).toBe("T3 Code (Lazurio)");
+  ).toBe("Lazurio Chat");
 });

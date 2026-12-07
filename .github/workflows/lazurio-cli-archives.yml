@@ -99,11 +99,9 @@ jobs:
       - name: Build server and web client
         run: vp run --filter t3 build
 
-      # The server build bundles the web client with upstream's development
-      # icons; a release carries upstream's production ones, as upstream's own
-      # release build does.
-      - name: Apply upstream's production web icons
-        run: node scripts/apply-web-brand-assets.ts production apps/server/dist/client
+      # Replace upstream's bundled web icons with Lazurio's own approved icons (root decision 0200).
+      - name: Apply Lazurio web icons
+        run: node scripts/apply-lazurio-brand-assets.mjs apps/server/dist/client
 
       - name: Build resource monitor
         run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "${{ matrix.rust_target }}"
@@ -159,7 +157,7 @@ jobs:
           set -euo pipefail
           stem="t3-$VERSION-${{ matrix.key }}"
           tar -xzOf "release-cli/$stem.tar.gz" "$stem/LICENSE" | cmp - LICENSE
-          tar -xzOf "release-cli/$stem.tar.gz" "$stem/client/favicon.ico" | cmp - assets/prod/t3-black-web-favicon.ico
+          tar -xzOf "release-cli/$stem.tar.gz" "$stem/client/favicon.ico" | cmp - apps/web/src/lazurio/brand/favicon.ico
 
       - name: Smoke-test CLI archive
         run: node scripts/smoke-cli-archive.ts --archive "release-cli/t3-$VERSION-${{ matrix.key }}.tar.gz" --expect-version "$VERSION"

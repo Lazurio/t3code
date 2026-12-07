@@ -1,6 +1,6 @@
-# Lazurio T3 Code image: a modified distribution of T3 Code, its server and web
-# client with the Lazurio overlay, served at the root of its own hostname behind
-# a TLS reverse proxy. See docs/operations/lazurio-fork-release.md.
+# Lazurio Chat image: an unofficial fork based on the T3 Code source code, its
+# server and web client with the Lazurio overlay, served at the root of its own
+# hostname behind a TLS reverse proxy. See docs/operations/lazurio-fork-release.md.
 ARG NODE_BASE_IMAGE
 
 FROM $NODE_BASE_IMAGE AS build
@@ -19,7 +19,7 @@ RUN npm install --global "pnpm@$PNPM_VERSION" --no-audit --no-fund \
     && node scripts/update-release-package-versions.ts "$PACKAGE_VERSION" \
     && pnpm exec vp run --filter @t3tools/web build \
     && pnpm exec vp run --filter t3 build \
-    && node scripts/apply-web-brand-assets.ts production apps/server/dist/client \
+    && node scripts/apply-lazurio-brand-assets.mjs apps/server/dist/client \
     && test -s /source/apps/server/dist/client/index.html \
     && pnpm --filter t3 deploy --prod --legacy --ignore-scripts /opt/lazurio-t3 \
     && node_pty_source="$(node -p "require.resolve('node-pty/package.json', { paths: ['/source/apps/server'] })")" \
@@ -37,6 +37,7 @@ RUN npm install --global "pnpm@$PNPM_VERSION" --no-audit --no-fund \
 FROM $NODE_BASE_IMAGE
 
 ARG RELEASE_TAG
+ARG SOURCE_REPOSITORY=Lazurio/t3code
 ARG SOURCE_REVISION
 ARG UPSTREAM_BASE
 
@@ -46,12 +47,12 @@ ENV NODE_ENV=production \
     T3CODE_CLIENT_SESSION_TTL=365d \
     PATH=/opt/lazurio-t3/dist:$PATH
 
-LABEL org.opencontainers.image.title="Lazurio T3 Code" \
-      org.opencontainers.image.description="Lazurio T3 Code: a modified distribution of T3 Code for Lazurio Environments" \
+LABEL org.opencontainers.image.title="Lazurio Chat" \
+      org.opencontainers.image.description="Lazurio Chat: an unofficial fork based on the T3 Code source code for Lazurio Environments" \
       org.opencontainers.image.licenses="MIT" \
-      org.opencontainers.image.url="https://github.com/Lazurio/t3code" \
+      org.opencontainers.image.url="https://github.com/$SOURCE_REPOSITORY" \
       org.opencontainers.image.vendor="Lazurio" \
-      org.opencontainers.image.source="https://github.com/Lazurio/t3code" \
+      org.opencontainers.image.source="https://github.com/$SOURCE_REPOSITORY" \
       org.opencontainers.image.revision="$SOURCE_REVISION" \
       org.opencontainers.image.version="$RELEASE_TAG" \
       io.lazurio.t3code.upstream-base="$UPSTREAM_BASE"

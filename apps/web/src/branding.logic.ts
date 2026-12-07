@@ -1,5 +1,5 @@
-// Lazurio T3 Code (root decision 0200): its previews (X.Y.Z-preview.YYYYMMDD.N) are canaries of
-// the next stable release, not nightlies, so they keep the build's own stage label.
+// Lazurio Chat (root decision 0200, amended 2026-12-06): previews (X.Y.Z-preview.YYYYMMDD.N) are
+// canaries of the next stable release, not nightlies, so they keep the build's own stage label.
 const NIGHTLY_SERVER_VERSION_PATTERN = /^[^-+]+-nightly\.\d{8}\.\d+$/;
 
 export function formatAppDisplayName(input: {
@@ -26,9 +26,9 @@ export function resolveWebAppStageLabel(input: {
 }): string {
   return (
     resolveHostedAppChannelLabel(input.hostedAppChannel) ??
-    // Lazurio T3 Code (root decision 0200): the distribution's builds are "T3 Code (Lazurio)".
+    // Lazurio Chat (root decision 0200): production builds display "Lazurio Chat" without a Beta pill.
     // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel name, part of the product name
-    (input.development ? "Dev" : "Lazurio")
+    (input.development ? "Dev" : "Latest")
   );
 }
 

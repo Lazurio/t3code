@@ -53,7 +53,7 @@ function installPage(href: string, desktopBridge?: unknown) {
     ...(desktopBridge === undefined ? {} : { desktopBridge }),
   };
   vi.stubGlobal("window", page);
-  vi.stubGlobal("document", { title: "T3 Code (Lazurio)" });
+  vi.stubGlobal("document", { title: "Lazurio Chat" });
   return page;
 }
 
@@ -190,8 +190,6 @@ describe("a page load", () => {
   const expiresAt = DateTime.makeUnsafe("2027-10-17T00:00:00.000Z");
   // What `t3 lazurio pairing` grants: the standard scopes without relay:write.
   const operatorScopes = AuthStandardClientScopes.filter((scope) => scope !== AuthRelayWriteScope);
-  // What a browser paired on 0.0.45 holds on 0.1.0: the old broad scopes only.
-  const legacyScopes = ["orchestration:read", "orchestration:operate", "terminal:operate"] as const;
   const signedIn = (permissions: AuthSessionState["scopes"] = []): AuthSessionState => ({
     authenticated: true,
     auth,
@@ -207,11 +205,6 @@ describe("a page load", () => {
     sessionMethod: "browser-session-cookie",
     expiresAt,
   };
-  const rejected = new EnvironmentAuthInvalidError({
-    code: "auth_invalid",
-    reason: "invalid_credential",
-    traceId: "trace-rejected-environment-credential",
-  });
 
   /** The Environment behind the gateway, which answers with a credential unless a test says not. */
   const launchpad = () =>
@@ -300,32 +293,5 @@ describe("a page load", () => {
     });
     expect(desktop.calls.browserSession).toEqual([]);
     expect(environment).not.toHaveBeenCalled();
-  });
-
-  it("with a session paired on 0.0.45 pairs again with the Environment's credential", async () => {
-    installPage(`${origin}/environment-1/thread-1`);
-    const server = await serve(signedIn(legacyScopes));
-    await expect(resolveInitialServerAuthGateState()).resolves.toEqual({
-      status: "authenticated",
-    });
-    expect(server.calls.browserSession).toEqual([{ credential }]);
-  });
-
-  it("with a session paired on 0.0.45 keeps it when the Environment cannot pair it again", async () => {
-    installPage(`${origin}/environment-1/thread-1`);
-    const refused = await serve(signedIn(legacyScopes), Effect.fail(rejected));
-    await expect(resolveInitialServerAuthGateState()).resolves.toEqual({
-      status: "authenticated",
-    });
-    expect(refused.calls.browserSession).toEqual([{ credential }]);
-
-    environment.mockImplementation(async (url) =>
-      answer({ error: "not-found" }, { url, status: 404 }),
-    );
-    const unanswered = await serve(signedIn(legacyScopes));
-    await expect(resolveInitialServerAuthGateState()).resolves.toEqual({
-      status: "authenticated",
-    });
-    expect(unanswered.calls.browserSession).toEqual([]);
   });
 });
