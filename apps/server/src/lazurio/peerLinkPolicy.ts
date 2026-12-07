@@ -178,6 +178,18 @@ const classifyWorkspaceAssignment = (
   return null;
 };
 
+const isValidPersonalHost = (host: Record<string, unknown>): boolean =>
+  host.kind === "provider-estate" &&
+  isNonEmptyString(host.estate_id) &&
+  isNonEmptyString(host.custody_repository) &&
+  isNonEmptyString(host.record_path);
+
+const isValidWorkspaceHost = (host: Record<string, unknown>): boolean =>
+  host.kind === "virtualization-host" &&
+  isNonEmptyString(host.machine_id) &&
+  isNonEmptyString(host.custody_repository) &&
+  isNonEmptyString(host.provider);
+
 /**
  * Validates required identity and provenance fields of `/etc/lazurio/lazurio.machine.json`
  * (`lazurio.machine.v1`) without rejecting additive keys in future handovers. Malformed,
@@ -192,6 +204,7 @@ export function classifyMachineIdentityJson(raw: string): Exclude<LazurioMachine
   }
   if (!isRecord(parsed)) return "unknown";
   if (parsed.schema_version !== "lazurio.machine.v1") return "unknown";
+  if (parsed.account !== null) return "unknown";
   if (!isValidOperator(parsed.operator)) return "unknown";
   if (!isValidInstalled(parsed.installed)) return "unknown";
 
@@ -209,6 +222,7 @@ export function classifyMachineIdentityJson(raw: string): Exclude<LazurioMachine
     !isRecord(machine) ||
     !isNonEmptyString(machine.id) ||
     !isNonEmptyString(machine.name) ||
+    !isSafePositiveInt(machine.vmid, 100, 999_999_999) ||
     !isRecord(owner) ||
     !isRecord(host)
   ) {
@@ -217,7 +231,7 @@ export function classifyMachineIdentityJson(raw: string): Exclude<LazurioMachine
 
   if (machine.kind === "personal-vm") {
     if (zone !== undefined && zone !== "personal") return "unknown";
-    if (host.kind !== "provider-estate") return "unknown";
+    if (!isValidPersonalHost(host)) return "unknown";
     if (!isValidNetwork(parsed.network)) return "unknown";
     const ownerResult = classifyPersonalOwner(owner);
     if (ownerResult === null) return "unknown";
@@ -229,7 +243,7 @@ export function classifyMachineIdentityJson(raw: string): Exclude<LazurioMachine
 
   if (machine.kind === "workspace-vm") {
     if (zone !== undefined && zone !== "work") return "unknown";
-    if (host.kind !== "virtualization-host") return "unknown";
+    if (!isValidWorkspaceHost(host)) return "unknown";
     if (parsed.network !== undefined && !isValidNetwork(parsed.network)) return "unknown";
     if (
       owner.kind !== "organization" ||

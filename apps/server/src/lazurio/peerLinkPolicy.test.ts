@@ -259,7 +259,6 @@ describe("lazurio.machine.json tier classification", () => {
           installed: { ...VALID_INSTALLED, channel: "preview" },
           network: { ...VALID_NETWORK, tailnet_domain: "personal.lazurio.io" },
           relationships: { zone: "personal", peers: [], policy_version: 2 },
-          account: { id: "future-account-descriptor" },
         }),
       ),
     ).toBe("personal");
@@ -397,6 +396,32 @@ describe("lazurio.machine.json tier classification", () => {
     expect(
       LazurioPeerLinkPolicy.classifyMachineIdentityJson(
         makeWorkspaceIdentityJson({ host: undefined }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({
+          machine: { id: "vm-1", kind: "workspace-vm", name: "work-01" },
+        }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({
+          host: { kind: "virtualization-host" },
+        }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makePersonalIdentityJson({
+          host: { kind: "provider-estate" },
+        }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({ account: { id: "not-null" } }),
       ),
     ).toBe("unknown");
     expect(

@@ -683,16 +683,16 @@ přijímá a nikdy se nepřipojuje ven.
 
 - **Klasifikace hostitele (`apps/server/src/lazurio/peerLinkPolicy.ts`).**
   Politika čte jednou `/etc/lazurio/lazurio.machine.json` (`lazurio.machine.v1`)
-  a ověřuje pouze pole rozhodující o tieru (`schema_version`, `machine.kind`,
-  `owner.kind`, `owner.organization`, `owner.assignment.kind` a volitelné
-  `relationships.zone`), takže budoucí doplňková pole v handover dokumentu
-  klasifikaci nerozbijí: chybějící soubor znamená `"unmanaged"` (chování
-  upstreamu beze změny), platný `personal-vm` (`owner.kind` v `{ "principal",
-  "lazurio-account" }` nebo `"assignment"` se `source: "auth"`) dává `"personal"`,
-  platný `workspace-vm` (`owner.kind === "organization"` s neprázdnou organizací)
-  s `owner.assignment.kind === "team"` dává `"team"` a s výslovným
-  `owner.assignment.kind` v `{ "operator", "automation", "services" }` dává
-  `"work"`. `workspace-vm` bez výslovného `owner.assignment` (s `owner.team`
+  a ověřuje všechna povinná pole identity a provenance (`schema_version`,
+  `account: null`, `machine.{id,kind,name,vmid}`, `operator`, `installed`,
+  `host` odpovídajícího druhu, `network` na `personal-vm`, `owner`,
+  `owner.assignment`, `assignment_receipt` u `source: "auth"` a volitelné
+  `relationships.zone`), aniž by zavřeným `hasOnlyKeys` odmítala budoucí
+  aditivní klíče v handover dokumentech: chybějící soubor znamená `"unmanaged"`
+  (chování upstreamu beze změny), platný `personal-vm` dává `"personal"`,
+  platný `workspace-vm` s `owner.assignment.kind === "team"` dává `"team"` a s
+  výslovným `owner.assignment.kind` v `{ "operator", "automation", "services" }`
+  dává `"work"`. `workspace-vm` bez výslovného `owner.assignment` (s `owner.team`
   i bez něj), nečitelný, neúplný, rozbitý, rozporný nebo neznámý soubor selže
   bezpečně jako `"unknown"` (žádné příchozí ani odchozí propojení).
 - **Deskriptor a capabilities (`packages/contracts/src/environment.ts`,
@@ -717,3 +717,17 @@ přijímá a nikdy se nepřipojuje ven.
   `EnvironmentsMap.tsx`).** Na spravovaných Prostředích (`lazurioFolder` nebo
   `lazurioEnvironmentTier`) web potlačuje nabídky „Link back“ i „Link through“
   a nesonduje protější servery zbytečnými dotazy na seznam propojení.
+
+## Česká lokalizace a výchozí jazyk (`cs.json`, `settings.ts`)
+
+Overlay dodává kompletní český katalog `apps/web/src/i18n/translations/cs.json`
+a nastavuje výchozí `language` v `packages/contracts/src/settings.ts` na
+`"system"`, aby čerstvý český profil (včetně Buddyho a Nové karty) převzal
+jazyk prohlížeče nebo hostitelského shellu. Všech 22 upstreamových překladových
+katalogů (`apps/{web,mobile}/src/i18n/translations/{de,en,es,fr,ja,ko,pl,pt-BR,ru,sv,zh}.json`)
+zůstává bajt po bajtu totožných s upstreamem (mimo `allowed_upstream_changes`),
+aby se při budoucích rebasech nehromadily konflikty v cizích katalozích; proto
+fork nepožaduje upstreamové `vp run i18n:check` (z nedotčeného upstream
+`AGENTS.md` a vypnutého `.github/workflows/ci.yml`), ale hlídá pokrytí `cs.json`
+a čistotu upstream katalogů přímo v `.github/workflows/lazurio-fork-ci.yml`,
+`apps/web/src/i18n/locales.test.ts` a `scripts/lazurio-release-contract.test.mjs`.
