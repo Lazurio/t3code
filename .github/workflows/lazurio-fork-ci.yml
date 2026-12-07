@@ -137,9 +137,8 @@ jobs:
             # notice (#25401), the sidebar's update button offers an advertised release:
             # updateEverything.logic.ts makes it that server's target, and since v0.1.6 no update
             # waits on npm (#27847). Since v0.1.4's one row per machine (#26210), a server whose
-            # target is not the header's shows its own in UpdateEverythingDialog.tsx, and only a
-            # server with threadRestartContinuation is promised that its threads resume
-            # (updateEverything.logic.test.ts covers both; v0.1.10's sidebar test,
+            # target is not the header's shows its own in UpdateEverythingDialog.tsx
+            # (updateEverything.logic.test.ts covers it; v0.1.10's sidebar test,
             # SidebarUpdatePill.browser.test.tsx, builds its rows with that target).
             # ServerEnvironment.test.ts proves that a server the boot service does not manage never
             # asks for a release.

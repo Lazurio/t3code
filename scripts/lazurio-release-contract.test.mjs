@@ -920,16 +920,17 @@ NodeTest.test("every update the web offers targets the release its server advert
   // no exception on its way to the server.
   NodeAssert.doesNotMatch(everything, /waitForNpm/);
   NodeAssert.doesNotMatch(useEverything, /waitForNpm/);
-  // Review of Lazurio/t3code#144: each server's own target in the dialog, and resumption only
-  // where the server can continue threads.
+  // Review of Lazurio/t3code#144: each server's own target in the dialog.
   NodeAssert.match(
     everything,
     /targetVersion:\n\s+app === "server" && server\.targetVersion !== version \? server\.targetVersion : null,/,
   );
   NodeAssert.match(dialog, /\{row\.targetVersion\}/);
+  // Resumption is upstream's again: every server a protocol-2 client reaches is 0.0.46 or later,
+  // advertises threadRestartContinuation and prepares the continuation on a graceful stop.
   NodeAssert.match(
     everything,
-    /continuesThreads:\n\s+config\.environment\.capabilities\.threadRestartContinuation === true &&\n\s+preparesContinuationOnShutdown\(config\.environment\.serverVersion\) &&\n\s+config\.settings\.continueThreadsAfterServerUpdate === true,/,
+    /continuesThreads: config\.settings\.continueThreadsAfterServerUpdate === true,/,
   );
   // useUpdateEverything.ts is upstream's own again since v0.1.5.
   for (const file of files.filter((file) => !file.endsWith("/useUpdateEverything.ts")))
@@ -2624,8 +2625,8 @@ NodeTest.test("the strip tab's menu opens and reloads a tab's view through its s
 
 // The Environment pairs its own browser (the Admin's decision of 2026-10-17): without a credential
 // the web's auth gate asks its own origin for one, which the Launchpad mints with `t3 lazurio
-// pairing`, and exchanges it like any bootstrap credential; a session paired on 0.0.45 pairs again
-// and keeps its scopes when that fails. The seam is two calls in upstream's auth gate.
+// pairing`, and exchanges it like any bootstrap credential. A signed-in browser never asks. The
+// seam is one call in upstream's auth gate.
 NodeTest.test("the Environment pairs its own browser through its seam", async () => {
   const [gate, pairing, cli] = await Promise.all(
     [
@@ -2634,7 +2635,7 @@ NodeTest.test("the Environment pairs its own browser through its seam", async ()
       "apps/server/src/lazurio/cli.ts",
     ].map(read),
   );
-  // A signed-in browser keeps upstream's early return (0.0.45 legacy re-pair retired 2026-12-07).
+  // A signed-in browser keeps upstream's early return.
   NodeAssert.match(
     gate,
     /if \(currentSession\.authenticated && !urlCredential\) \{\n\s+return \{ status: "authenticated" \};\n/,
@@ -2645,8 +2646,6 @@ NodeTest.test("the Environment pairs its own browser through its seam", async ()
     /const bootstrapCredential =\n\s+urlCredential \?\?\n\s+getDesktopBootstrapCredential\(\) \?\?\n(?:\s*\/\/[^\n]*\n)*\s+\(await fetchEnvironmentPairingCredential\(\)\);\n/,
   );
   NodeAssert.equal(gate.match(/\bfetchEnvironmentPairingCredential\(/g)?.length, 1);
-  NodeAssert.doesNotMatch(gate, /\bpairAgainWithEnvironment\b/);
-  NodeAssert.doesNotMatch(pairing, /\bpairAgainWithEnvironment\b/);
   // Only from this page's own origin over HTTPS, never through a redirect or from the desktop app.
   NodeAssert.match(pairing, /const ENVIRONMENT_PAIRING_PATH = "\/\.lazurio\/chat\/pairing";/);
   NodeAssert.match(pairing, /credentials: "same-origin",\n\s+redirect: "error",/);

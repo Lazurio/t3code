@@ -383,8 +383,7 @@ k přestavbě na v0.1.0, Lazurio/t3code#70), a tak overlay dělá tohle:
   zápisů a podržení se těsně před zápisem znovu ujistí, že vlákno žije a není
   archivované, takže archivovanému vláknu soubor nikdy nevrátí. Při startu (po
   připravenosti příkazů, tedy i po importu vláken V1) server smaže soubory a
-  zastaví démony vláken, která už nežijí, třeba archivovaných za výpadku nebo
-  za lazurio.7; jména mimo `t3-` nikdy nemění. Hodinu nečinnosti démonů
+  zastaví démony vláken, která už nežijí, třeba archivovaných za výpadku; jména mimo `t3-` nikdy nemění. Hodinu nečinnosti démonů
   nastavuje Platforma (`idleTimeout` v `~/.agent-browser/config.json`,
   LazurioPlatform#326), ne T3. Adaptér orchestrace `threadLifecycle.ts` čte od
   v0.1.0 `OrchestratorV2`: doménové události (`streamDomainEvents`, po chybě se
@@ -512,7 +511,7 @@ Environmentu skončily na párovací stránce.
   aplikace mají přednost: Environmentu se stránka zeptá jen bez obou. Desktopová
   aplikace se neptá nikdy (má vlastní bootstrap údaj), stránka přes holé HTTP
   také ne (brána Lazuria servíruje T3 jen přes HTTPS) a stránka s platným
-  sezením jen tehdy, když je staré (níže).
+  sezením nikdy.
 - **Rozsahy operátora.** `t3 lazurio pairing` vydá upstream jednorázový grant
   stejnou cestou jako `t3 auth pairing create` (`createPairingLink`) se
   standardními klientskými rozsahy upstreamu bez `relay:write`
@@ -555,9 +554,7 @@ Environmentu skončily na párovací stránce.
   s rozsahy nejvýš těmi, které má jeho sezení.
 - **Šev.** Upstream `apps/web/src/environments/primary/auth.ts` nese jedno volání
   v `bootstrapServerAuth`: `fetchEnvironmentPairingCredential`
-  jako třetí zdroj údaje za odkazem a desktopovou aplikací (jednorázové
-  přepárování klientů z 0.0.45 `pairAgainWithEnvironment` bylo vyřazeno
-  rozhodnutím Organization Admina z 2026-12-07). Kód je
+  jako třetí zdroj údaje za odkazem a desktopovou aplikací. Kód je
   v `apps/web/src/lazurio/environmentPairing.ts` a `apps/server/src/lazurio/cli.ts`.
   Kontraktní test hlídá dotaz jen z vlastního originu přes HTTPS bez
   přesměrování a mimo desktop a rozsahy operátora bez `relay:write`.

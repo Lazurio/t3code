@@ -453,7 +453,7 @@ describe("t3 lazurio", () => {
         ),
       );
       assert.deepStrictEqual(paired.response.permissions, operatorScopes);
-      // Not the legacy scopes of a browser paired on 0.0.45, so the page never asks again.
+      // Not the legacy scopes, so upstream's permission notice never asks to pair again.
       assert.isFalse(sessionHasLegacyPermissions(paired.response));
       assert.strictEqual(again._tag, "ServerAuthInvalidCredentialError");
     }).pipe(Effect.provide(TestConsole.layer)),
