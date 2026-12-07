@@ -21,6 +21,7 @@ import {
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlError from "effect/sql/SqlError";
@@ -248,7 +249,6 @@ export const layer: Layer.Layer<
   | ProjectionStore.ProjectionStoreV2
   | ThreadCommandExecutor.ThreadCommandExecutor
   | ProviderInstanceRegistry.ProviderInstanceRegistry
-  | ServerSettings.ServerSettingsService
 > = Layer.effect(
   ProviderEventIngestorV2,
   Effect.gen(function* () {
@@ -262,8 +262,9 @@ export const layer: Layer.Layer<
     const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     const usageLimitResets = yield* UsageLimitResetFallback;
     // Fixed for the server's life, as the orchestrator reads it.
+    const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
     const sessionApprovals = sessionApprovalsAllowed(
-      (yield* ServerSettings.ServerSettingsService).managedPolicy,
+      Option.getOrUndefined(serverSettings)?.managedPolicy,
     );
     const scope = yield* Effect.scope;
     const completedTurnAnalytics = new Set<string>();
