@@ -13,6 +13,7 @@ import { create } from "zustand";
 import { isPreviewAvailableFor } from "../browser/previewRuntime";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { useComposerDraftStore } from "../composerDraftStore";
+import { resolveEffectiveLocaleSelection } from "../i18n/runtime";
 import { randomUUID } from "../lib/utils";
 import {
   type RightPanelSurface,
@@ -211,8 +212,8 @@ export function freshReveals(
   return { reveal, baseline: next };
 }
 
-/** The overlay's words are Czech where the person's browser is, as in the Environment's view. */
-export const prefersCzech = () => navigator.language.toLowerCase().startsWith("cs");
+/** The overlay's words follow the effective i18n locale (explicit setting, host frame, or browser). */
+export const prefersCzech = () => resolveEffectiveLocaleSelection().catalogLocale === "cs";
 
 /** Where else a tab is: "v Apps", "ve vlákně „…“" or another strip's label, joined. */
 export function placesOf(holders: ReadonlyArray<TabHolder>, czech: boolean): string {

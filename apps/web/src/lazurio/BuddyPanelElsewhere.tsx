@@ -7,10 +7,10 @@ import { ExternalLink } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader } from "~/components/ui/empty";
-import { prefersCzech } from "./threadTabs";
+import { usePrefersCzech } from "./language";
 
 export function BuddyPanelElsewhere() {
-  const czech = prefersCzech();
+  const czech = usePrefersCzech();
   return (
     <div className="flex min-h-0 w-full flex-1">
       <Empty className="min-h-0">

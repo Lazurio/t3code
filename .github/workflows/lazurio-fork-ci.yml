@@ -446,6 +446,38 @@ jobs:
             apps/server/src/orchestration-v2/ThreadSettlementService.ts
             apps/server/src/orchestration-v2/ThreadSettlementService.test.ts
             apps/server/src/orchestration-v2/ProjectionStore.ts
+            # Official Czech UI localization for Lazurio Chat web client (Lazurio/t3code#250,
+            # decisions 0199, 0200, 0234): regenerates web and mobile GT catalogs so `vp run
+            # i18n:check` passes across all apps, ships complete cs.json, registers "cs" ("Čeština")
+            # in web gt.config.json and client-runtime locales.ts, and unifies overlay language.
+            apps/mobile/src/i18n/translations/de.json
+            apps/mobile/src/i18n/translations/en.json
+            apps/mobile/src/i18n/translations/es.json
+            apps/mobile/src/i18n/translations/fr.json
+            apps/mobile/src/i18n/translations/ja.json
+            apps/mobile/src/i18n/translations/ko.json
+            apps/mobile/src/i18n/translations/pl.json
+            apps/mobile/src/i18n/translations/pt-BR.json
+            apps/mobile/src/i18n/translations/ru.json
+            apps/mobile/src/i18n/translations/sv.json
+            apps/mobile/src/i18n/translations/zh.json
+            apps/web/gt.config.json
+            apps/web/src/i18n/locales.test.ts
+            apps/web/src/i18n/runtime.ts
+            apps/web/src/i18n/translations/cs.json
+            apps/web/src/i18n/translations/de.json
+            apps/web/src/i18n/translations/en.json
+            apps/web/src/i18n/translations/es.json
+            apps/web/src/i18n/translations/fr.json
+            apps/web/src/i18n/translations/ja.json
+            apps/web/src/i18n/translations/ko.json
+            apps/web/src/i18n/translations/pl.json
+            apps/web/src/i18n/translations/pt-BR.json
+            apps/web/src/i18n/translations/ru.json
+            apps/web/src/i18n/translations/sv.json
+            apps/web/src/i18n/translations/zh.json
+            packages/client-runtime/src/locales.test.ts
+            packages/client-runtime/src/locales.ts
           )
           unexpected="$(git diff --name-only "$UPSTREAM_SHA..HEAD" |
             grep -E '^(apps|packages|scripts)/' |
