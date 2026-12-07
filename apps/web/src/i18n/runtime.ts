@@ -29,15 +29,37 @@ function activateLocale(locale: string): void {
   for (const listener of listeners) listener();
 }
 
+function readBrowserPreferredLocales(): ReadonlyArray<string> {
+  if (typeof navigator === "undefined") return [];
+  if (navigator.languages.length > 0) return navigator.languages;
+  return navigator.language ? [navigator.language] : [];
+}
+
+/**
+ * Resolves the effective web locale using the single precedence order: explicit user language
+ * setting first; when `"system"`, the host-frame language (if set), else desktop/browser locales.
+ */
+export function resolveEffectiveLocaleSelection(
+  language: string = getClientSettings().language,
+  effectiveHostLocale: string | null = hostLocale,
+  browserPreferredLocales: ReadonlyArray<string> = readBrowserPreferredLocales(),
+): ReturnType<typeof resolveWebLocaleSelection> {
+  const browserLocales =
+    effectiveHostLocale !== null
+      ? [effectiveHostLocale, ...browserPreferredLocales]
+      : browserPreferredLocales;
+  const desktopLocales =
+    typeof window !== "undefined" ? window.desktopBridge?.getPreferredSystemLanguages() : undefined;
+  const systemLocales =
+    effectiveHostLocale !== null
+      ? [effectiveHostLocale, ...(desktopLocales ?? [])]
+      : desktopLocales;
+  return resolveWebLocaleSelection(language, browserLocales, systemLocales);
+}
+
 function applyLanguageSetting(): void {
   // Not desktopBridge.getSystemLocale(): that is the regional/time locale, not the UI language.
-  const browserLocales =
-    hostLocale !== null ? [hostLocale, ...navigator.languages] : navigator.languages;
-  requestedLocale = resolveWebLocaleSelection(
-    getClientSettings().language,
-    browserLocales,
-    window.desktopBridge?.getPreferredSystemLanguages(),
-  );
+  requestedLocale = resolveEffectiveLocaleSelection();
   void whenLocaleReady();
 }
 
