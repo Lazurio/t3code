@@ -424,6 +424,57 @@ describe("lazurio.machine.json tier classification", () => {
         makeWorkspaceIdentityJson({ account: { id: "not-null" } }),
       ),
     ).toBe("unknown");
+    // Malformed known field formats and optional known owner fields fail closed.
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({
+          host: {
+            kind: "virtualization-host",
+            machine_id: "host-01",
+            custody_repository: "not-a-repository",
+            provider: "proxmox",
+          },
+        }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({
+          owner: {
+            kind: "organization",
+            organization: "acme",
+            organization_id: "bad",
+            assignment: { kind: "operator", github_login: "alice", github_id: 1 },
+          },
+        }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({
+          owner: {
+            kind: "organization",
+            organization: "acme",
+            team: "NOT A SLUG",
+            assignment: { kind: "team" },
+          },
+        }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({
+          operator: { ...VALID_OPERATOR, home: "/tmp/alice" },
+        }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makePersonalIdentityJson({
+          network: { ...VALID_NETWORK, headscale_server_url: "http://insecure.example.test" },
+        }),
+      ),
+    ).toBe("unknown");
     expect(
       LazurioPeerLinkPolicy.classifyMachineIdentityJson(
         makeWorkspaceIdentityJson({ installed: undefined }),

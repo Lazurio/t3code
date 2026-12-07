@@ -1,4 +1,6 @@
-# T3 Code
+# T3 Code (Lazurio Chat Fork)
+
+> **Lazurio fork note:** This repository is the Lazurio Chat distribution fork of upstream T3 Code (`docs/operations/lazurio-fork-release.md`, `docs/operations/lazurio-overlay.md`). The authoritative fork verification gate is `.github/workflows/lazurio-fork-ci.yml`: `vp fmt --check`, `pnpm run lint`, server/web typechecks, affected and gated tests, `apps/web/src/i18n/locales.test.ts`, `scripts/lazurio-release-contract.test.mjs`, and `scripts/lazurio-release-version.test.mjs`. Do **not** run `vp run i18n:generate` or treat upstream `vp run i18n:check` (including the i18n step of upstream `vp run check:changed`) as a fork gate: the 22 upstream translation catalogs under `apps/{web,mobile}/src/i18n/translations/{de,en,es,fr,ja,ko,pl,pt-BR,ru,sv,zh}.json` intentionally stay byte-for-byte identical to the pinned upstream base so future rebases stay conflict-free, while Czech coverage lives in `apps/web/src/i18n/translations/cs.json` and is checked by `locales.test.ts` and `lazurio-release-contract.test.mjs`.
 
 T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx) and serves web, desktop, and mobile clients.
 
