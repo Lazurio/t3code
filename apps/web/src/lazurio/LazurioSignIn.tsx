@@ -17,7 +17,7 @@ import {
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
 import { lazurioSignInOf, t3AccountToDisconnect } from "./providerSignIn";
-import { prefersCzech } from "./threadTabs";
+import { usePrefersCzech } from "./language";
 
 /** The Environment's sign-in page when it is a Lazurio Environment (providerSignIn.ts). */
 export function useLazurioSignIn(environmentId: EnvironmentId | null) {
@@ -87,7 +87,7 @@ export function LazurioSignInRow({
   enabled?: boolean;
 }) {
   const signIn = useLazurioSignIn(environmentId);
-  const [words] = useState(() => signInWords(prefersCzech()));
+  const words = signInWords(usePrefersCzech());
   return (
     <>
       <SettingsRow
@@ -168,7 +168,7 @@ export function LazurioSignInChoice({
   children: ReactNode;
 }) {
   const signIn = useLazurioSignIn(environmentId);
-  const [words] = useState(() => signInWords(prefersCzech()));
+  const words = signInWords(usePrefersCzech());
   if (!signIn) return children;
   return signIn.toolsUrl ? (
     <OpenGettingStarted toolsUrl={signIn.toolsUrl} label={words.open} />
@@ -184,7 +184,7 @@ export function LazurioSignInDialog({
   onClose: () => void;
 }) {
   const signIn = useLazurioSignIn(environmentId);
-  const [words] = useState(() => signInWords(prefersCzech()));
+  const words = signInWords(usePrefersCzech());
   return (
     <Dialog
       open

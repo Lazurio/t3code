@@ -19,7 +19,7 @@ import {
   visibleActingSenderRows,
 } from "./actingSender";
 import { actingSenderMessageKey } from "./actingSenderVisibility";
-import { prefersCzech } from "./threadTabs";
+import { usePrefersCzech } from "./language";
 
 /** The thread, when it is of the Environment that serves the page; else none to ask about. */
 function useServedThread(environmentId: EnvironmentId | undefined, threadId: string | undefined) {
@@ -89,8 +89,9 @@ export function LazurioActingSenderLabel(props: {
     actingSenderMessageKey(props.message),
     Date.parse(props.message.createdAt),
   );
+  const czech = usePrefersCzech();
   return typeof sender === "object" && sender?.kind === "buddy" ? (
-    <span data-acting-sender={sender.kind}>{actingSenderLabel(sender, prefersCzech())}</span>
+    <span data-acting-sender={sender.kind}>{actingSenderLabel(sender, czech)}</span>
   ) : (
     props.children
   );
@@ -128,9 +129,10 @@ function DecidedRequestMark(props: {
     props.requestKey,
     props.decidedAt,
   );
+  const czech = usePrefersCzech();
   return typeof sender === "object" && sender?.kind === "buddy" ? (
     <span className="shrink-0 text-2xs text-muted-foreground/70" data-acting-sender={sender.kind}>
-      {actingSenderLabel(sender, prefersCzech())}
+      {actingSenderLabel(sender, czech)}
     </span>
   ) : null;
 }

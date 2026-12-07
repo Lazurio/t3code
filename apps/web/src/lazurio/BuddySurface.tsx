@@ -48,8 +48,7 @@ import {
 import { isPreviewFocused } from "~/lib/previewFocus";
 import { isTerminalFocused } from "~/lib/terminalFocus";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { getClientSettings, subscribeClientSettings } from "~/hooks/useSettings";
-import { resolveEffectiveLocaleSelection, setHostLocale } from "~/i18n/runtime";
+import { setHostLocale } from "~/i18n/runtime";
 import { subscribeRenderedAppearance, syncBrowserChromeTheme, useTheme } from "~/hooks/useTheme";
 import { applyThemePalette } from "~/themePalette";
 import { selectThreadRightPanelState } from "~/rightPanelStore";
@@ -76,6 +75,7 @@ import {
 import { isPlainPrimaryClick } from "./environmentBrowser";
 import { pageRecordOf } from "./buddySurfacePage";
 import { useLinkedUnlistedProjectIds } from "./unlistedRows";
+import { usePrefersCzech } from "./language";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../rightPanelLayout";
 import {
   buddyEscapeTaken,
@@ -201,15 +201,6 @@ interface BuddyDay {
   readonly messages: number;
 }
 
-function subscribeBrowserLanguage(listener: () => void): () => void {
-  window.addEventListener("languagechange", listener);
-  return () => window.removeEventListener("languagechange", listener);
-}
-
-function getBrowserLanguageSnapshot(): string {
-  return navigator.languages.length > 0 ? navigator.languages.join(",") : navigator.language;
-}
-
 /**
  * The surface's effective language: follows the unified i18n resolution (explicit user language
  * setting first; when `"system"`, the host page's language in a frame, else the browser/OS
@@ -217,19 +208,7 @@ function getBrowserLanguageSnapshot(): string {
  */
 export function useCzech(buddy: boolean): boolean {
   const { context } = useBuddyFrame(buddy);
-  const language = useSyncExternalStore(
-    subscribeClientSettings,
-    () => getClientSettings().language,
-  );
-  const browserSnapshot = useSyncExternalStore(
-    subscribeBrowserLanguage,
-    getBrowserLanguageSnapshot,
-  );
-  const browserLocales = browserSnapshot ? browserSnapshot.split(",") : [];
-  return (
-    resolveEffectiveLocaleSelection(language, context?.lang ?? null, browserLocales)
-      .catalogLocale === "cs"
-  );
+  return usePrefersCzech(context?.lang ?? null);
 }
 
 const TEXT = {

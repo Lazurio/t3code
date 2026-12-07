@@ -27,10 +27,10 @@ import {
   type EnvironmentBrowserSurface,
   newTabSurface,
   panelOf,
-  prefersCzech,
   snapshotOf,
   useThreadTabsStore,
 } from "./threadTabs";
+import { usePrefersCzech } from "./language";
 import { BuddyPanelElsewhere } from "./BuddyPanelElsewhere";
 import { buddyOnAnotherEnvironment } from "./useBuddyFrame";
 
@@ -245,9 +245,10 @@ export function openNewTab(): boolean {
 
 /** "+" where Nová karta is available: a new Nová karta tab, in front. */
 export function NewTabButton() {
+  const czech = usePrefersCzech();
   return (
     <Button
-      aria-label={prefersCzech() ? "Nová karta" : "New tab"}
+      aria-label={czech ? "Nová karta" : "New tab"}
       className="shrink-0"
       size="icon-xs"
       variant="ghost-muted"
@@ -289,7 +290,7 @@ function NewTabView(props: {
   const launcherKeys = tools.map((tool) => tool.key).join("");
   // A callback ref: the element mounts only once the server's list came, and its listener then.
   const [element, setElement] = useState<HTMLElement | null>(null);
-  const [czech] = useState(prefersCzech);
+  const czech = usePrefersCzech();
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the custom element's choice event
   useEffect(() => {

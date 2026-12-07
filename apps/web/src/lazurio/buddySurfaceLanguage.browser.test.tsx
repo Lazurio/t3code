@@ -4,8 +4,10 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { updateClientSettings } from "~/hooks/useSettings";
 import { getI18nSnapshot, setHostLocale, startI18n, subscribeI18n } from "~/i18n/runtime";
 import { render } from "../../test/render";
+import { BuddyPanelElsewhere } from "./BuddyPanelElsewhere";
 import { BuddySurfaceLayout, useCzech } from "./BuddySurface";
 import type { BuddyContext } from "./buddySurfaceProtocol";
+import { NewTabButton } from "./LazurioNewTab";
 import { prefersCzech } from "./threadTabs";
 
 const frame = vi.hoisted(() => ({ context: null as BuddyContext | null }));
@@ -192,6 +194,37 @@ describe("Buddy surface language stays unified with the i18n catalog", () => {
       expect(getI18nSnapshot().locale).toBe("cs");
       expect(screen.container.querySelector("output")?.getAttribute("data-czech")).toBe("true");
       expect(prefersCzech()).toBe(true);
+    });
+  });
+
+  it("updates already-mounted overlay controls live when the language setting changes", async () => {
+    await using _env = await languageEnvironment({
+      browserLanguages: ["en-US"],
+      language: "en",
+      hostLang: null,
+    });
+
+    await using screen = await render(
+      <div>
+        <NewTabButton />
+        <BuddyPanelElsewhere />
+      </div>,
+    );
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector('button[aria-label="New tab"]')).not.toBeNull();
+      expect(screen.container.textContent).toContain("Open Buddy in a new tab");
+    });
+
+    await updateClientSettings({ language: "cs" });
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector('button[aria-label="Nová karta"]')).not.toBeNull();
+      expect(screen.container.textContent).toContain("Otevřít Buddyho v nové kartě");
+    });
+
+    await updateClientSettings({ language: "en" });
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector('button[aria-label="New tab"]')).not.toBeNull();
+      expect(screen.container.textContent).toContain("Open Buddy in a new tab");
     });
   });
 });

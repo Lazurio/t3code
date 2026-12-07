@@ -1,5 +1,10 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { type EnvironmentId, type ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import {
+  DEFAULT_CLIENT_SETTINGS,
+  type EnvironmentId,
+  type ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -9,6 +14,7 @@ import { act, fakeTimers, render, stubGlobal } from "../../test/render";
 import { RightPanelTabs } from "../components/RightPanelTabs";
 import { toastManager } from "../components/ui/toast";
 import { dismissContextMenu } from "../contextMenuFallback";
+import { updateClientSettings } from "../hooks/useSettings";
 import {
   type RightPanelSurface,
   selectThreadRightPanelState,
@@ -260,6 +266,11 @@ describe("the panel's Environment browser frames", () => {
 
   it("say it in Czech where the browser is Czech", async () => {
     using _page = setup();
+    await updateClientSettings({ language: "system" });
+    await using _resetLang = {
+      [Symbol.asyncDispose]: () =>
+        updateClientSettings({ language: DEFAULT_CLIENT_SETTINGS.language }),
+    };
     using _czech = vi.spyOn(window.navigator, "language", "get").mockReturnValue("cs-CZ");
     withSnapshot(null);
     await using screen = await renderUi(surfacesOf(threadA, [tab(1)], tab(1).id));
@@ -368,6 +379,11 @@ describe("the panel's Environment browser frames", () => {
 
   it("name their frames in Czech for assistive technology where the browser is Czech", async () => {
     using _page = setup();
+    await updateClientSettings({ language: "system" });
+    await using _resetLang = {
+      [Symbol.asyncDispose]: () =>
+        updateClientSettings({ language: DEFAULT_CLIENT_SETTINGS.language }),
+    };
     using _czech = vi.spyOn(window.navigator, "language", "get").mockReturnValue("cs-CZ");
     withSnapshot(snapshot([{ tabId: id(1) }]));
     await using screen = await renderUi(surfacesOf(threadA, [tab(1), foreignTab], tab(1).id));

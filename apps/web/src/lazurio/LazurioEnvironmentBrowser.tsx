@@ -27,6 +27,7 @@ import {
   readEnvironmentBrowserMessage,
   viewEnvironmentId,
 } from "./environmentBrowser";
+import { usePrefersCzech } from "./language";
 import { NewTabSurface, type SurfaceAction, useNewTab } from "./LazurioNewTab";
 import {
   type ClosedTabs,
@@ -319,21 +320,29 @@ const snapshotInView = (state: ReturnType<typeof useThreadTabsStore.getState>) =
 /** The titles the frames report, by surface id. */
 export type FrameTitles = ReturnType<typeof useThreadTabsStore.getState>["titles"];
 
+const NEW_TAB_TITLE_KEY = "__lazurio_new_tab__";
+
 /**
  * RightPanelTabs's one hook: whether "+" and the empty panel open Nová karta (`newTab`,
  * LazurioNewTab.tsx), and the titles the frames report. The strip is compiled and memoizes its tabs
- * by their inputs, so a tab's title follows its frame only because the titles reach `surfaceTitle`
- * through here, never read from the store while it renders.
+ * by their inputs, so a tab's title follows its frame and active language through `titles`.
  */
 export function useRightPanel(actions: ReadonlyArray<SurfaceAction>) {
   const newTab = useNewTab(actions);
   const titles = useThreadTabsStore((state) => state.titles);
-  return { newTab, titles };
+  const czech = usePrefersCzech();
+  const localizedTitles: FrameTitles = {
+    ...titles,
+    [NEW_TAB_TITLE_KEY]: czech ? "Nová karta" : "New tab",
+  };
+  return { newTab, titles: localizedTitles };
 }
 
 /** The strip's title of an Environment browser tab: what its frame reported, or Nová karta. */
 export function surfaceTitle(surface: EnvironmentBrowserSurface, titles: FrameTitles): string {
-  if (isNewTabSurface(surface)) return prefersCzech() ? "Nová karta" : "New tab";
+  if (isNewTabSurface(surface)) {
+    return titles[NEW_TAB_TITLE_KEY] ?? (prefersCzech() ? "Nová karta" : "New tab");
+  }
   return titles[surface.id] ?? "Browser";
 }
 
@@ -348,7 +357,8 @@ const tabOfInView =
  */
 export function TabTooltip(props: { readonly surface: RightPanelSurface; readonly title: string }) {
   const tab = useThreadTabsStore(tabOfInView(props.surface.id));
-  return tabTooltip(props.title, tab, prefersCzech());
+  const czech = usePrefersCzech();
+  return tabTooltip(props.title, tab, czech);
 }
 
 /** The strip's icon of an Environment browser tab, marked while an agent works in it or another
@@ -493,7 +503,7 @@ function LazurioEnvironmentBrowser(props: {
     return () => window.clearTimeout(timer);
   }, [isForeign, view, request, loaded, cameUp]);
   const signIn = isForeign && Boolean(view) && late === request && cameUp !== request;
-  const czech = prefersCzech();
+  const czech = usePrefersCzech();
   // The frame's name for assistive technology, in the overlay's language.
   const title =
     foreign === null

@@ -17,6 +17,7 @@ let requestedLocale: ReturnType<typeof resolveWebLocaleSelection> = {
   formattingLocale: undefined,
 };
 
+const hostLocaleListeners = new Set<() => void>();
 let hostLocale: string | null = null;
 let started = false;
 
@@ -31,8 +32,10 @@ function activateLocale(locale: string): void {
 
 function readBrowserPreferredLocales(): ReadonlyArray<string> {
   if (typeof navigator === "undefined") return [];
-  if (navigator.languages.length > 0) return navigator.languages;
-  return navigator.language ? [navigator.language] : [];
+  const primary = navigator.language;
+  const list = navigator.languages;
+  if (list.length === 0) return primary ? [primary] : [];
+  return primary && list[0] !== primary ? [primary, ...list] : list;
 }
 
 /**
@@ -70,7 +73,19 @@ function applyLanguageSetting(): void {
 export function setHostLocale(locale: string | null): void {
   if (hostLocale === locale) return;
   hostLocale = locale;
+  for (const listener of hostLocaleListeners) listener();
   if (started) applyLanguageSetting();
+}
+
+export function subscribeHostLocale(listener: () => void): () => void {
+  hostLocaleListeners.add(listener);
+  return () => {
+    hostLocaleListeners.delete(listener);
+  };
+}
+
+export function getHostLocale(): string | null {
+  return hostLocale;
 }
 
 export function startI18n(): void {

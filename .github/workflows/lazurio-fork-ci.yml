@@ -447,10 +447,20 @@ jobs:
             apps/server/src/orchestration-v2/ThreadSettlementService.test.ts
             apps/server/src/orchestration-v2/ProjectionStore.ts
             # Official Czech UI localization for Lazurio Chat web client (Lazurio/t3code#250,
-            # decisions 0199, 0200, 0234): regenerates web GT catalogs (en.json + locale files) so
-            # gt generate --check passes with the overlay's server-update message, ships complete
-            # cs.json, registers "cs" ("Čeština") in web gt.config.json and client-runtime
-            # locales.ts, and unifies Buddy's language with the i18n runtime.
+            # decisions 0199, 0200, 0234): regenerates web and mobile GT catalogs so `vp run
+            # i18n:check` passes across all apps, ships complete cs.json, registers "cs" ("Čeština")
+            # in web gt.config.json and client-runtime locales.ts, and unifies overlay language.
+            apps/mobile/src/i18n/translations/de.json
+            apps/mobile/src/i18n/translations/en.json
+            apps/mobile/src/i18n/translations/es.json
+            apps/mobile/src/i18n/translations/fr.json
+            apps/mobile/src/i18n/translations/ja.json
+            apps/mobile/src/i18n/translations/ko.json
+            apps/mobile/src/i18n/translations/pl.json
+            apps/mobile/src/i18n/translations/pt-BR.json
+            apps/mobile/src/i18n/translations/ru.json
+            apps/mobile/src/i18n/translations/sv.json
+            apps/mobile/src/i18n/translations/zh.json
             apps/web/gt.config.json
             apps/web/src/i18n/locales.test.ts
             apps/web/src/i18n/runtime.ts
