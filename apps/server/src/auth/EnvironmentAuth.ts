@@ -44,6 +44,10 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerConfig from "../config.ts";
 import type { ActingSender } from "../lazurio/actingSender.ts";
+import {
+  isNativeLeaseSessionSubject,
+  parseNativeLeasePairingSubject,
+} from "../lazurio/nativeLease.ts";
 import * as LazurioPeerLinkPolicy from "../lazurio/peerLinkPolicy.ts";
 import * as EnvironmentAuthPolicy from "./EnvironmentAuthPolicy.ts";
 import * as PairingGrantStore from "./PairingGrantStore.ts";
@@ -1036,13 +1040,17 @@ export const make = Effect.gen(function* () {
     const grant = yield* bootstrapCredentials
       .consume(credential)
       .pipe(Effect.mapError(toBootstrapExchangeError));
+    const nativeLease = parseNativeLeasePairingSubject(grant.subject);
     const session = yield* issueUnlessOthersRevokedSince(
       revocationsAtStart,
       sessions
         .issue({
           method: "browser-session-cookie",
-          subject: grant.subject,
+          subject: nativeLease ? nativeLease.sessionSubject : grant.subject,
           scopes: grant.scopes,
+          ...(nativeLease?.sessionTtlSeconds !== undefined
+            ? { ttl: Duration.seconds(nativeLease.sessionTtlSeconds) }
+            : {}),
           ...(previousSession?.method === "browser-session-cookie"
             ? { replaceSessionId: previousSession.sessionId }
             : {}),
@@ -1187,24 +1195,51 @@ export const make = Effect.gen(function* () {
               if (grantedScopes.length === 0) {
                 return yield* new ServerAuthScopeNotGrantedError({});
               }
-              // Only plain pairing links renew. T3 Connect, CLI, desktop and peer sessions keep
-              // their own lifetimes, so unlinking Connect or rotating a credential still cuts off.
+              const nativeLease = parseNativeLeasePairingSubject(grant.subject);
+              const sessionSubject = nativeLease ? nativeLease.sessionSubject : grant.subject;
+              const nativeLeaseSessionTtl =
+                nativeLease?.sessionTtlSeconds !== undefined
+                  ? Duration.seconds(nativeLease.sessionTtlSeconds)
+                  : undefined;
+              // Only plain pairing links (and bounded native-lease pairing links with an explicit
+              // session TTL) renew. T3 Connect, CLI, desktop and peer sessions keep their own
+              // lifetimes, so unlinking Connect or rotating a credential still cuts off.
+              const isPlainPairingLink =
+                grant.method === "one-time-token" && grant.subject === PAIRING_LINK_SUBJECT;
+              const isBoundedNativeLease =
+                grant.method === "one-time-token" && nativeLeaseSessionTtl !== undefined;
               const renewable =
                 input?.proofKeyThumbprint !== undefined &&
-                grant.method === "one-time-token" &&
-                grant.subject === PAIRING_LINK_SUBJECT;
+                (isPlainPairingLink || isBoundedNativeLease);
+              const dpopTokenTtl =
+                isBoundedNativeLease && nativeLeaseSessionTtl !== undefined
+                  ? Duration.isLessThan(nativeLeaseSessionTtl, RENEWABLE_ACCESS_TOKEN_TTL)
+                    ? nativeLeaseSessionTtl
+                    : RENEWABLE_ACCESS_TOKEN_TTL
+                  : renewable
+                    ? RENEWABLE_ACCESS_TOKEN_TTL
+                    : Duration.hours(1);
               const issue = sessions
                 .issue({
                   method: input?.proofKeyThumbprint ? "dpop-access-token" : "bearer-access-token",
-                  subject: grant.subject,
+                  subject: sessionSubject,
                   scopes: grantedScopes,
                   ...(input?.proofKeyThumbprint
                     ? {
                         proofKeyThumbprint: input.proofKeyThumbprint,
-                        ttl: renewable ? RENEWABLE_ACCESS_TOKEN_TTL : Duration.hours(1),
+                        ttl: dpopTokenTtl,
+                      }
+                    : nativeLeaseSessionTtl !== undefined
+                      ? { ttl: nativeLeaseSessionTtl }
+                      : {}),
+                  ...(renewable
+                    ? {
+                        renewalWindow:
+                          isBoundedNativeLease && nativeLeaseSessionTtl !== undefined
+                            ? nativeLeaseSessionTtl
+                            : RENEWABLE_SESSION_WINDOW,
                       }
                     : {}),
-                  ...(renewable ? { renewalWindow: RENEWABLE_SESSION_WINDOW } : {}),
                   replaceActiveForSubjectAndMethod: grant.method === "desktop-bootstrap",
                   client: {
                     ...requestMetadata,
@@ -1530,6 +1565,14 @@ export const make = Effect.gen(function* () {
   const revokeClient: EnvironmentAuth["Service"]["revokeClient"] = Effect.fn(
     "EnvironmentAuth.revokeClient",
   )(function* (sessionId) {
+    const subject = yield* sessions
+      .subjectOf(sessionId)
+      .pipe(Effect.mapError((cause) => new ServerAuthSessionRevocationError({ cause })));
+    // Native-lease sessions are bound per lease rather than per T3 Connect device key, so
+    // revoking one lease never tears down a successor lease re-paired with the same DPoP key.
+    if (Option.exists(subject, isNativeLeaseSessionSubject)) {
+      return yield* revokeSession(sessionId);
+    }
     // A T3 Connect device would otherwise mint itself a new session right away.
     return yield* Option.match(yield* proofKeyOf(sessionId), {
       onNone: () => revokeSession(sessionId),
@@ -1891,6 +1934,7 @@ const revokePairedClientsThePolicyDisallows = Effect.fn(
   const sessions = (yield* stores.sessions.listActive()).filter(
     (session) =>
       disallowed.has(session.subject) ||
+      (!remoteAllowed && isNativeLeaseSessionSubject(session.subject)) ||
       // The startup link also pairs browsers on this machine; only a device elsewhere goes.
       (!remoteAllowed &&
         session.subject === INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT &&
@@ -1900,8 +1944,10 @@ const revokePairedClientsThePolicyDisallows = Effect.fn(
   const links = (yield* stores.pairingLinks.listActive()).filter(
     (link) =>
       disallowed.has(link.subject) ||
-      // Approval codes let an agent elsewhere sign in, as plain codes do.
-      (!remoteAllowed && link.subject.startsWith(MCP_APPROVAL_SUBJECT_PREFIX)),
+      // Approval codes and native-lease links let an agent or app elsewhere sign in, as plain codes do.
+      (!remoteAllowed &&
+        (link.subject.startsWith(MCP_APPROVAL_SUBJECT_PREFIX) ||
+          parseNativeLeasePairingSubject(link.subject) !== null)),
   );
   yield* Effect.forEach(sessions, (session) => stores.sessions.revoke(session.sessionId), {
     discard: true,

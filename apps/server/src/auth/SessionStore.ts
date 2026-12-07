@@ -25,6 +25,7 @@ import * as Option from "effect/Option";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { ActingSender } from "../lazurio/actingSender.ts";
+import { isNativeLeaseSessionSubject } from "../lazurio/nativeLease.ts";
 import * as AuthSessions from "../persistence/AuthSessions.ts";
 import type {
   ServerAuthInternalError,
@@ -480,6 +481,9 @@ export class SessionStore extends Context.Service<
     readonly revokeAllExcept: (
       sessionId: AuthSessionId,
     ) => Effect.Effect<number, SessionCredentialInternalError>;
+    readonly subjectOf: (
+      sessionId: AuthSessionId,
+    ) => Effect.Effect<Option.Option<string>, SessionCredentialInternalError>;
     readonly proofKeyThumbprintOf: (
       sessionId: AuthSessionId,
     ) => Effect.Effect<Option.Option<string>, SessionCredentialInternalError>;
@@ -1016,25 +1020,56 @@ const make = Effect.gen(function* () {
         });
       }
       yield* input.consumeProof;
-      const expiresAt = DateTime.add(now, { milliseconds: Duration.toMillis(input.ttl) });
-      const extended = yield* authSessions
-        .extend({
-          sessionId: claims.sid,
-          expiresAt: DateTime.add(now, { milliseconds: Duration.toMillis(input.renewalWindow) }),
-          now,
-        })
-        .pipe(
-          Effect.mapError(
-            (cause) => new SessionCredentialIssueError({ sessionId: claims.sid, cause }),
-          ),
-        );
-      // A revoke can land between the read above and the update.
-      if (!extended) {
-        return yield* new SessionTokenNotRenewableError({ sessionId: claims.sid });
+      const fixedDeadline =
+        isNativeLeaseSessionSubject(claims.sub) || isNativeLeaseSessionSubject(row.value.subject);
+      let issuedAt = now;
+      let expiresAt = DateTime.add(now, { milliseconds: Duration.toMillis(input.ttl) });
+      if (fixedDeadline) {
+        // Native-lease sessions keep a fixed hard wall in `auth_sessions.expires_at` and never
+        // extend it; re-read after consuming the DPoP proof to catch a concurrent revoke/expiry.
+        const current = yield* authSessions
+          .getById({ sessionId: claims.sid })
+          .pipe(
+            Effect.mapError(
+              (cause) => new SessionCredentialVerificationError({ sessionId: claims.sid, cause }),
+            ),
+          );
+        const recheckedAt = yield* DateTime.now;
+        if (
+          Option.isNone(current) ||
+          current.value.revokedAt !== null ||
+          current.value.expiresAt.epochMilliseconds <= recheckedAt.epochMilliseconds
+        ) {
+          return yield* new SessionTokenNotRenewableError({ sessionId: claims.sid });
+        }
+        issuedAt = recheckedAt;
+        const proposedExpiresAt = DateTime.add(recheckedAt, {
+          milliseconds: Duration.toMillis(input.ttl),
+        });
+        expiresAt =
+          proposedExpiresAt.epochMilliseconds > current.value.expiresAt.epochMilliseconds
+            ? current.value.expiresAt
+            : proposedExpiresAt;
+      } else {
+        const extended = yield* authSessions
+          .extend({
+            sessionId: claims.sid,
+            expiresAt: DateTime.add(now, { milliseconds: Duration.toMillis(input.renewalWindow) }),
+            now,
+          })
+          .pipe(
+            Effect.mapError(
+              (cause) => new SessionCredentialIssueError({ sessionId: claims.sid, cause }),
+            ),
+          );
+        // A revoke can land between the read above and the update.
+        if (!extended) {
+          return yield* new SessionTokenNotRenewableError({ sessionId: claims.sid });
+        }
       }
       const renewedToken = yield* signClaims({
         ...claims,
-        iat: now.epochMilliseconds,
+        iat: issuedAt.epochMilliseconds,
         exp: expiresAt.epochMilliseconds,
       });
       const session = yield* loadActiveSession(claims.sid).pipe(
@@ -1212,6 +1247,12 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const subjectOf: SessionStore["Service"]["subjectOf"] = (sessionId) =>
+    authSessions.getById({ sessionId }).pipe(
+      Effect.map(Option.map((row) => row.subject)),
+      Effect.mapError((cause) => new SessionCredentialVerificationError({ sessionId, cause })),
+    );
+
   const proofKeyThumbprintOf: SessionStore["Service"]["proofKeyThumbprintOf"] = (sessionId) =>
     authSessions
       .getProofKeyThumbprint({ sessionId })
@@ -1364,6 +1405,7 @@ const make = Effect.gen(function* () {
     },
     revoke,
     revokeAllExcept,
+    subjectOf,
     proofKeyThumbprintOf,
     revokeByProofKey,
     markConnected,

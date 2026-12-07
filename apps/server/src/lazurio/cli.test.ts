@@ -21,11 +21,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import * as TestConsole from "effect/testing/TestConsole";
-import { Command } from "effect/cli";
+import { CliError, Command } from "effect/cli";
 import { HttpRouter, HttpServer } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import { makeDpopKey } from "../auth/dpop.testkit.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { cli } from "../binCli.ts";
 import * as ServerConfig from "../config.ts";
@@ -189,7 +190,7 @@ describe("t3 lazurio", () => {
     Effect.gen(function* () {
       yield* run(["lazurio", "capabilities"]);
       assert.deepStrictEqual(yield* printed, [
-        '{"version":1,"managedFolder":true,"modelRecommendation":true,"providerRefresh":true,"operatorPairing":true,"agentCli":true,"requestHistory":true,"threadSendIdempotency":true,"threadSendOutcome":true,"buddyThread":true,"actingSender":true}',
+        '{"version":1,"managedFolder":true,"modelRecommendation":true,"providerRefresh":true,"operatorPairing":true,"agentCli":true,"requestHistory":true,"threadSendIdempotency":true,"threadSendOutcome":true,"buddyThread":true,"actingSender":true,"nativeLeaseBinding":true}',
       ]);
     }).pipe(Effect.provide(TestConsole.layer)),
   );
@@ -451,5 +452,145 @@ describe("t3 lazurio", () => {
       assert.isFalse(sessionHasLegacyPermissions(paired.response));
       assert.strictEqual(again._tag, "ServerAuthInvalidCredentialError");
     }).pipe(Effect.provide(TestConsole.layer)),
+  );
+
+  it.effect(
+    "pairing --lease-id --session-ttl: exposes clean native-lease subjects and exact TTL in auth session list",
+    () =>
+      Effect.gen(function* () {
+        const baseDir = makeBaseDir();
+        const leaseId = "lease_cli_0123456789abcdef_ABCDEF";
+        const expectedSubject = `lazurio-native-lease:${leaseId}`;
+        const key = makeDpopKey();
+        const mint = () =>
+          Effect.gen(function* () {
+            const before = (yield* printed).length;
+            yield* run([
+              "lazurio",
+              "pairing",
+              "--base-dir",
+              baseDir,
+              "--ttl",
+              "60s",
+              "--lease-id",
+              leaseId,
+              "--session-ttl",
+              "8h",
+              "--label",
+              "Lazurio App",
+            ]);
+            const lines = (yield* printed).slice(before);
+            assert.lengthOf(lines, 1);
+            const parsed = JSON.parse(String(lines[0])) as {
+              readonly id: string;
+              readonly credential: string;
+              readonly label: string;
+              readonly scopes: ReadonlyArray<string>;
+            };
+            assert.strictEqual(parsed.label, "Lazurio App");
+            assert.deepStrictEqual(parsed.scopes, operatorScopes);
+            return parsed;
+          });
+
+        const [bearerCred, cookieCred, dpopCred] = [yield* mint(), yield* mint(), yield* mint()];
+        const redeemedAt = yield* Clock.currentTimeMillis;
+        const expectedExpiry = redeemedAt + 8 * 60 * 60 * 1_000;
+        const client = { deviceType: "desktop" as const, browser: "Lazurio App" };
+
+        yield* Effect.gen(function* () {
+          const auth = yield* EnvironmentAuth.EnvironmentAuth;
+          const bearer = yield* auth.exchangeBootstrapCredentialForAccessToken(
+            bearerCred.credential,
+            undefined,
+            client,
+          );
+          assert.strictEqual(bearer.expires_in, 8 * 60 * 60);
+          const cookie = yield* auth.createBrowserSession(cookieCred.credential, client);
+          assert.strictEqual(cookie.response.expiresAt.epochMilliseconds, expectedExpiry);
+          const dpop = yield* auth.exchangeBootstrapCredentialForAccessToken(
+            dpopCred.credential,
+            undefined,
+            client,
+            { proofKeyThumbprint: key.thumbprint },
+          );
+          assert.strictEqual(dpop.expires_in, 60 * 60);
+        }).pipe(
+          Effect.provide(
+            layerAuth(ManagedPolicy.layerTest()).pipe(
+              Layer.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
+              Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          ),
+        );
+
+        const listBefore = (yield* printed).length;
+        yield* run(["auth", "session", "list", "--base-dir", baseDir, "--json"]);
+        const listed = JSON.parse(String((yield* printed).slice(listBefore)[0])) as ReadonlyArray<{
+          readonly sessionId: string;
+          readonly method: string;
+          readonly subject: string;
+          readonly expiresAt: string;
+        }>;
+        assert.lengthOf(listed, 3);
+        for (const session of listed) {
+          assert.strictEqual(session.subject, expectedSubject);
+          assert.notInclude(session.subject, ";ttl=");
+          assert.strictEqual(Date.parse(session.expiresAt), expectedExpiry);
+        }
+        assert.deepStrictEqual(listed.map((session) => session.method).toSorted(), [
+          "bearer-access-token",
+          "browser-session-cookie",
+          "dpop-access-token",
+        ]);
+
+        const dpopSession = listed.find((session) => session.method === "dpop-access-token");
+        assert.isDefined(dpopSession);
+        yield* run(["auth", "session", "revoke", "--base-dir", baseDir, dpopSession.sessionId]);
+        const listAfter = (yield* printed).length;
+        yield* run(["auth", "session", "list", "--base-dir", baseDir, "--json"]);
+        const remaining = JSON.parse(
+          String((yield* printed).slice(listAfter)[0]),
+        ) as ReadonlyArray<{ readonly sessionId: string }>;
+        assert.lengthOf(remaining, 2);
+        assert.notInclude(
+          remaining.map((session) => session.sessionId),
+          dpopSession.sessionId,
+        );
+      }).pipe(Effect.provide(TestConsole.layer)),
+  );
+
+  it.effect(
+    "pairing: rejects invalid --lease-id, --session-ttl without --lease-id, and out-of-range --session-ttl",
+    () =>
+      Effect.gen(function* () {
+        const validLeaseId = "lease_valid_0123456789abcdef";
+        const cases: ReadonlyArray<ReadonlyArray<string>> = [
+          ["--session-ttl", "8h"],
+          ["--lease-id", "too-short"],
+          ["--lease-id", "a".repeat(129)],
+          ["--lease-id", "invalid:char:0123456789"],
+          ["--lease-id", validLeaseId, "--session-ttl", "0s"],
+          ["--lease-id", validLeaseId, "--session-ttl", "500ms"],
+          ["--lease-id", validLeaseId, "--session-ttl", "1500ms"],
+          ["--lease-id", validLeaseId, "--session-ttl", "25h"],
+          ["--lease-id", validLeaseId, "--session-ttl", "2d"],
+        ];
+        for (const extraArgs of cases) {
+          const baseDir = makeBaseDir();
+          const error = yield* run([
+            "lazurio",
+            "pairing",
+            "--base-dir",
+            baseDir,
+            ...extraArgs,
+          ]).pipe(Effect.flip);
+          assert.isTrue(
+            CliError.isCliError(error) && error._tag === "UserError",
+            extraArgs.join(" "),
+          );
+          assert.deepStrictEqual(NodeFS.readdirSync(baseDir), [], extraArgs.join(" "));
+        }
+        assert.deepStrictEqual(yield* printed, []);
+      }).pipe(Effect.provide(TestConsole.layer)),
   );
 });

@@ -22,7 +22,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
-import { Argument, Command, Flag, GlobalFlag } from "effect/cli";
+import { Argument, CliError, Command, Flag, GlobalFlag } from "effect/cli";
 import { FetchHttpClient, HttpBody, HttpClient } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
@@ -38,6 +38,11 @@ import {
   ModelRecommendationRequest,
   readModelRecommendationRecord,
 } from "./modelRecommendation.ts";
+import {
+  formatNativeLeasePairingSubject,
+  isValidNativeLeaseId,
+  nativeLeaseSessionTtlSecondsFromDuration,
+} from "./nativeLease.ts";
 import {
   PROVIDER_REFRESH_ROUTE,
   PROVIDER_REFRESH_SCOPES,
@@ -237,22 +242,63 @@ const pairingCommand = Command.make("pairing", {
     Flag.withDescription("Optional human-readable label."),
     Flag.optional,
   ),
+  leaseId: Flag.String("lease-id").pipe(
+    Flag.withDescription(
+      "Optional native lease id (`[A-Za-z0-9_-]{16,128}`) binding the resulting session subject.",
+    ),
+    Flag.optional,
+  ),
+  sessionTtl: Flag.String("session-ttl").pipe(
+    Flag.withSchema(DurationFromString),
+    Flag.withDescription(
+      "Optional fixed session lifetime (whole seconds from 1s to 24h); requires --lease-id.",
+    ),
+    Flag.optional,
+  ),
 }).pipe(
   Command.withDescription(
     "Issue a one-time pairing token with the operator's scopes for the Environment's own browser, printed as `t3 auth pairing create --json` prints one.",
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {
+      let subject = "one-time-token";
+      if (Option.isNone(flags.leaseId)) {
+        if (Option.isSome(flags.sessionTtl)) {
+          return yield* new CliError.UserError({
+            cause: "--session-ttl requires --lease-id.",
+          });
+        }
+      } else {
+        if (!isValidNativeLeaseId(flags.leaseId.value)) {
+          return yield* new CliError.UserError({
+            cause: "--lease-id must be 16 to 128 characters matching [A-Za-z0-9_-].",
+          });
+        }
+        if (Option.isSome(flags.sessionTtl)) {
+          const sessionTtlSeconds = nativeLeaseSessionTtlSecondsFromDuration(
+            flags.sessionTtl.value,
+          );
+          if (sessionTtlSeconds === null) {
+            return yield* new CliError.UserError({
+              cause: "--session-ttl must be a whole number of seconds between 1s and 24h.",
+            });
+          }
+          subject = formatNativeLeasePairingSubject(flags.leaseId.value, sessionTtlSeconds);
+        } else {
+          subject = formatNativeLeasePairingSubject(flags.leaseId.value);
+        }
+      }
+
       const logLevel = yield* GlobalFlag.LogLevel;
       // The Launchpad reads this as `t3 auth pairing create --json`, so logs stay quiet as there.
       const config = yield* resolveCliAuthConfig(flags, logLevel, { quietLogs: true });
       // Upstream's one-time pairing grant, as `t3 auth pairing create` issues it, only with these
-      // scopes.
+      // scopes (and optional native-lease subject/TTL binding).
       const issued = yield* Effect.gen(function* () {
         const auth = yield* EnvironmentAuth.EnvironmentAuth;
         return yield* auth.createPairingLink({
           scopes: OPERATOR_PAIRING_SCOPES,
-          subject: "one-time-token",
+          subject,
           ...(Option.isSome(flags.ttl) ? { ttl: flags.ttl.value } : {}),
           ...(Option.isSome(flags.label) ? { label: flags.label.value } : {}),
         });
@@ -287,6 +333,7 @@ const capabilitiesCommand = Command.make("capabilities").pipe(
         threadSendOutcome: true,
         buddyThread: true,
         actingSender: true,
+        nativeLeaseBinding: true,
       }),
     ),
   ),

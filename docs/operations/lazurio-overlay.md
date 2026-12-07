@@ -528,10 +528,17 @@ Environmentu skončily na párovací stránce.
   13 standardních rozsahů v0.1.0, tedy bez `access:*` a `relay:write`
   (LazurioPlatform#583): výchozí udělení `t3 auth pairing create` je od v0.1.1
   širší (#20432). To rozhoduje Launchpad, ne fork. Příkaz má volby
-  `--base-dir`, `--ttl` a `--label` a vypíše JSON přesně jako
+  `--base-dir`, `--ttl`, `--label`, `--lease-id` a `--session-ttl` a vypíše JSON přesně jako
   `t3 auth pairing create --json` (`id`, `credential`, `label`, `scopes`,
-  `expiresAt`), takže ho Launchpad čte stejně. `t3 lazurio capabilities`
-  uvádí `"operatorPairing": true`; podle něj Launchpad pozná T3, které příkaz má.
+  `expiresAt`), takže ho Launchpad čte stejně. S `--lease-id <id>` (`[A-Za-z0-9_-]{16,128}`)
+  a volitelným `--session-ttl <délka>` (`1s..24h` v celých sekundách) se bez migrace SQLite
+  do `auth_pairing_links.subject` zapíše `lazurio-native-lease:<id>` (případně se sufixem
+  `;ttl=<sekundy>`); při spotřebování v `EnvironmentAuth` se sufix odebere, sezení dostane
+  čistý subject `lazurio-native-lease:<id>` viditelný v `t3 auth session list --json` a jeho
+  platnost je pevně omezena zvoleným TTL (u DPoP s obnovou krátkých tokenů v rámci pevného
+  okna bez prodlužování `auth_sessions.expires_at` v `SessionStore.renew`).
+  `t3 lazurio capabilities` uvádí `"operatorPairing": true` a `"nativeLeaseBinding": true`;
+  podle nich Launchpad pozná T3, které příkaz a vazbu na lease má.
 - **Desktop a mobil.** Na Environmentu v tailnetu si člověk pro desktopovou
   a mobilní aplikaci vytvoří párovací odkaz v Settings → Connections,
   s rozsahy nejvýš těmi, které má jeho sezení.
@@ -676,16 +683,18 @@ přijímá a nikdy se nepřipojuje ven.
 
 - **Klasifikace hostitele (`apps/server/src/lazurio/peerLinkPolicy.ts`).**
   Politika čte jednou `/etc/lazurio/lazurio.machine.json` (`lazurio.machine.v1`)
-  a ověřuje jeho strukturu proti schématu (`schema_version`, `machine`, `owner`,
-  `operator`, `host`, `installed`, `account: null`, `network`, `assignment_receipt`
-  a `relationships.zone`): chybějící soubor znamená `"unmanaged"` (chování
-  upstreamu beze změny), platný `personal-vm` dává `"personal"`, platný
-  `workspace-vm` s `owner.assignment.kind === "team"` dává `"team"` a platný
-  `workspace-vm` s výslovným `owner.assignment.kind` v `{ "operator",
-  "automation", "services" }` dává `"work"`. `workspace-vm` bez výslovného
-  `owner.assignment` (s `owner.team` i bez něj), nečitelný, neúplný, rozbitý,
-  rozporný nebo neznámý soubor selže bezpečně jako `"unknown"` (žádné příchozí
-  ani odchozí propojení).
+  a ověřuje pouze pole rozhodující o tieru (`schema_version`, `machine.kind`,
+  `owner.kind`, `owner.organization`, `owner.assignment.kind` a volitelné
+  `relationships.zone`), takže budoucí doplňková pole v handover dokumentu
+  klasifikaci nerozbijí: chybějící soubor znamená `"unmanaged"` (chování
+  upstreamu beze změny), platný `personal-vm` (`owner.kind` v `{ "principal",
+  "lazurio-account" }` nebo `"assignment"` se `source: "auth"`) dává `"personal"`,
+  platný `workspace-vm` (`owner.kind === "organization"` s neprázdnou organizací)
+  s `owner.assignment.kind === "team"` dává `"team"` a s výslovným
+  `owner.assignment.kind` v `{ "operator", "automation", "services" }` dává
+  `"work"`. `workspace-vm` bez výslovného `owner.assignment` (s `owner.team`
+  i bez něj), nečitelný, neúplný, rozbitý, rozporný nebo neznámý soubor selže
+  bezpečně jako `"unknown"` (žádné příchozí ani odchozí propojení).
 - **Deskriptor a capabilities (`packages/contracts/src/environment.ts`,
   `ServerEnvironment.ts`).** Spravovaný server hlásí volitelné
   `lazurioEnvironmentTier` (`"personal" | "work" | "team"`) a přepínače
