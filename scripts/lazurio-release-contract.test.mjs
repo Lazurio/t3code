@@ -58,7 +58,7 @@ const [
   read(".dockerignore"),
   read("docs/operations/lazurio-fork-release.md"),
   read("apps/server/src/cli/update.ts"),
-  read(".github/ISSUE_TEMPLATE/1-lazurio-t3-code.yml"),
+  read(".github/ISSUE_TEMPLATE/1-lazurio-chat.yml"),
 ]);
 
 // The guard in lazurio-fork-ci.yml: under apps/, packages/ and scripts/ the overlay changes only the
@@ -107,7 +107,14 @@ NodeTest.test("release is manual, gated, and never overwrites", () => {
   NodeAssert.match(release, /vars\.LAZURIO_RELEASE_APP_ID != ''/);
   NodeAssert.match(release, /secrets\.LAZURIO_RELEASE_APP_PRIVATE_KEY != ''/);
   NodeAssert.match(release, /uses: actions\/create-github-app-token@[0-9a-f]{40}/);
-  NodeAssert.match(release, /owner: Lazurio\n {10}repositories: t3code\n/);
+  NodeAssert.match(
+    release,
+    /if: github\.repository == 'Lazurio\/t3code' \|\| github\.repository == 'Lazurio\/lazurio-chat'/,
+  );
+  NodeAssert.match(
+    release,
+    /owner: Lazurio\n {10}repositories: \$\{\{ github\.event\.repository\.name \}\}\n/,
+  );
   NodeAssert.match(release, /GH_TOKEN: \$\{\{ steps\.release_app\.outputs\.token \}\}/);
   NodeAssert.match(release, /--method POST "repos\/\$GITHUB_REPOSITORY\/git\/refs"/);
   NodeAssert.doesNotMatch(release, /--force|LAZURIO_RELEASE_TAG_KEY|sshCommand/);
@@ -245,35 +252,33 @@ NodeTest.test("a preview is a GitHub pre-release and never latest; stable is lat
   NodeAssert.doesNotMatch(release, /^\s+--latest \\$/m);
 });
 
-// Root decision 0200: the fork is the distribution "Lazurio T3 Code", a modified distribution of
-// T3 Code, never vanilla upstream. Its releases and its image carry that name. The notes open with
-// the upstream tag the release is built on, speak of Environments, and end with where the source is
-// and under which licence.
-NodeTest.test("releases and the image carry the name Lazurio T3 Code", () => {
-  NodeAssert.match(release, /--title "Lazurio T3 Code \$RELEASE_TAG" \\\n/);
+// Root decision 0200 (amended 2026-12-06): Lazurio Chat is an unofficial fork based on the T3 Code
+// source code, never using T3 Code's brand or icons. Its releases and image carry "Lazurio Chat"
+// with a plain-text unofficial fork attribution and MIT license.
+NodeTest.test("releases and the image carry Lazurio Chat with unofficial attribution", async () => {
+  NodeAssert.match(release, /--title "Lazurio Chat \$RELEASE_TAG" \\\n/);
   const notes =
     /\n( +)\{\n([^]*?)\n\1\} > "\$RUNNER_TEMP\/RELEASE_NOTES\.md"/.exec(release)?.[2] ?? "";
   const lines = [...notes.matchAll(/^\s*echo "(.*)"$/gm)].map((match) => match[1]);
   NodeAssert.equal(
     lines[0],
-    "Lazurio T3 Code, a modified distribution of T3 Code $UPSTREAM_TAG for Lazurio",
+    "Lazurio Chat ($RELEASE_TAG), an unofficial distribution based on the T3 Code $UPSTREAM_TAG",
   );
+  NodeAssert.match(notes, /not affiliated with or endorsed by T3 Tools, Inc\./);
   NodeAssert.match(notes, /Lazurio Environments update to it from this release\."\n/);
   NodeAssert.doesNotMatch(notes, /\bMachines?\b|vanilla/i);
   NodeAssert.doesNotMatch(release, /vanilla/i);
-  // The last lines of the notes: the exact source and the licence, whose exception for the Lazurio
-  // brand assets links their terms at the same source.
+  // The last lines of the notes: exact source, MIT license, and the brand-asset exception.
   NodeAssert.match(
     notes,
-    /\n\s+echo "Source code: https:\/\/github\.com\/\$GITHUB_REPOSITORY\/tree\/\$SOURCE_SHA\. Licensed under the"\n\s+echo "MIT License, like T3 Code, except the Lazurio brand assets \(the Lazurio symbol and Buddy's"\n\s+echo "character\), which are not under it:"\n\s+echo "https:\/\/github\.com\/\$GITHUB_REPOSITORY\/blob\/\$SOURCE_SHA\/apps\/web\/src\/lazurio\/brand\/README\.md\."\n\s+echo "Each archive and the image include T3 Code's LICENSE\."$/,
+    /\n\s+echo "Source code: https:\/\/github\.com\/\$GITHUB_REPOSITORY\/tree\/\$SOURCE_SHA\. Licensed under the"\n\s+echo "MIT License, derived from T3 Code \(not affiliated with T3 Tools, Inc\.\), except the Lazurio"\n\s+echo "brand assets \(the Lazurio symbol, web icons, and Buddy's character\), which are not under it:"\n\s+echo "https:\/\/github\.com\/\$GITHUB_REPOSITORY\/blob\/\$SOURCE_SHA\/apps\/web\/src\/lazurio\/brand\/README\.md\."\n\s+echo "Each archive and the image include the upstream MIT LICENSE\."$/,
   );
-  // The image's name, description, licence, address and vendor, the same in the published image and
-  // in every image Dockerfile.lazurio builds.
+  // Image metadata matches in both the release workflow and Dockerfile.lazurio.
   const expected = {
-    title: "Lazurio T3 Code",
-    description: "Lazurio T3 Code: a modified distribution of T3 Code for Lazurio Environments",
+    title: "Lazurio Chat",
+    description:
+      "Lazurio Chat: an unofficial fork based on the T3 Code source code for Lazurio Environments",
     licenses: "MIT",
-    url: "https://github.com/Lazurio/t3code",
     vendor: "Lazurio",
   };
   const labelsOf = (pattern, source) =>
@@ -284,9 +289,23 @@ NodeTest.test("releases and the image carry the name Lazurio T3 Code", () => {
     NodeAssert.equal(releaseLabels[key], value, `the release's ${key} label`);
     NodeAssert.equal(imageLabels[key], value, `Dockerfile.lazurio's ${key} label`);
   }
-  // Issues: the distribution's own form, beside upstream's unchanged ones.
-  NodeAssert.match(issueTemplate, /^name: Lazurio T3 Code problem\n/);
-  NodeAssert.match(issueTemplate, /Report problems with it here, not to the T3 Code team\./);
+  NodeAssert.equal(releaseLabels.source, "https://github.com/${{ github.repository }}");
+  NodeAssert.equal(releaseLabels.url, "https://github.com/${{ github.repository }}");
+  NodeAssert.equal(imageLabels.source, "https://github.com/$SOURCE_REPOSITORY");
+  NodeAssert.equal(imageLabels.url, "https://github.com/$SOURCE_REPOSITORY");
+  // Issues and READMEs carry the unofficial fork notice.
+  NodeAssert.match(issueTemplate, /^name: Lazurio Chat problem\n/);
+  NodeAssert.match(
+    issueTemplate,
+    /Report problems with Lazurio Chat here, not to the T3 Code team\./,
+  );
+  for (const readmePath of ["README.md", ".github/README.md"]) {
+    const readme = await read(readmePath);
+    NodeAssert.match(readme, /Lazurio Chat/);
+    NodeAssert.match(readme, /unofficial/i);
+    NodeAssert.match(readme, /T3 Tools, Inc\./);
+    NodeAssert.match(readme, /MIT License/);
+  }
 });
 
 NodeTest.test("archives are built with upstream's own release steps", () => {
@@ -663,19 +682,32 @@ NodeTest.test("image is root-served, non-root, and self-checks its terminal", ()
   NodeAssert.match(dockerfile, /CMD \["serve", "--host", "127\.0\.0\.1"\]/);
 });
 
-// T3 Code's MIT licence travels with every copy of it: the image and each CLI archive carry its
-// LICENSE beside the program. The web client they bundle wears upstream's production icons, not
-// the development ones the server build applies; CI compares both with the source files.
+// Upstream's MIT LICENSE travels with every copy, and the web client bundled in archives and OCI
+// images carries Lazurio's own icons (never upstream's T3 icons).
 NodeTest.test(
-  "the image and the archives carry T3 Code's licence and production icons",
+  "the image and the archives carry the MIT licence and Lazurio web icons",
   async () => {
-    const brand = await import("./lib/brand-assets.ts");
-    const favicon = brand
-      .resolveWebIconOverrides("production", "apps/server/dist/client")
-      .find((icon) => icon.targetRelativePath === "apps/server/dist/client/favicon.ico");
-    NodeAssert.equal(favicon?.sourceRelativePath, "assets/prod/t3-black-web-favicon.ico");
-    const applyIcons = "node scripts/apply-web-brand-assets.ts production apps/server/dist/client";
-    // The image: the icons after the server build and before its deploy, the licence beside it.
+    const [lazurioFavicon, upstreamFavicon, applyScript] = await Promise.all([
+      NodeFSP.readFile("apps/web/src/lazurio/brand/favicon.ico"),
+      NodeFSP.readFile("assets/prod/t3-black-web-favicon.ico"),
+      read("scripts/apply-lazurio-brand-assets.mjs"),
+    ]);
+    NodeAssert.ok(lazurioFavicon.length > 0);
+    NodeAssert.notEqual(Buffer.compare(lazurioFavicon, upstreamFavicon), 0);
+    for (const icon of [
+      "favicon.ico",
+      "favicon-16x16.png",
+      "favicon-32x32.png",
+      "apple-touch-icon.png",
+      "icon-192x192.png",
+      "icon-512x512.png",
+    ]) {
+      NodeAssert.ok(applyScript.includes(`"${icon}"`), `apply script copies ${icon}`);
+      const stat = await NodeFSP.stat(`apps/web/src/lazurio/brand/${icon}`);
+      NodeAssert.ok(stat.size > 0, `Lazurio icon ${icon} exists`);
+    }
+    const applyIcons = "node scripts/apply-lazurio-brand-assets.mjs apps/server/dist/client";
+    // The image: Lazurio icons after the server build and before deploy, LICENSE beside it.
     const iconsInImage = dockerfile.indexOf(applyIcons);
     NodeAssert.ok(dockerfile.indexOf("pnpm exec vp run --filter t3 build") < iconsInImage);
     NodeAssert.ok(iconsInImage < dockerfile.indexOf("pnpm --filter t3 deploy"));
@@ -684,11 +716,10 @@ NodeTest.test(
       NodeAssert.match(source, /\/opt\/lazurio-t3\/LICENSE \| cmp - LICENSE/);
       NodeAssert.match(
         source,
-        /\/opt\/lazurio-t3\/dist\/client\/favicon\.ico \| cmp - assets\/prod\/t3-black-web-favicon\.ico/,
+        /\/opt\/lazurio-t3\/dist\/client\/favicon\.ico \| cmp - apps\/web\/src\/lazurio\/brand\/favicon\.ico/,
       );
     }
-    // The archives: the icons before packing, the licence appended beside the executable, and both
-    // checked before the smoke test.
+    // The archives: Lazurio icons before packing, LICENSE appended beside the executable.
     const iconsInArchive = archives.indexOf(applyIcons);
     NodeAssert.ok(archives.indexOf("vp run --filter t3 build") < iconsInArchive);
     NodeAssert.ok(iconsInArchive < archives.indexOf("node scripts/build-cli-archive.ts"));
@@ -702,7 +733,7 @@ NodeTest.test(
     );
     NodeAssert.match(
       archives,
-      /"\$stem\/client\/favicon\.ico" \| cmp - assets\/prod\/t3-black-web-favicon\.ico/,
+      /"\$stem\/client\/favicon\.ico" \| cmp - apps\/web\/src\/lazurio\/brand\/favicon\.ico/,
     );
     NodeAssert.ok(
       archives.indexOf("| cmp - LICENSE") < archives.indexOf("node scripts/smoke-cli-archive.ts"),
@@ -1555,79 +1586,70 @@ NodeTest.test("the Lazurio shell takes T3's sidebar colours through the colour r
   NodeAssert.deepEqual(users, ["components/AppSidebarLayout.tsx"]);
 });
 
-// Root decision 0200: in the app, T3 Code on a Lazurio Environment is "T3 Code (Lazurio)": the stage
-// label Lazurio where upstream says Beta, beside the wordmark, in the page title, splash and manifest.
-// A preview is a canary of the next stable release, not a nightly. The product name, the wordmark
-// and the icons stay upstream's.
-NodeTest.test("the app is T3 Code (Lazurio) and keeps T3 Code's mark", async () => {
+// Root decision 0200 (amended 2026-12-06): the web client is named "Lazurio Chat" and replaces T3
+// Code's wordmark, logos and splash assets with Lazurio's own symbol and lockup.
+NodeTest.test("the app is Lazurio Chat and strips T3 Code's mark", async () => {
   const nameOverlay = [
     "apps/web/index.html",
     "apps/web/public/manifest.webmanifest",
+    "apps/web/src/branding.ts",
     "apps/web/src/branding.logic.ts",
-    // The name's tests are the overlay's since v0.1.2 deleted upstream's branding.test.ts.
     "apps/web/src/lazurio/branding.test.ts",
+    "apps/web/src/components/T3Wordmark.tsx",
     "apps/web/src/components/sidebar/SidebarChrome.tsx",
+    "apps/web/src/components/ui/standalone-page.tsx",
+    "apps/web/vite.config.ts",
   ];
-  const [page, manifest, stage, , chrome] = await Promise.all(nameOverlay.map(read));
-  const branding = await read("apps/web/src/branding.ts");
+  const [page, manifest, branding, stage, , wordmark, chrome, standalone, viteConfig] =
+    await Promise.all(nameOverlay.map(read));
   NodeAssert.match(
     branding,
-    /export const APP_BASE_NAME = injectedDesktopAppBranding\?\.baseName \?\? "T3 Code";/,
+    /export const APP_BASE_NAME = injectedDesktopAppBranding\?\.baseName \?\? "Lazurio Chat";/,
   );
-  // Since v0.1.10 upstream picks the stage label in branding.logic.ts (pingdotgg/t3code#18442).
+  NodeAssert.doesNotMatch(branding, /https:\/\/t3\.codes\//);
   NodeAssert.match(branding, /resolveWebAppStageLabel\(\{/);
-  NodeAssert.match(stage, /\(input\.development \? "Dev" : "Lazurio"\)/);
+  NodeAssert.match(stage, /\(input\.development \? "Dev" : "Latest"\)/);
   const logic = await import("../apps/web/src/branding.logic.ts");
-  for (const primaryServerVersion of ["0.1.0-lazurio.1", "0.1.0-preview.20261017.1", null]) {
+  for (const primaryServerVersion of ["0.1.14-lazurio.1", "0.1.14-preview.20261207.1", null]) {
     NodeAssert.equal(
       logic.resolveServerBackedAppDisplayName({
-        baseName: "T3 Code",
-        fallbackDisplayName: "T3 Code (Lazurio)",
-        fallbackStageLabel: "Lazurio",
+        baseName: "Lazurio Chat",
+        fallbackDisplayName: "Lazurio Chat",
+        fallbackStageLabel: "Latest",
         primaryServerVersion,
       }),
-      "T3 Code (Lazurio)",
+      "Lazurio Chat",
       String(primaryServerVersion),
     );
   }
-  // The label beside the wordmark, in the slot upstream gives its Dev and Nightly pills.
-  NodeAssert.match(
-    chrome,
-    /const pillLabel =\n\s+stageLabel === "Lazurio"\n\s+\? stageLabel\n\s+: environmentIdentificationMode === "pill"\n/,
-  );
-  NodeAssert.match(chrome, /data-environment-identification="pill"[^]*?\{pillLabel\}/);
-  // On Lazurio the label is the overlay's, with the design system's symbol at its 16 px minimum.
-  NodeAssert.match(chrome, /\{pillLabel === "Lazurio" \? \(\n\s*<LazurioBadge \/>\n\s*\) : \(/);
-  // Since v0.1.10 the build stamps the title with the web build's stage label
-  // (pingdotgg/t3code#18442), and a build without a hosted channel is "T3 Code (Lazurio)".
-  NodeAssert.match(page, /<title>T3 Code<\/title>/);
-  const viteConfig = await read("apps/web/vite.config.ts");
+  NodeAssert.match(wordmark, /LazurioSymbolMark/);
+  NodeAssert.doesNotMatch(wordmark, /M33\.4509/);
+  NodeAssert.match(chrome, /<LazurioBrandMark onBackdrop=\{onBackdrop\} \/>/);
+  NodeAssert.doesNotMatch(chrome, /T3 Code|T3Wordmark/);
+  NodeAssert.match(standalone, /aria-label="Lazurio Chat"/);
+  NodeAssert.match(standalone, /<LazurioBrandMark/);
+  NodeAssert.doesNotMatch(standalone, /T3 Code|T3Wordmark/);
+  NodeAssert.match(page, /<title>Lazurio Chat<\/title>/);
   NodeAssert.match(
     viteConfig,
-    /const stageLabel = resolveWebAppStageLabel\(\{\n\s+hostedAppChannel: configuredHostedAppChannel,\n\s+development,\n\s+\}\);\n\s+const title = formatAppDisplayName\(\{ baseName: "T3 Code", stageLabel \}\);/,
+    /const stageLabel = resolveWebAppStageLabel\(\{\n\s+hostedAppChannel: configuredHostedAppChannel,\n\s+development,\n\s+\}\);\n\s+const title = formatAppDisplayName\(\{ baseName: "Lazurio Chat", stageLabel \}\);/,
   );
   NodeAssert.equal(
     logic.formatAppDisplayName({
-      baseName: "T3 Code",
+      baseName: "Lazurio Chat",
       stageLabel: logic.resolveWebAppStageLabel({ hostedAppChannel: "", development: false }),
     }),
-    "T3 Code (Lazurio)",
+    "Lazurio Chat",
   );
   for (const workflow of [archives, release, ci, dockerfile])
     NodeAssert.doesNotMatch(workflow, /VITE_HOSTED_APP_CHANNEL/);
-  NodeAssert.match(
-    page,
-    /<div id="boot-shell-card" aria-label="T3 Code \(Lazurio\) splash screen">/,
-  );
-  NodeAssert.match(
-    page,
-    /<img id="boot-shell-logo" src="\/apple-touch-icon\.png" alt="T3 Code \(Lazurio\)" \/>/,
-  );
+  NodeAssert.match(page, /<div id="boot-shell-card" aria-label="Lazurio Chat splash screen">/);
+  NodeAssert.match(page, /src="\/src\/lazurio\/brand\/symbol-color\.svg"/);
+  NodeAssert.doesNotMatch(page, /T3 Code/);
   const webManifest = JSON.parse(manifest);
-  NodeAssert.equal(webManifest.name, "T3 Code (Lazurio)");
-  NodeAssert.equal(webManifest.short_name, "T3 Code");
-  // The mark is upstream's, byte for byte: the wordmark, the web client's icons and assets/. Buddy's
-  // character (row 25) sits beside them and is not T3's mark.
+  NodeAssert.equal(webManifest.name, "Lazurio Chat");
+  NodeAssert.equal(webManifest.short_name, "Lazurio Chat");
+  // Upstream binary asset folders stay unmodified in Git; built archives/images overlay Lazurio icons.
   const upstreamSha = /UPSTREAM_SHA: ([0-9a-f]{40})/.exec(ci)?.[1];
   NodeAssert.ok(upstreamSha);
   NodeAssert.doesNotThrow(() =>
@@ -1636,7 +1658,6 @@ NodeTest.test("the app is T3 Code (Lazurio) and keeps T3 Code's mark", async () 
       "--quiet",
       upstreamSha,
       "--",
-      "apps/web/src/components/T3Wordmark.tsx",
       "apps/web/public",
       "assets",
       ":(exclude)apps/web/public/manifest.webmanifest",
@@ -2605,20 +2626,19 @@ NodeTest.test("the Environment pairs its own browser through its seam", async ()
       "apps/server/src/lazurio/cli.ts",
     ].map(read),
   );
-  // A signed-in browser keeps upstream's early return; one paired on 0.0.45 pairs again before it.
+  // A signed-in browser keeps upstream's early return (0.0.45 legacy re-pair retired 2026-12-07).
   NodeAssert.match(
     gate,
-    /if \(currentSession\.authenticated && !urlCredential\) \{\n(?:\s*\/\/[^\n]*\n)*\s+await pairAgainWithEnvironment\(currentSession, exchangeBootstrapCredential\);\n\s+return \{ status: "authenticated" \};\n/,
+    /if \(currentSession\.authenticated && !urlCredential\) \{\n\s+return \{ status: "authenticated" \};\n/,
   );
   // The Environment's credential is the third source, after a link's and the desktop app's.
   NodeAssert.match(
     gate,
     /const bootstrapCredential =\n\s+urlCredential \?\?\n\s+getDesktopBootstrapCredential\(\) \?\?\n(?:\s*\/\/[^\n]*\n)*\s+\(await fetchEnvironmentPairingCredential\(\)\);\n/,
   );
-  NodeAssert.equal(
-    gate.match(/\b(pairAgainWithEnvironment|fetchEnvironmentPairingCredential)\(/g)?.length,
-    2,
-  );
+  NodeAssert.equal(gate.match(/\bfetchEnvironmentPairingCredential\(/g)?.length, 1);
+  NodeAssert.doesNotMatch(gate, /\bpairAgainWithEnvironment\b/);
+  NodeAssert.doesNotMatch(pairing, /\bpairAgainWithEnvironment\b/);
   // Only from this page's own origin over HTTPS, never through a redirect or from the desktop app.
   NodeAssert.match(pairing, /const ENVIRONMENT_PAIRING_PATH = "\/\.lazurio\/chat\/pairing";/);
   NodeAssert.match(pairing, /credentials: "same-origin",\n\s+redirect: "error",/);
@@ -2627,7 +2647,6 @@ NodeTest.test("the Environment pairs its own browser through its seam", async ()
     /if \(window\.desktopBridge !== undefined \|\| window\.location\.protocol !== "https:"\) \{/,
   );
   NodeAssert.match(pairing, /fetchPairingCredential\(window\.location\.origin, /);
-  NodeAssert.match(pairing, /await exchange\(credential\)\.catch\(\(\) => undefined\);/);
   // The operator's scopes are upstream's standard ones without relay:write: since v0.1.1 they hold
   // access:read and access:write (pingdotgg/t3code#20432), so these are v0.1.0's 15 in their order, and cli.test.ts
   // lists them literally, so a change of upstream's standard set is a review.
@@ -3582,35 +3601,47 @@ NodeTest.test(
   },
 );
 
-// Row 32: a follow-up `queue` saved before the v0.1.3 line becomes `steer` once.
-NodeTest.test("a saved follow-up queue becomes steer once through its seam", async () => {
-  const [storage, source, migration] = await Promise.all([
-    read("apps/web/src/clientPersistenceStorage.ts"),
-    read("apps/web/src/lazurio/followUpSteerMigration.ts"),
-    import("../apps/web/src/lazurio/followUpSteerMigration.ts"),
-  ]);
-  NodeAssert.match(storage, /const CLIENT_SETTINGS_STORAGE_KEY = "t3code:client-settings:v1";/);
-  NodeAssert.match(
-    storage,
-    /getLocalStorageItem\(CLIENT_SETTINGS_STORAGE_KEY, StoredClientSettingsSchema\);\n[^]*?migrateFollowUpToSteerOnce\(stored\);\n/,
-  );
-  NodeAssert.match(
-    storage,
-    /setLocalStorageItem\(\n\s+CLIENT_SETTINGS_STORAGE_KEY,\n\s+withFollowUpSteerMarker\(settings\),\n\s+StoredClientSettingsSchema,\n\s+\);/,
-  );
-  NodeAssert.doesNotMatch(storage, /\bClientSettingsSchema\b/);
-  NodeAssert.match(source, /lazurioFollowUpSteer: Schema\.optionalKey\(Schema\.Literal\(true\)\)/);
-  const queued = { followUpBehavior: "queue", wordWrap: false };
-  NodeAssert.deepEqual(migration.migrateFollowUpToSteerOnce(queued), {
-    settings: { followUpBehavior: "steer", wordWrap: false },
-    migrated: true,
-  });
-  NodeAssert.deepEqual(
-    migration.migrateFollowUpToSteerOnce({ ...queued, lazurioFollowUpSteer: true }),
-    { settings: queued, migrated: false },
-  );
-  NodeAssert.ok(overlayMayChange("apps/web/src/clientPersistenceStorage.ts"));
-});
+// Row 32 (retired 2026-12-07): clientPersistenceStorage stays identical to upstream v0.1.14.
+NodeTest.test(
+  "clientPersistenceStorage stays unchanged from upstream after retiring row 32",
+  () => {
+    const upstreamSha = /UPSTREAM_SHA: ([0-9a-f]{40})/.exec(ci)?.[1];
+    NodeAssert.ok(upstreamSha);
+    NodeAssert.doesNotThrow(() =>
+      NodeChildProcess.execFileSync("git", [
+        "diff",
+        "--quiet",
+        upstreamSha,
+        "--",
+        "apps/web/src/clientPersistenceStorage.ts",
+        "apps/web/src/clientPersistenceStorage.test.ts",
+      ]),
+    );
+  },
+);
+
+// ManagedPolicy schema alignment: pin the exact v0.1.14 ManagedPolicyLimits keys so downstream
+// policy generators never emit unknown keys (such as sessionApprovals before that PR lands).
+NodeTest.test(
+  "ManagedPolicyLimits exposes the expected v0.1.14 fields without unknown keys",
+  async () => {
+    const { ManagedPolicyLimits } = await import("../packages/contracts/src/managedPolicy.ts");
+    const keys = Object.keys(ManagedPolicyLimits.fields).sort();
+    NodeAssert.deepEqual(keys, [
+      "browserCookieImport",
+      "clients",
+      "connect",
+      "maxRuntimeMode",
+      "previewTunnel",
+      "providers",
+      "telemetry",
+      "updates",
+      "webhookTasks",
+      "worktreeLayoutCommands",
+    ]);
+    NodeAssert.ok(!keys.includes("sessionApprovals"));
+  },
+);
 
 NodeTest.test(
   "release index and t3 update keep preview channel published-only even with auth",

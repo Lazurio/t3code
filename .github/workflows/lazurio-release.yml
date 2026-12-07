@@ -1,4 +1,4 @@
-name: Lazurio T3 Code Release
+name: Lazurio Chat Release
 
 # Manually dispatched from main by the release owner. Builds and tests the CLI
 # archives, then waits for approval in the lazurio-t3code-release environment
@@ -49,7 +49,7 @@ env:
 jobs:
   verify:
     name: Verify source and version
-    if: github.repository == 'Lazurio/t3code'
+    if: github.repository == 'Lazurio/t3code' || github.repository == 'Lazurio/lazurio-chat'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -267,16 +267,17 @@ jobs:
             PNPM_VERSION=12.14.0
             RELEASE_TAG=${{ env.RELEASE_TAG }}
             SOURCE_DATE_EPOCH=${{ steps.source.outputs.source_date_epoch }}
+            SOURCE_REPOSITORY=${{ github.repository }}
             SOURCE_REVISION=${{ env.SOURCE_SHA }}
             UPSTREAM_BASE=${{ env.UPSTREAM_SHA }}
           labels: |
             org.opencontainers.image.created=${{ steps.source.outputs.source_date_iso }}
-            org.opencontainers.image.description=Lazurio T3 Code: a modified distribution of T3 Code for Lazurio Environments
+            org.opencontainers.image.description=Lazurio Chat: an unofficial fork based on the T3 Code source code for Lazurio Environments
             org.opencontainers.image.licenses=MIT
             org.opencontainers.image.revision=${{ env.SOURCE_SHA }}
-            org.opencontainers.image.source=https://github.com/Lazurio/t3code
-            org.opencontainers.image.title=Lazurio T3 Code
-            org.opencontainers.image.url=https://github.com/Lazurio/t3code
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.title=Lazurio Chat
+            org.opencontainers.image.url=https://github.com/${{ github.repository }}
             org.opencontainers.image.vendor=Lazurio
             org.opencontainers.image.version=${{ env.VERSION }}
 
@@ -295,7 +296,7 @@ jobs:
           docker run --rm --network none --entrypoint cat "$IMAGE@$IMAGE_DIGEST" \
             /opt/lazurio-t3/LICENSE | cmp - LICENSE
           docker run --rm --network none --entrypoint cat "$IMAGE@$IMAGE_DIGEST" \
-            /opt/lazurio-t3/dist/client/favicon.ico | cmp - assets/prod/t3-black-web-favicon.ico
+            /opt/lazurio-t3/dist/client/favicon.ico | cmp - apps/web/src/lazurio/brand/favicon.ico
 
       - id: attest_image
         name: Attest the published OCI digest
@@ -365,9 +366,10 @@ jobs:
             }' > release-assets/release-evidence.json
 
           {
-            echo "Lazurio T3 Code, a modified distribution of T3 Code $UPSTREAM_TAG for Lazurio"
-            echo "Environments: T3 Code's server and web client with the Lazurio overlay, served at the"
-            echo "root of its own hostname. Lazurio Environments update to it from this release."
+            echo "Lazurio Chat ($RELEASE_TAG), an unofficial distribution based on the T3 Code $UPSTREAM_TAG"
+            echo "source code for Lazurio Environments (not affiliated with or endorsed by T3 Tools, Inc.):"
+            echo "server and web client with the Lazurio overlay, served at the root of its own hostname."
+            echo "Lazurio Environments update to it from this release."
             echo
             if [[ "$CHANNEL" == preview ]]; then
               echo "Preview: never offered as an update. Install it on a chosen Environment with"
@@ -387,10 +389,10 @@ jobs:
             echo
             echo
             echo "Source code: https://github.com/$GITHUB_REPOSITORY/tree/$SOURCE_SHA. Licensed under the"
-            echo "MIT License, like T3 Code, except the Lazurio brand assets (the Lazurio symbol and Buddy's"
-            echo "character), which are not under it:"
+            echo "MIT License, derived from T3 Code (not affiliated with T3 Tools, Inc.), except the Lazurio"
+            echo "brand assets (the Lazurio symbol, web icons, and Buddy's character), which are not under it:"
             echo "https://github.com/$GITHUB_REPOSITORY/blob/$SOURCE_SHA/apps/web/src/lazurio/brand/README.md."
-            echo "Each archive and the image include T3 Code's LICENSE."
+            echo "Each archive and the image include the upstream MIT LICENSE."
           } > "$RUNNER_TEMP/RELEASE_NOTES.md"
 
       # Release tags can only be created by the Lazurio T3 Code Release App,
@@ -403,7 +405,7 @@ jobs:
           app-id: ${{ vars.LAZURIO_RELEASE_APP_ID }}
           private-key: ${{ secrets.LAZURIO_RELEASE_APP_PRIVATE_KEY }}
           owner: Lazurio
-          repositories: t3code
+          repositories: ${{ github.event.repository.name }}
           permission-contents: write
 
       # The API refuses an existing ref, so a tag that appeared since
@@ -436,7 +438,7 @@ jobs:
           gh release create "$RELEASE_TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
-            --title "Lazurio T3 Code $RELEASE_TAG" \
+            --title "Lazurio Chat $RELEASE_TAG" \
             --notes-file "$RUNNER_TEMP/RELEASE_NOTES.md" \
             "${channel_flags[@]}" \
             "release-assets/t3-$VERSION-darwin-arm64.tar.gz" \

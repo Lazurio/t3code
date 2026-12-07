@@ -184,9 +184,11 @@ odebrala řádek 3 (`hosted: explicit environment label`, upstream převzal
 Organization Admina z 2026-12-06 (Lazurio/t3code#244) vyřadila legacy Buddy
 GEN3 řádky 28 (`Buddy's chat reads like a chat with a friend` — nahrazeno oknem
 Buddy GEN4 v řádku 25) a 33 (`_lazurio/steer` pro Hermes ACP) spolu s větví
-`T3CODE_LAZURIO_BUDDY=1` / Hermes ACP z řádků 23–25. Řádek 32
-(`followUpSteerMigration`) v v0.1.14 zůstává do potvrzení Admina, že klienti
-před v0.1.3 nezbyli. Ostatní řádky si čísla nechávají.
+`T3CODE_LAZURIO_BUDDY=1` / Hermes ACP z řádků 23–25. Rozhodnutím Organization
+Admina z 2026-12-07 (Lazurio/t3code#244) byl následně vyřazen i řádek 32
+(`followUpSteerMigration`) a jednorázové přepárování klientů před v0.1.0 z řádku
+19 (`pairAgainWithEnvironment`), a řádek 16 provedl rebrand na **Lazurio Chat**
+podle dodatku rozhodnutí 0200 z 2026-12-06. Ostatní řádky si čísla nechávají.
 
 Hostované proměnné a spravovaná složka platí, jen když jsou nastavené, a shell,
 prohlížeč Environmentu, Nová karta, vzhled design systému a párování
@@ -203,7 +205,7 @@ nejdřív zeptá svého originu na `/.lazurio/chat/pairing` (mimo Lazurio dostan
 `index.html` T3 a pokračuje na párovací stránku, řádek 19), vlákna Codexu mají
 nástroj na otázky i v režimu Default a pokyn ptát se jím (řádek 22), web se u
 zprávy od agenta zvenku vlákna a u rozhodnuté žádosti zeptá serveru, kdo jednal,
-a probuzení od Delegace neukáže (řádek 27), a build distribuce se v aplikaci jmenuje „T3 Code (Lazurio)“. Řádek odeberte, jakmile
+a probuzení od Delegace neukáže (řádek 27), a build distribuce se v aplikaci jmenuje „Lazurio Chat“. Řádek odeberte, jakmile
 upstream nabídne ekvivalent.
 Upstream soubory pod `apps/`, `packages/` a `scripts/` overlay mění jen
 v přesných souborech z allowlistu `allowed_upstream_changes` v
@@ -243,9 +245,9 @@ commit z přestavby na v0.1.9 a soubory, které mění; řádek, který přibude
 přestavbě, řekne, kde jeho commit na `main` je.
 
 - Soubory distribuce (`.dockerignore`, `Dockerfile.lazurio`,
-  `.github/workflows/lazurio-*.yml`, `.github/ISSUE_TEMPLATE/1-lazurio-t3-code.yml`,
-  `.github/README.md`, `.github/SECURITY.md`, `docs/operations/lazurio-*.md`,
-  `.agents/skills/lazurio-upstream-rebuild/`,
+  `.github/workflows/lazurio-*.yml`, `.github/ISSUE_TEMPLATE/1-lazurio-chat.yml`,
+  `.github/README.md`, `.github/SECURITY.md`, `README.md`, `docs/operations/lazurio-*.md`,
+  `.agents/skills/lazurio-upstream-rebuild/`, `scripts/apply-lazurio-brand-assets.mjs`,
   `scripts/lazurio-release-contract.test.mjs` a kontrola verze vydání
   `scripts/lazurio-release-version.mjs` s testem) patří celé řádku 5. Jejich konečný
   stav (allowlist, švy v kontraktním testu, tento runbook) popisuje všechny
@@ -345,14 +347,15 @@ Commity v pořadí na `main`:
   („Copy prompt link“ u zpráv i automatizací); `apps/web/src/lazurio/`: `managedFirstRun.ts`,
   `managedFolder.ts` a jeho test, `managedPromptLinks.ts` (jeden atom pro „Add
   project“ i „Copy prompt link“). `packages/contracts/src/server.ts`\*.
-- **16.** `f5d7e5cf93`. `apps/web/src/`: `branding.ts` a `branding.logic.ts`,
-  `components/sidebar/SidebarChrome.tsx`\* (štítek u wordmarku),
-  `lazurio/branding.test.ts`, `lazurio/LazurioBadge.tsx` a `lazurio/brand/` (dvě SVG symbolu
-  z design systému a jejich `README.md`\* s licencí značkových souborů);
-  `apps/web/index.html`\* (titulek a splash), `apps/web/public/manifest.webmanifest`
-  (hodnota `name`), `lib/bootError.ts` (obrazovka „failed to start“, od v0.1.3)
-  a `bundledDev.test.ts` (kopie souborů brandingu); `components/chat/useComposerSend.ts`\*
-  a `lazurio/starPrompt.ts` s testem (žádost o hvězdu, od v0.1.6).
+- **16.** Rebrand na **Lazurio Chat** (dodatek rozhodnutí 0200 z 2026-12-06):
+  `apps/web/src/`: `branding.ts` a `branding.logic.ts`, `components/T3Wordmark.tsx`,
+  `components/sidebar/SidebarChrome.tsx`\*, `components/ui/standalone-page.tsx`,
+  `lazurio/branding.test.ts`, `lazurio/LazurioBrandMark.tsx` a `lazurio/brand/` (dvě SVG symbolu
+  z design systému, 6 webových ikon a jejich `README.md`\* s licencí značkových souborů);
+  `apps/web/vite.config.ts` (razítkování titulku), `apps/web/index.html`\* (titulek a splash),
+  `apps/web/public/manifest.webmanifest` (`name` a `short_name`), `lib/bootError.ts`
+  (obrazovka „failed to start“) a `bundledDev.test.ts` (kopie souborů brandingu);
+  `components/chat/useComposerSend.ts`\* a `lazurio/starPrompt.ts` s testem (žádost o hvězdu).
 - **17.** `39436d9eec`. `apps/web/src/main.tsx`\* (import),
   `apps/web/src/lazurio/theme.css`.
 - **18.** `1ba455dc55`. Server: `orchestration-v2/runtimeLayer.ts`\* (stráž nad
@@ -443,9 +446,9 @@ Commity v pořadí na `main`:
 - **31.** `53b922b53a` (Lazurio/t3code#125). Server: `ws.ts` (handler `gitRunStackedAction`),
   `git/detachedProgressStream.ts` a jeho test; klient: `packages/client-runtime/src/state/vcsAction.ts`
   a jeho test.
-- **32.** `d5f32811a0` (Lazurio/t3code#140), předmět
-  `fix(web): a saved follow-up 'queue' becomes 'steer' once on the v0.1.3 line`. Web:
-  `clientPersistenceStorage.ts` a jeho test; `apps/web/src/lazurio/followUpSteerMigration.ts`.
+- **32.** Odebraný rozhodnutím Organization Admina z 2026-12-07 (Lazurio/t3code#244):
+  jednorázová migrace `followUpSteerMigration` z `v0.1.3` byla odstraněna a
+  `apps/web/src/clientPersistenceStorage.ts` i jeho test jsou opět shodné s upstreamem.
 - **33.** Odebraný přestavbou na v0.1.14 spolu s Buddy GEN3 / Hermes ACP (rozhodnutí Organization
   Admina z 2026-12-06, Lazurio/t3code#244).
 - **34.** `3ac3ed0578`, předmět
@@ -596,36 +599,23 @@ jméno produktu a texty, které říkají „T3 Code“, jsou upstreamu. „T3 C
 používáme jako přesný popis toho, z čeho distribuce vychází, nikdy jako značku
 Lazuria; wordmark ani ikony nepřebarvujeme ani nepřekreslujeme.
 
-- **Distribuce.** Vydání se jmenují `Lazurio T3 Code v<verze>`, stable
-  i preview. Poznámky začínají „Lazurio T3 Code, a modified distribution of T3
-  Code vX.Y.Z“, mluví o Environmentech a končí řádkem se zdrojovým commitem
-  a licencí. Image nese OCI štítky `title`, `description`, `licenses` (MIT),
-  `url` a `vendor`, stejné ve workflow vydání i v `Dockerfile.lazurio`. Issues
-  mají vlastní formulář `1-lazurio-t3-code.yml`, první v nabídce; formuláře
-  upstreamu a jejich konfigurace zůstávají. Bezpečnostní hlášení formulář
-  posílá na soukromé hlášení zranitelností, které musí být v nastavení
-  repozitáře zapnuté (zapnuté 13. 10. 2026). GitHub ukazuje `.github/README.md`
-  místo kořenového `README.md`, které zůstává upstreamu. `.github/SECURITY.md`
-  je jediný soubor upstreamu mimo `apps/`, `packages/` a `scripts/`, který
-  distribuce mění: nahoře posílá problémy distribuce soukromě sem a pod
-  nadpisem „Upstream T3 Code“ drží text upstreamu beze změny. Při přestavbě
-  převezměte nový text upstreamu do té sekce.
-- **Jméno v aplikaci (řádek 16).** Build distribuce má štítek fáze `Lazurio`
-  místo upstream `Beta`, takže se jmenuje „T3 Code (Lazurio)“: v titulku
-  záložky, na stránkách párování, 404 a chyby, v hlášení chyby, ve splashi
-  a ve web manifestu (`short_name` je „T3 Code“). Štítek „Lazurio“ stojí
-  i vedle wordmarku v sidebaru, v místě, které upstream dává pilulce Dev
-  a Nightly, a to v každém režimu identifikace. Od 2026-10-17 (schválený
-  design levého sloupce) má štítek před slovem symbol Lazuria
-  (`apps/web/src/lazurio/LazurioBadge.tsx`): celý schválený asset design
-  systému v nejmenší povolené velikosti 16 px, na tmavém vzhledu tmavá
-  verze; proto je štítek vyšší (20 px) než malá pilulka T3. Stejný štítek
-  stojí ve splashi pod ikonou T3 Code (`#boot-shell-badge` v `index.html`,
-  statický, protože splash se ukáže dřív než React); ikona zůstává
-  upstreamu. Soubory symbolu
-  jsou v `apps/web/src/lazurio/brand/` beze změny. Vývojový build zůstává
-  „T3 Code (Dev)“. Náhled `X.Y.Z-preview.YYYYMMDD.N` je canary příštího
-  stable, ne nightly: jmenuje se stejně a nemá noční artwork upstreamu.
+- **Distribuce (dodatek rozhodnutí 0200 z 2026-12-06).** Distribuce se jmenuje
+  **Lazurio Chat** (webový klient) a **Lazurio App** (desktop a mobil v `Lazurio/lazurio-app`)
+  a je neoficiálním forkem ze zdrojového kódu T3 Code podle `TRADEMARK.md` (bez značky,
+  wordmarku a ikon T3 Code, s prostou neoficiální atribucí a MIT licencí). Vydání se jmenují
+  `Lazurio Chat v<verze>`, stable i preview. Image nese OCI štítky `title` (`Lazurio Chat`),
+  `description`, `licenses` (MIT), `source`/`url` (odvozené z `github.repository`) a `vendor`.
+  Workflow vydání přijímá repozitáře `Lazurio/t3code` i `Lazurio/lazurio-chat` (dvoufázové
+  přejmenování). Issues mají formulář `1-lazurio-chat.yml`. `README.md` i `.github/README.md`
+  uvádějí neoficiální původ a MIT licenci. Archivy i OCI image aplikují vlastní webové ikony
+  Lazuria skriptem `scripts/apply-lazurio-brand-assets.mjs`.
+- **Jméno v aplikaci (řádek 16).** Produkční webový build se jmenuje **Lazurio Chat**
+  (`APP_BASE_NAME = "Lazurio Chat"`, štítek fáze `Latest`, v `dev` „Lazurio Chat (Dev)“),
+  náhled `X.Y.Z-preview.YYYYMMDD.N` zůstává „Lazurio Chat“ (nikoli „Nightly“).
+  `T3Wordmark.tsx`, `SidebarChrome.tsx` a `standalone-page.tsx` vykreslují neupravovaný
+  schválený symbol Lazuria a lockup **Lazurio Chat** (`apps/web/src/lazurio/LazurioBrandMark.tsx`),
+  splash v `index.html` zobrazuje přímo symbol Lazuria (`symbol-color.svg` / `symbol-color-dark.svg`)
+  a `manifest.webmanifest` nese `"name": "Lazurio Chat"` i `"short_name": "Lazurio Chat"`.
 - **Vzhled (řádek 17).** Shell Environmentu (`/.lazurio/shell.js`,
   LazurioPlatform F36, dodatek z 2026-10-13) deklaruje tokeny design systému
   `--lz-*` na kořeni dokumentu a označí ho `data-lazurio-theme="light"`.
