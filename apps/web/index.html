@@ -8,6 +8,7 @@
     />
     <meta name="theme-color" content="#000000" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/src/lazurio/brand/symbol-color.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <script>
@@ -441,33 +442,17 @@
         min-height: 96px;
       }
 
-      #boot-shell-logo {
+      #boot-shell-logo,
+      #boot-shell-logo-light,
+      #boot-shell-logo-dark {
         width: 64px;
         height: 64px;
         object-fit: contain;
       }
 
-      /* Lazurio overlay (root decision 0200): the sidebar's "Lazurio" label under T3 Code's icon. */
-      #boot-shell-badge {
-        display: inline-flex;
-        height: 20px;
-        align-items: center;
-        gap: 4px;
-        padding: 0 3px;
-        border-radius: 4px;
-        background: color-mix(in srgb, currentColor 8%, transparent);
-        font-size: 10px;
-        font-weight: 500;
-        line-height: 1;
-      }
-
-      #boot-shell-badge img {
-        width: 16px;
-        height: 16px;
-      }
-
-      html.dark #boot-shell-badge-light,
-      html:not(.dark) #boot-shell-badge-dark {
+      /* Lazurio overlay (root decision 0200, amended 2026-12-06): unmodified Lazurio symbol on splash. */
+      html.dark #boot-shell-logo-light,
+      html:not(.dark) #boot-shell-logo-dark {
         display: none;
       }
 
@@ -716,7 +701,7 @@
       if (desktopDisplayName) document.title = desktopDisplayName;
     </script>
     <!-- vite.config.ts stamps the web build's channel into this title. -->
-    <title>T3 Code</title>
+    <title>Lazurio Chat</title>
     <!-- Lazurio shell (docs/operations/lazurio-fork-release.md "Lazurio shell"): served by the Environment's Launchpad; absent outside Lazurio. -->
     <script type="module" src="/.lazurio/shell.js" vite-ignore></script>
     <style>
@@ -861,13 +846,17 @@
     <lazurio-rail data-app-sidebar app="chat"></lazurio-rail>
     <div id="root">
       <div id="boot-shell">
-        <div id="boot-shell-card" aria-label="T3 Code (Lazurio) splash screen">
-          <img id="boot-shell-logo" src="/apple-touch-icon.png" alt="T3 Code (Lazurio)" />
-          <span id="boot-shell-badge" aria-hidden="true">
-            <img id="boot-shell-badge-light" src="/src/lazurio/brand/symbol-color.svg" alt="" />
-            <img id="boot-shell-badge-dark" src="/src/lazurio/brand/symbol-color-dark.svg" alt="" />
-            Lazurio
-          </span>
+        <div id="boot-shell-card" aria-label="Lazurio Chat splash screen">
+          <img
+            id="boot-shell-logo-light"
+            src="/src/lazurio/brand/symbol-color.svg"
+            alt="Lazurio Chat"
+          />
+          <img
+            id="boot-shell-logo-dark"
+            src="/src/lazurio/brand/symbol-color-dark.svg"
+            alt="Lazurio Chat"
+          />
           <p id="boot-shell-progress" role="status" aria-live="polite"></p>
         </div>
       </div>

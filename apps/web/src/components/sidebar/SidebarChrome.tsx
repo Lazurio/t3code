@@ -16,7 +16,6 @@ import {
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
-import { T3Wordmark } from "../T3Wordmark";
 import {
   resolveEnvironmentIdentificationPillLabel,
   resolveSidebarStageBackdropVariant,
@@ -25,7 +24,7 @@ import {
 } from "../SidebarStageBackdrop";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { LazurioBadge } from "../../lazurio/LazurioBadge";
+import { LazurioBrandMark } from "../../lazurio/LazurioBrandMark";
 import {
   SidebarFooter,
   SidebarMenu,
@@ -58,13 +57,10 @@ const SidebarChromeTitlebar = memo(function SidebarChromeTitlebar({
     stageLabel,
     environmentIdentificationMode,
   );
-  // Lazurio T3 Code (root decision 0200): its label stands beside the wordmark in every mode.
   const pillLabel =
-    stageLabel === "Lazurio"
-      ? stageLabel
-      : environmentIdentificationMode === "pill"
-        ? resolveEnvironmentIdentificationPillLabel(stageLabel)
-        : null;
+    environmentIdentificationMode === "pill"
+      ? resolveEnvironmentIdentificationPillLabel(stageLabel)
+      : null;
 
   return (
     <div
@@ -93,13 +89,9 @@ const SidebarChromeTitlebar = memo(function SidebarChromeTitlebar({
         </div>
         {pillLabel ? (
           <div className="ml-1 flex h-7 items-center">
-            {pillLabel === "Lazurio" ? (
-              <LazurioBadge />
-            ) : (
-              <Badge data-environment-identification="pill" size="sm" variant="secondary">
-                {pillLabel}
-              </Badge>
-            )}
+            <Badge data-environment-identification="pill" size="sm" variant="secondary">
+              {pillLabel}
+            </Badge>
           </div>
         ) : null}
       </div>
@@ -196,7 +188,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
   const gt = useGT();
   return (
     <Link
-      aria-label={gt`T3 Code home`}
+      aria-label={gt`Lazurio Chat home`}
       className={cn(
         "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
         onBackdrop ? "text-white" : "text-foreground",
@@ -209,20 +201,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 }
 
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
-  return (
-    <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
-      <T3Wordmark aria-label="T3" className="h-[1cap] w-auto shrink-0" />
-      <span
-        className={cn(
-          "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
-          onBackdrop ? "text-white/70" : "text-muted-foreground",
-        )}
-      >
-        {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
-        {"Code"}
-      </span>
-    </span>
-  );
+  return <LazurioBrandMark onBackdrop={onBackdrop} />;
 }
 
 function SidebarUtilityItem({
