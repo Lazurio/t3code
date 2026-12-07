@@ -247,7 +247,14 @@ describe("lazurio.machine.json tier classification", () => {
             source: "auth",
             assigned_at: "2026-12-07T00:00:00Z",
           },
-          host: { kind: "future-host", region: "eu-central" },
+          assignment_receipt: { ...VALID_RECEIPT, recorded_by: "agent-v2" },
+          host: {
+            kind: "provider-estate",
+            estate_id: "estate-01",
+            custody_repository: "example-org/estate",
+            record_path: "machines/p-1.yaml",
+            region: "eu-central",
+          },
           operator: { ...VALID_OPERATOR, shell: "/bin/zsh" },
           installed: { ...VALID_INSTALLED, channel: "preview" },
           network: { ...VALID_NETWORK, tailnet_domain: "personal.lazurio.io" },
@@ -278,7 +285,14 @@ describe("lazurio.machine.json tier classification", () => {
               incarnation: 3,
             },
           },
-          host: { kind: "future-host", provider: "hetzner", datacenter: "fsn1" },
+          assignment_receipt: { ...VALID_RECEIPT, extra_receipt_field: true },
+          host: {
+            kind: "virtualization-host",
+            machine_id: "host-01",
+            custody_repository: "acme/infra",
+            provider: "proxmox",
+            datacenter: "fsn1",
+          },
           operator: { ...VALID_OPERATOR, extra_group: "docker" },
           installed: {
             ...VALID_INSTALLED,
@@ -294,7 +308,13 @@ describe("lazurio.machine.json tier classification", () => {
       LazurioPeerLinkPolicy.classifyMachineIdentityJson(
         makeWorkspaceIdentityJson({
           future_root_field: "team-extra",
-          machine: { kind: "workspace-vm", extra_machine_key: 1 },
+          machine: {
+            id: "vm-team-1",
+            kind: "workspace-vm",
+            name: "team-01",
+            vmid: 102,
+            extra_machine_key: 1,
+          },
           owner: {
             kind: "organization",
             organization: "acme",
@@ -302,17 +322,17 @@ describe("lazurio.machine.json tier classification", () => {
             extra_owner_key: ["a"],
             assignment: { kind: "team", team_id: "team-42", extra_assignment_key: true },
           },
-          host: undefined,
-          operator: undefined,
-          installed: undefined,
-          network: undefined,
-          account: undefined,
           relationships: { zone: "work", extra_rel_key: 99 },
         }),
       ),
     ).toBe("team");
+  });
 
-    // Minimal tier-critical documents without optional non-tier sections also classify cleanly.
+  it("fails closed as unknown for malformed, incomplete, wrong-schema, contradictory, or unrecognized documents", () => {
+    expect(LazurioPeerLinkPolicy.classifyMachineIdentityJson("{not json")).toBe("unknown");
+    expect(LazurioPeerLinkPolicy.classifyMachineIdentityJson("{}")).toBe("unknown");
+    expect(LazurioPeerLinkPolicy.classifyMachineIdentityJson("[]")).toBe("unknown");
+    // Incomplete personal/workspace identities lacking required sections or provenance fail closed.
     expect(
       LazurioPeerLinkPolicy.classifyMachineIdentityJson(
         JSON.stringify({
@@ -321,26 +341,105 @@ describe("lazurio.machine.json tier classification", () => {
           owner: { kind: "principal" },
         }),
       ),
-    ).toBe("personal");
+    ).toBe("unknown");
     expect(
       LazurioPeerLinkPolicy.classifyMachineIdentityJson(
-        JSON.stringify({
-          schema_version: "lazurio.machine.v1",
-          machine: { kind: "workspace-vm" },
-          owner: {
-            kind: "organization",
-            organization: "acme",
-            assignment: { kind: "services" },
+        makePersonalIdentityJson({ owner: { kind: "principal" } }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makePersonalIdentityJson({
+          owner: { kind: "lazurio-account", issuer: "https://auth.example.test" },
+        }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makePersonalIdentityJson({ owner: { kind: "assignment", source: "auth" } }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makePersonalIdentityJson({ network: undefined }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({ operator: undefined }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({ host: undefined }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({ installed: undefined }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({
+          host: {
+            kind: "provider-estate",
+            estate_id: "estate-01",
+            custody_repository: "acme/infra",
+            record_path: "machines/w-1.yaml",
           },
         }),
       ),
-    ).toBe("work");
-  });
-
-  it("fails closed as unknown for malformed, incomplete, wrong-schema, contradictory, or unrecognized documents", () => {
-    expect(LazurioPeerLinkPolicy.classifyMachineIdentityJson("{not json")).toBe("unknown");
-    expect(LazurioPeerLinkPolicy.classifyMachineIdentityJson("{}")).toBe("unknown");
-    expect(LazurioPeerLinkPolicy.classifyMachineIdentityJson("[]")).toBe("unknown");
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({
+          owner: {
+            kind: "organization",
+            organization: "acme",
+            assignment: { kind: "operator", source: "invalid" },
+          },
+        }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({
+          owner: {
+            kind: "organization",
+            organization: "acme",
+            assignment: { kind: "operator", github_login: "alice" },
+          },
+        }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({
+          owner: {
+            kind: "organization",
+            organization: "acme",
+            assignment: { kind: "operator", source: "auth" },
+          },
+        }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({
+          owner: {
+            kind: "organization",
+            organization: "acme",
+            assignment: { kind: "team", github_login: "alice", github_id: 1 },
+          },
+        }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({ assignment_receipt: VALID_RECEIPT }),
+      ),
+    ).toBe("unknown");
     expect(
       LazurioPeerLinkPolicy.classifyMachineIdentityJson(
         JSON.stringify({

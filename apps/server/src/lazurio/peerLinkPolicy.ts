@@ -56,10 +56,116 @@ export class ServiceLinkPolicy extends Context.Reference<ServiceLinkPolicyShape>
 const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
 
+const isSafePositiveInt = (
+  value: unknown,
+  min = 1,
+  max = Number.MAX_SAFE_INTEGER,
+): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
+
+const isValidOperator = (value: unknown): boolean =>
+  isRecord(value) &&
+  isNonEmptyString(value.os_user) &&
+  isNonEmptyString(value.home) &&
+  isNonEmptyString(value.lazurio_root);
+
+const isValidInstalled = (value: unknown): boolean =>
+  isRecord(value) &&
+  isRecord(value.machines_release) &&
+  isNonEmptyString(value.machines_release.repository) &&
+  isNonEmptyString(value.machines_release.version) &&
+  isNonEmptyString(value.machines_release.commit) &&
+  isNonEmptyString(value.deployment_head) &&
+  isNonEmptyString(value.recorded_at);
+
+const isValidNetwork = (value: unknown): boolean =>
+  isRecord(value) &&
+  isNonEmptyString(value.headscale_server_url) &&
+  isNonEmptyString(value.headscale_hostname);
+
+const isValidAssignmentReceipt = (value: unknown): boolean =>
+  isRecord(value) &&
+  value.path === "/etc/lazurio/assignment.json" &&
+  value.schema_version === "lazurio.assignment.v1";
+
+const isValidReceiptPresence = (value: unknown, authSourced: boolean): boolean =>
+  authSourced ? isValidAssignmentReceipt(value) : value === undefined;
+
+const classifyPersonalOwner = (owner: Record<string, unknown>): { authSourced: boolean } | null => {
+  if (owner.kind === "principal") {
+    return isNonEmptyString(owner.github_login) &&
+      isSafePositiveInt(owner.github_id) &&
+      owner.source === undefined
+      ? { authSourced: false }
+      : null;
+  }
+  if (owner.kind === "lazurio-account") {
+    return isNonEmptyString(owner.issuer) &&
+      isNonEmptyString(owner.subject) &&
+      isNonEmptyString(owner.username) &&
+      owner.source === undefined
+      ? { authSourced: false }
+      : null;
+  }
+  if (owner.kind === "assignment") {
+    return owner.source === "auth" &&
+      owner.github_login === undefined &&
+      owner.github_id === undefined
+      ? { authSourced: true }
+      : null;
+  }
+  return null;
+};
+
+const classifyWorkspaceAssignment = (
+  assignment: unknown,
+): { readonly tier: "work" | "team"; readonly authSourced: boolean } | null => {
+  if (!isRecord(assignment)) return null;
+  if (assignment.kind === "team") {
+    return assignment.github_login === undefined &&
+      assignment.github_id === undefined &&
+      assignment.source === undefined
+      ? { tier: "team", authSourced: false }
+      : null;
+  }
+  if (assignment.kind === "services") {
+    return assignment.github_login === undefined &&
+      assignment.github_id === undefined &&
+      assignment.source === undefined
+      ? { tier: "work", authSourced: false }
+      : null;
+  }
+  if (assignment.kind === "operator") {
+    if (
+      isNonEmptyString(assignment.github_login) &&
+      isSafePositiveInt(assignment.github_id) &&
+      assignment.source === undefined
+    ) {
+      return { tier: "work", authSourced: false };
+    }
+    if (
+      assignment.source === "auth" &&
+      assignment.github_login === undefined &&
+      assignment.github_id === undefined
+    ) {
+      return { tier: "work", authSourced: true };
+    }
+    return null;
+  }
+  if (assignment.kind === "automation") {
+    return isNonEmptyString(assignment.github_login) &&
+      isSafePositiveInt(assignment.github_id) &&
+      assignment.source === undefined
+      ? { tier: "work", authSourced: false }
+      : null;
+  }
+  return null;
+};
+
 /**
- * Validates only tier-critical fields of `/etc/lazurio/lazurio.machine.json` (`lazurio.machine.v1`)
- * so additive fields in future handovers never break classification, while malformed, incomplete,
- * contradictory, or unassigned workspace documents still fail closed as `"unknown"`.
+ * Validates required identity and provenance fields of `/etc/lazurio/lazurio.machine.json`
+ * (`lazurio.machine.v1`) without rejecting additive keys in future handovers. Malformed,
+ * incomplete, contradictory, or unassigned workspace documents fail closed as `"unknown"`.
  */
 export function classifyMachineIdentityJson(raw: string): Exclude<LazurioMachineTier, "unmanaged"> {
   let parsed: unknown;
@@ -70,6 +176,8 @@ export function classifyMachineIdentityJson(raw: string): Exclude<LazurioMachine
   }
   if (!isRecord(parsed)) return "unknown";
   if (parsed.schema_version !== "lazurio.machine.v1") return "unknown";
+  if (!isValidOperator(parsed.operator)) return "unknown";
+  if (!isValidInstalled(parsed.installed)) return "unknown";
 
   const relationships = parsed.relationships;
   let zone: string | undefined;
@@ -80,37 +188,44 @@ export function classifyMachineIdentityJson(raw: string): Exclude<LazurioMachine
 
   const machine = parsed.machine;
   const owner = parsed.owner;
-  if (!isRecord(machine) || !isRecord(owner)) return "unknown";
+  const host = parsed.host;
+  if (
+    !isRecord(machine) ||
+    !isNonEmptyString(machine.id) ||
+    !isNonEmptyString(machine.name) ||
+    !isRecord(owner) ||
+    !isRecord(host)
+  ) {
+    return "unknown";
+  }
 
   if (machine.kind === "personal-vm") {
     if (zone !== undefined && zone !== "personal") return "unknown";
-    if (owner.kind === "principal" || owner.kind === "lazurio-account") {
-      return "personal";
+    if (host.kind !== "provider-estate") return "unknown";
+    if (!isValidNetwork(parsed.network)) return "unknown";
+    const ownerResult = classifyPersonalOwner(owner);
+    if (ownerResult === null) return "unknown";
+    if (!isValidReceiptPresence(parsed.assignment_receipt, ownerResult.authSourced)) {
+      return "unknown";
     }
-    if (owner.kind === "assignment" && owner.source === "auth") {
-      return "personal";
-    }
-    return "unknown";
+    return "personal";
   }
 
   if (machine.kind === "workspace-vm") {
     if (zone !== undefined && zone !== "work") return "unknown";
+    if (host.kind !== "virtualization-host") return "unknown";
+    if (parsed.network !== undefined && !isValidNetwork(parsed.network)) return "unknown";
     if (owner.kind !== "organization" || !isNonEmptyString(owner.organization)) {
       return "unknown";
     }
     // Fail closed when owner.assignment is absent: a workspace-vm without explicit assignment
     // (with or without owner.team) may be adopted as a Team Environment and must never guess work.
-    const assignment = owner.assignment;
-    if (!isRecord(assignment)) return "unknown";
-    if (assignment.kind === "team") return "team";
-    if (
-      assignment.kind === "operator" ||
-      assignment.kind === "automation" ||
-      assignment.kind === "services"
-    ) {
-      return "work";
+    const assignmentResult = classifyWorkspaceAssignment(owner.assignment);
+    if (assignmentResult === null) return "unknown";
+    if (!isValidReceiptPresence(parsed.assignment_receipt, assignmentResult.authSourced)) {
+      return "unknown";
     }
-    return "unknown";
+    return assignmentResult.tier;
   }
 
   return "unknown";
