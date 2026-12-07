@@ -350,6 +350,31 @@ describe("lazurio.machine.json tier classification", () => {
     expect(
       LazurioPeerLinkPolicy.classifyMachineIdentityJson(
         makePersonalIdentityJson({
+          owner: {
+            kind: "principal",
+            github_login: "alice",
+            github_id: 1,
+            organization: "acme",
+            assignment: { kind: "team" },
+          },
+        }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makeWorkspaceIdentityJson({
+          owner: {
+            kind: "organization",
+            organization: "acme",
+            github_login: "alice",
+            assignment: { kind: "team" },
+          },
+        }),
+      ),
+    ).toBe("unknown");
+    expect(
+      LazurioPeerLinkPolicy.classifyMachineIdentityJson(
+        makePersonalIdentityJson({
           owner: { kind: "lazurio-account", issuer: "https://auth.example.test" },
         }),
       ),

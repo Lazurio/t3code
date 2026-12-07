@@ -92,10 +92,21 @@ const isValidReceiptPresence = (value: unknown, authSourced: boolean): boolean =
   authSourced ? isValidAssignmentReceipt(value) : value === undefined;
 
 const classifyPersonalOwner = (owner: Record<string, unknown>): { authSourced: boolean } | null => {
+  // Reject known cross-variant workspace owner fields so contradictory personal/org documents fail closed.
+  if (
+    owner.organization !== undefined ||
+    owner.assignment !== undefined ||
+    owner.team !== undefined
+  ) {
+    return null;
+  }
   if (owner.kind === "principal") {
     return isNonEmptyString(owner.github_login) &&
       isSafePositiveInt(owner.github_id) &&
-      owner.source === undefined
+      owner.source === undefined &&
+      owner.issuer === undefined &&
+      owner.subject === undefined &&
+      owner.username === undefined
       ? { authSourced: false }
       : null;
   }
@@ -103,14 +114,19 @@ const classifyPersonalOwner = (owner: Record<string, unknown>): { authSourced: b
     return isNonEmptyString(owner.issuer) &&
       isNonEmptyString(owner.subject) &&
       isNonEmptyString(owner.username) &&
-      owner.source === undefined
+      owner.source === undefined &&
+      owner.github_login === undefined &&
+      owner.github_id === undefined
       ? { authSourced: false }
       : null;
   }
   if (owner.kind === "assignment") {
     return owner.source === "auth" &&
       owner.github_login === undefined &&
-      owner.github_id === undefined
+      owner.github_id === undefined &&
+      owner.issuer === undefined &&
+      owner.subject === undefined &&
+      owner.username === undefined
       ? { authSourced: true }
       : null;
   }
@@ -215,7 +231,16 @@ export function classifyMachineIdentityJson(raw: string): Exclude<LazurioMachine
     if (zone !== undefined && zone !== "work") return "unknown";
     if (host.kind !== "virtualization-host") return "unknown";
     if (parsed.network !== undefined && !isValidNetwork(parsed.network)) return "unknown";
-    if (owner.kind !== "organization" || !isNonEmptyString(owner.organization)) {
+    if (
+      owner.kind !== "organization" ||
+      !isNonEmptyString(owner.organization) ||
+      owner.github_login !== undefined ||
+      owner.github_id !== undefined ||
+      owner.issuer !== undefined ||
+      owner.subject !== undefined ||
+      owner.username !== undefined ||
+      owner.source !== undefined
+    ) {
       return "unknown";
     }
     // Fail closed when owner.assignment is absent: a workspace-vm without explicit assignment
