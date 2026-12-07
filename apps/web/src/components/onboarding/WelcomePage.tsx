@@ -1098,6 +1098,7 @@ function ProjectsSection({
 function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
+  if (MOBILE_APP_URL === null) return null;
   return (
     <WelcomeSection title={gt`Phone`}>
       <Collapsible open={open} onOpenChange={setOpen}>

@@ -188,15 +188,18 @@ jobs:
             # Lazurio Chat branding (root decision 0200, amended 2026-12-06): strips T3 Code
             # names, wordmarks, logos and icons from the web client. Production builds display
             # "Lazurio Chat" (stage label Latest), dev builds "Lazurio Chat (Dev)", previews keep
-            # the fallback stage label rather than "Nightly". T3Wordmark.tsx, SidebarChrome.tsx
-            # and standalone-page.tsx render the unmodified Lazurio symbol and Lazurio Chat lockup;
-            # vite.config.ts stamps the build title; bootError.ts points to Lazurio's issues and
-            # Lazurio App releases; bundledDev.test.ts copies the branding files with bootError.ts.
+            # the fallback stage label rather than "Nightly". T3Wordmark.tsx, T3AppIcon.tsx,
+            # SidebarChrome.tsx and standalone-page.tsx render the unmodified Lazurio symbol and
+            # Lazurio Chat lockup; WelcomePage.tsx omits the phone QR while MOBILE_APP_URL is
+            # unset; vite.config.ts stamps the build title; bootError.ts points to Lazurio's
+            # issues and Lazurio App releases; bundledDev.test.ts copies branding with bootError.ts.
             apps/web/public/manifest.webmanifest
             apps/web/src/branding.logic.ts
             apps/web/src/branding.ts
             apps/web/src/bundledDev.test.ts
+            apps/web/src/components/T3AppIcon.tsx
             apps/web/src/components/T3Wordmark.tsx
+            apps/web/src/components/onboarding/WelcomePage.tsx
             apps/web/src/components/ui/standalone-page.tsx
             apps/web/src/lib/bootError.ts
             apps/web/vite.config.ts

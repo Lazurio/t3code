@@ -18,7 +18,7 @@ it("names a production build Lazurio Chat and keeps Dev for development", async 
   expect(build.APP_STAGE_LABEL).toBe("Latest");
   expect(build.APP_DISPLAY_NAME).toBe("Lazurio Chat");
   expect(build.DESKTOP_DOWNLOAD_URL).toBe("https://github.com/Lazurio/lazurio-app/releases");
-  expect(build.MOBILE_APP_URL).toBe("https://github.com/Lazurio/lazurio-app/releases");
+  expect(build.MOBILE_APP_URL).toBeNull();
 
   vi.resetModules();
   vi.stubEnv("DEV", true);

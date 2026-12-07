@@ -1,26 +1,27 @@
-# Lazurio T3 Code: vydávání
+# Lazurio Chat: vydávání
 
-Runbook vydávání T3 Code v Lazuriu. Vydání spouští bot, který vydání vlastní,
-účtem Organization Admina `immakermatty`, a schvaluje ho persona
+Runbook vydávání Lazurio Chatu v Lazuriu (neoficiální fork založený na zdrojovém kódu
+T3 Code, rozhodnutí 0200 ve znění dodatku z 2026-12-06). Vydání spouští bot, který vydání
+vlastní, účtem Organization Admina `immakermatty`, a schvaluje ho persona
 `agentrozjedemeai` po ověření zalogovaných vstupů (rozhodnutí Organization
 Admina z 2026-11-03 k 0218, viz [Schválení](#schválení)).
 
-`Lazurio/t3code` je distribuce **Lazurio T3 Code** (rozhodnutí 0200), upravená
-distribuce T3 Code pro Environmenty Lazuria: server a web klient přesného
-upstream stable vydání a nad nimi overlay Lazuria. Overlay chování T3 Code mění:
-hostované nastavení, aktualizace z kanálu Lazuria, zadání z Launchpadu, slot pro
-shell Lazuria, prohlížeč Environmentu, spravovaná složka Lazuria, jméno
-v aplikaci, vzhled na Environmentu, přihlášení poskytovatelů přes Lazurio
-a párování prohlížeče, které obstará Environment sám. Co přesně a ve kterých
-souborech, říká [Overlay](#overlay); podrobnou specifikaci prohlížeče
-Environmentu a párování drží [specifikace overlaye](./lazurio-overlay.md). T3 vždy běží
-v kořeni vlastního hostname (`https://t3code.<vm>.<org>.lazurio.io/`) za TLS
-reverse proxy. Oficiální desktop a mobilní aplikace se připojují jako
-neupravení upstream klienti. Značka T3 Code zůstává. Do UI webového klienta
-zasahuje slot pro shell Lazuria (viz [Lazurio shell](#lazurio-shell)),
-prohlížeč Environmentu v pravém panelu, spravovaná složka Lazuria,
-jméno „T3 Code (Lazurio)“ a na Environmentu světlý vzhled design systému
-Lazuria (viz [Jméno a vzhled](#jméno-a-vzhled)).
+`Lazurio/t3code` (dvoufázově přecházející na `Lazurio/lazurio-chat`) je distribuce
+**Lazurio Chat** (rozhodnutí 0200, dodatek z 2026-12-06), neoficiální fork T3 Code pro
+Environmenty Lazuria: server a webový klient přesného upstream stable vydání a nad nimi
+overlay Lazuria. Overlay chování mění: hostované nastavení, aktualizace z kanálu Lazuria,
+zadání z Launchpadu, slot pro shell Lazuria, prohlížeč Environmentu, spravovaná složka
+Lazuria, rebrand na Lazurio Chat a vlastní webové ikony Lazuria, vzhled na Environmentu,
+přihlášení poskytovatelů přes Lazurio a párování prohlížeče, které obstará Environment sám.
+Co přesně a ve kterých souborech, říká [Overlay](#overlay); podrobnou specifikaci prohlížeče
+Environmentu a párování drží [specifikace overlaye](./lazurio-overlay.md). Služba běží
+v kořeni vlastního hostname (`https://t3code.<vm>.<org>.lazurio.io/`) za TLS reverse proxy
+(interní hostname, jednotky a cesty konfigurace si do samostatné migrace ponechávají své
+identifikátory). Sjednocená desktopová a mobilní aplikace je **Lazurio App**
+(`Lazurio/lazurio-app`). Do UI webového klienta zasahuje slot pro shell Lazuria (viz
+[Lazurio shell](#lazurio-shell)), prohlížeč Environmentu v pravém panelu, spravovaná složka
+Lazuria, značka **Lazurio Chat** (vlastní wordmark a schválené ikony Lazuria) a na
+Environmentu světlý vzhled design systému Lazuria (viz [Jméno a vzhled](#jméno-a-vzhled)).
 
 ## Licence
 
@@ -60,13 +61,15 @@ Lazurio Mašinách instaluje a aktualizuje. Každé vydání obsahuje:
 Archivy mají upstream layout (`t3`, `client/`, `resource-monitor/`,
 `node_modules/`), protože je staví upstream skripty; workflow k nim vedle
 binárky přidá `LICENSE` T3 Code. Webový klient v archivech i v image nese
-produkční ikony upstreamu (`assets/prod`), ne vývojové, které aplikuje build
-serveru. Launcher boot service archivy stahuje z `<base>/v<verze>/SHA256SUMS` a
+vlastní webové ikony Lazuria (`apps/web/src/lazurio/brand/`), které do výstupu
+kopíruje skript `scripts/apply-lazurio-brand-assets.mjs` místo upstreamových ikon
+T3 Code. Launcher boot service archivy stahuje z `<base>/v<verze>/SHA256SUMS` a
 `<base>/v<verze>/t3-<verze>-<platforma>.tar.gz`. Od `0.1.0-lazurio.4` je náš
 kanál výchozím repozitářem vydání distribuce (Lazurio/t3code#22): bez proměnné
 `T3CODE_RELEASE_REPOSITORY` server čte index vydání, ukazuje banner a stahuje
-z `https://github.com/Lazurio/t3code/releases/download`, a stejně tak
-`t3 update`, `t3 service install` i instalační skripty. Proměnná výchozí
+z `https://github.com/Lazurio/t3code/releases/download` (při dvoufázovém
+přejmenování na `Lazurio/lazurio-chat` přes konzumenty s připnutými signery),
+a stejně tak `t3 update`, `t3 service install` i instalační skripty. Proměnná výchozí
 repozitář přepíše. Machines ji v drop-inu služby dál nastavují na
 `Lazurio/t3code`, protože `t3` i server ve verzi `0.1.0-lazurio.3` a starší
 bez ní hledají vydání v `pingdotgg/t3code`, a Update tlačítkem stahuje ještě
@@ -583,21 +586,23 @@ Kontraktní test proto hlídá mapování rolí, tokeny v `index.css` i to, že
 atribut v `apps/web/src` používá jen `AppSidebarLayout.tsx`. Přestavba, která
 cokoli z toho poruší, v CI selže a vyžaduje nové rozhodnutí.
 
-Značka T3 Code zůstává a o Chatu dál mluvíme jako o T3 Code; jméno a vzhled na
-Environmentu popisuje [Jméno a vzhled](#jméno-a-vzhled). Mimo Lazurio se nic
-nevykreslí: bez `/.lazurio/shell.js` (samostatný server, vývoj upstreamu)
-zůstanou elementy nedefinované, šířka railu je 0, hlavička sloupce má výšku 0
-a klient se chová jako upstream. Server T3 na neznámou cestu vrátí
-`index.html`, takže prohlížeč jen zaloguje neúspěšné načtení skriptu. Oficiální
-desktop a mobilní aplikace jsou upstream a shell nemají.
+Jméno a vzhled webového klienta **Lazurio Chat** na Environmentu popisuje
+[Jméno a vzhled](#jméno-a-vzhled). Mimo Lazurio se shell nevykreslí: bez
+`/.lazurio/shell.js` (samostatný server) zůstanou elementy nedefinované, šířka
+railu je 0, hlavička sloupce má výšku 0 a klient používá výchozí paletu bez
+shellu. Server na neznámou cestu vrátí `index.html`, takže prohlížeč jen
+zaloguje neúspěšné načtení skriptu. Desktopový a mobilní klient je **Lazurio App**
+(`Lazurio/lazurio-app`) a webový shell nemá.
 
 ### Jméno a vzhled
 
-**Rozhodnutí 0200 (2026-10-13, plán DEV-6646).** Chat je distribuce Lazurio T3
-Code, upravená distribuce T3 Code. Značka T3 Code zůstává: wordmark, ikony,
-jméno produktu a texty, které říkají „T3 Code“, jsou upstreamu. „T3 Code“
-používáme jako přesný popis toho, z čeho distribuce vychází, nikdy jako značku
-Lazuria; wordmark ani ikony nepřebarvujeme ani nepřekreslujeme.
+**Rozhodnutí 0200 (původně 2026-10-13, nahrazeno dodatkem z 2026-12-06).**
+Původní pravidlo z 2026-10-13 (ponechat značku „T3 Code (Lazurio)“ a upstreamové ikony)
+bylo dodatkem z 2026-12-06 ukončeno kvůli `TRADEMARK.md`, které omezuje MIT licenci na
+zdrojový kód a zakazuje forkům používat značku, wordmark a ikony T3 Code. Distribuce
+proto odstraňuje všechny ochranné známky, wordmarky, loga a ikony T3 Code z webového
+klienta, dokumentace i release artefaktů a nese pouze pravdivou textovou atribuci
+neoficiálního forku a MIT licenci.
 
 - **Distribuce (dodatek rozhodnutí 0200 z 2026-12-06).** Distribuce se jmenuje
   **Lazurio Chat** (webový klient) a **Lazurio App** (desktop a mobil v `Lazurio/lazurio-app`)

@@ -3658,6 +3658,26 @@ NodeTest.test(
 );
 
 NodeTest.test(
+  "T3AppIcon uses the Lazurio brand icon and onboarding omits broken mobile QR",
+  async () => {
+    const [appIcon, branding, welcome] = await Promise.all([
+      read("apps/web/src/components/T3AppIcon.tsx"),
+      read("apps/web/src/branding.ts"),
+      read("apps/web/src/components/onboarding/WelcomePage.tsx"),
+    ]);
+    NodeAssert.match(appIcon, /from "\.\.\/lazurio\/brand\/icon-192x192\.png"/);
+    NodeAssert.doesNotMatch(appIcon, /assets\/prod\/t3-black-web/);
+    NodeAssert.match(branding, /export const MOBILE_APP_URL: string \| null = null;/);
+    NodeAssert.match(welcome, /if \(MOBILE_APP_URL === null\) return null;/);
+    for (const file of [
+      "apps/web/src/components/T3AppIcon.tsx",
+      "apps/web/src/components/onboarding/WelcomePage.tsx",
+    ])
+      NodeAssert.ok(overlayMayChange(file), file);
+  },
+);
+
+NodeTest.test(
   "EnvironmentBrowserPages.open enforces C20 accountRefusal before opening a window",
   async () => {
     const source = await read("apps/server/src/lazurio/environmentBrowser.ts");
