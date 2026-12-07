@@ -3631,10 +3631,10 @@ NodeTest.test(
   },
 );
 
-// ManagedPolicy schema alignment: pin the exact v0.1.14 ManagedPolicyLimits keys so downstream
-// policy generators never emit unknown keys (such as sessionApprovals before that PR lands).
+// ManagedPolicy schema alignment: pin the exact ManagedPolicyLimits keys so downstream policy
+// generators never emit unknown keys; sessionApprovals is the overlay's (row 41).
 NodeTest.test(
-  "ManagedPolicyLimits exposes the expected v0.1.14 fields without unknown keys",
+  "ManagedPolicyLimits exposes the expected v0.1.14 fields and the overlay's sessionApprovals",
   async () => {
     const { ManagedPolicyLimits } = await import("../packages/contracts/src/managedPolicy.ts");
     const keys = Object.keys(ManagedPolicyLimits.fields).sort();
@@ -3645,12 +3645,12 @@ NodeTest.test(
       "maxRuntimeMode",
       "previewTunnel",
       "providers",
+      "sessionApprovals",
       "telemetry",
       "updates",
       "webhookTasks",
       "worktreeLayoutCommands",
     ]);
-    NodeAssert.ok(!keys.includes("sessionApprovals"));
   },
 );
 
