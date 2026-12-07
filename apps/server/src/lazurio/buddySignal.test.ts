@@ -7,6 +7,7 @@ import {
   type BuddySignalStarterMessage,
   buddySignalMessageIds,
   buddySignalOf,
+  controlPlaneWaiting,
 } from "./buddySignal.ts";
 
 const THREAD = ThreadId.make("buddy-thread");
@@ -250,6 +251,65 @@ describe("the sign by Buddy's avatar", () => {
         messages: new Map(),
       }).startedBy,
       null,
+    );
+  });
+
+  it("waits on a Control Plane item the person is to answer, after a pending request and before the rest", () => {
+    // Only the item: a question since the form was published, started by nobody.
+    assert.deepStrictEqual(signal({ controlPlaneWaitingSince: at(5) }), {
+      state: "waiting",
+      since: iso(5),
+      request: { kind: "user_input" },
+      startedBy: null,
+    });
+    // A pending request goes first, with its own kind.
+    assert.deepStrictEqual(
+      signal({
+        controlPlaneWaitingSince: at(5),
+        pendingRequests: [{ kind: "command" as const, createdAt: at(7), runId: null }],
+      }),
+      { state: "waiting", since: iso(7), request: { kind: "command" }, startedBy: null },
+    );
+    // Before a failed turn.
+    assert.strictEqual(
+      signal({
+        controlPlaneWaitingSince: at(5),
+        runs: [run(1, "failed", 6)],
+        senders: { 1: person },
+      }).state,
+      "waiting",
+    );
+    // Without one, the rest as before.
+    assert.strictEqual(
+      signal({
+        controlPlaneWaitingSince: null,
+        runs: [run(1, "failed", 6)],
+        senders: { 1: person },
+      }).state,
+      "failed",
+    );
+  });
+});
+
+describe("a Control Plane item the person is to answer", () => {
+  const form = (...items: ReadonlyArray<Record<string, unknown>>) => ({
+    sections: [{ id: "s", title: "S", items }],
+  });
+  it("is a decision, choice, text or irreversible step that is not done", () => {
+    for (const kind of ["decision", "choice", "text", "irreversible"]) {
+      assert.isTrue(controlPlaneWaiting(form({ id: "a", kind })), kind);
+      assert.isTrue(controlPlaneWaiting(form({ id: "a", kind, state: "waiting" })), kind);
+      assert.isFalse(controlPlaneWaiting(form({ id: "a", kind, state: "done" })), kind);
+    }
+  });
+  it("is never an item that only says something, nor anything without a form", () => {
+    for (const kind of ["info", "reversible", "message", "metric"])
+      assert.isFalse(controlPlaneWaiting(form({ id: "a", kind, state: "waiting" })), kind);
+    assert.isFalse(controlPlaneWaiting(undefined));
+    assert.isFalse(controlPlaneWaiting({ sections: "x" }));
+    assert.isFalse(controlPlaneWaiting(form()));
+    assert.isTrue(
+      controlPlaneWaiting(form({ id: "a", kind: "info" }, { id: "b", kind: "decision" })),
     );
   });
 });

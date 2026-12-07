@@ -35,6 +35,7 @@ import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { type AgentCliConnection, agentCliFailure } from "./agentCliConnection.ts";
+import { ControlPlane } from "./controlPlane.ts";
 import * as BuddySignal from "./buddySignal.ts";
 import { addProject, layerBuddyServer } from "./buddySurface.testkit.ts";
 import { followBuddySignal } from "./buddySurfaceCli.ts";
@@ -93,6 +94,40 @@ describe("reading the sign by Buddy's avatar", () => {
           startedBy: null,
         },
       });
+      // A Control Plane form with an item to answer lights the sign from its publication; a form
+      // whose items are done does not.
+      const published = (state: "waiting" | "done") =>
+        ({
+          read: () =>
+            Effect.succeed({
+              threadId,
+              attachmentId: "a-form",
+              title: "Control Plane",
+              revision: "r1",
+              publishedAt: "2026-11-18T20:30:00.000Z",
+              form: { sections: [{ id: "s", items: [{ id: "x", kind: "decision", state }] }] },
+            }),
+        }) as never;
+      assert.deepStrictEqual(
+        yield* withShared(BuddySignal.readBuddySignal(), folder, buddy).pipe(
+          Effect.provideService(ControlPlane, published("waiting")),
+        ),
+        {
+          kind: "signal",
+          signal: {
+            version: 1,
+            state: "waiting",
+            threadId,
+            since: "2026-11-18T20:30:00.000Z",
+            request: { kind: "user_input" },
+            startedBy: null,
+          },
+        },
+      );
+      const done = yield* withShared(BuddySignal.readBuddySignal(), folder, buddy).pipe(
+        Effect.provideService(ControlPlane, published("done")),
+      );
+      assert.strictEqual(done.kind === "signal" ? done.signal.state : done.kind, "quiet");
     }).pipe(
       Effect.provide(Layer.merge(layerBuddyServer, ServerSettings.layerTest())),
       Effect.scoped,

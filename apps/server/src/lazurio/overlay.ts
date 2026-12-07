@@ -38,7 +38,7 @@ export const layer = Layer.mergeAll(
   ModelRecommendationRoute.layer,
   ProviderRefreshRoute.layer.pipe(Layer.provide(ProviderRefresh.layer)),
   BuddySurfaceThreadRoute.layer,
-  BuddySignal.layer.pipe(Layer.provide(BuddyTaskFailures.layer)),
+  BuddySignal.layer.pipe(Layer.provide(BuddyTaskFailures.layer), Layer.provide(controlPlane)),
   AgentCliSendState.layer,
   ControlPlaneRoute.layer.pipe(Layer.provide(controlPlane), Layer.provide(ThreadLifecycle.layer)),
   Layer.mergeAll(BuddySurfaceDays.layer, ActingSendersRoute.layer).pipe(

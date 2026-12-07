@@ -22,6 +22,7 @@ import { OrchestratorV2 } from "../orchestration-v2/Orchestrator.ts";
 import { ProjectStoreV2 } from "../orchestration-v2/ProjectStore.ts";
 import type { ProjectionRecords } from "../orchestration-v2/ProjectionStore.ts";
 import { BuddyTaskFailures } from "./buddyTaskFailures.ts";
+import { ControlPlane } from "./controlPlane.ts";
 import { findSharedBuddyThread, sharedBuddyFolder } from "./buddySurfaceThread.ts";
 import { authenticateOverlayRoute } from "./routeAuth.ts";
 
@@ -64,10 +65,46 @@ export interface BuddySignalInput {
   readonly stopRequested: ReadonlySet<RunId>;
   /** The last failed run of each scheduled task bound to the thread. */
   readonly failedTaskRuns: ReadonlyArray<DateTime.Utc>;
+  /**
+   * When the Control Plane form now published was, if it holds an item the person is to answer
+   * (`controlPlaneWaiting`); null otherwise. Optional for readers that have no Control Plane.
+   */
+  readonly controlPlaneWaitingSince?: DateTime.Utc | null;
   readonly messages: ReadonlyMap<MessageId, BuddySignalStarterMessage>;
 }
 
 const millis = (value: DateTime.Utc) => DateTime.toEpochMillis(value);
+
+/** The kinds of a Control Plane item the person answers; info, reversible, message and metric only say. */
+const ANSWERED_KINDS: ReadonlySet<unknown> = new Set([
+  "decision",
+  "choice",
+  "text",
+  "irreversible",
+]);
+
+/**
+ * Whether a published Control Plane form holds an item the person is to answer: one of the kinds
+ * they answer that is not `done`, as the form in Buddy's window shows it waiting.
+ */
+export function controlPlaneWaiting(form: unknown): boolean {
+  if (typeof form !== "object" || form === null) return false;
+  const sections = (form as { readonly sections?: unknown }).sections;
+  if (!Array.isArray(sections)) return false;
+  return sections.some((section) => {
+    const items = (section as { readonly items?: unknown } | null)?.items;
+    return (
+      Array.isArray(items) &&
+      items.some(
+        (item) =>
+          typeof item === "object" &&
+          item !== null &&
+          ANSWERED_KINDS.has((item as { readonly kind?: unknown }).kind) &&
+          (item as { readonly state?: unknown }).state !== "done",
+      )
+    );
+  });
+}
 const SETTLED = new Set<OrchestrationV2Run["status"]>(["completed", "failed", "interrupted"]);
 
 /** The last run that settled the thread's line; a stopped or cancelled one is no fault. */
@@ -140,6 +177,19 @@ export function buddySignalOf(input: BuddySignalInput): BuddySignal {
         pending.runId === null ? undefined : byId.get(pending.runId),
         input.messages,
       ),
+    };
+
+  // A Control Plane item waiting for the person lights the same sign as a question: Buddy asks
+  // there instead of through the question tool, which would stop his scheduled tasks. A runtime
+  // request goes first; the item says `user_input`, so a reader shows it as a question. It goes
+  // out when Buddy publishes the form again with the item done or gone, not when the answer is sent.
+  if (input.controlPlaneWaitingSince != null)
+    return {
+      ...base,
+      state: "waiting",
+      since: iso(input.controlPlaneWaitingSince),
+      request: { kind: "user_input" },
+      startedBy: null,
     };
 
   const settled = lastSettledRun(input.runs);
@@ -243,6 +293,14 @@ export const readBuddySignal = Effect.fn("LazurioBuddySignal.read")(function* ()
   const failedTaskRuns = Option.isNone(failures)
     ? []
     : yield* failures.value.failedAt(target.threadId);
+  const controlPlane = yield* Effect.serviceOption(ControlPlane);
+  const published = Option.isNone(controlPlane)
+    ? null
+    : yield* controlPlane.value.read(target.threadId);
+  const publishedAt =
+    published?.form !== undefined && controlPlaneWaiting(published.form)
+      ? DateTime.make(published.publishedAt)
+      : Option.none();
   const input = {
     lastVisitedAt: thread.lastVisitedAt,
     runs,
@@ -253,6 +311,7 @@ export const readBuddySignal = Effect.fn("LazurioBuddySignal.read")(function* ()
     })),
     stopRequested: new Set(turnItems.flatMap((item) => (item.runId === null ? [] : [item.runId]))),
     failedTaskRuns,
+    controlPlaneWaitingSince: Option.getOrNull(publishedAt),
   };
   const messageIds = buddySignalMessageIds(input);
   let messages: BuddySignalInput["messages"] = new Map();
@@ -276,6 +335,7 @@ export const layer = HttpRouter.use((router) =>
     const config = yield* ServerConfig.ServerConfig;
     const projects = yield* ProjectStoreV2;
     const failures = yield* Effect.serviceOption(BuddyTaskFailures);
+    const controlPlane = yield* Effect.serviceOption(ControlPlane);
     yield* router.add(
       "GET",
       BUDDY_SIGNAL_ROUTE,
@@ -287,6 +347,9 @@ export const layer = HttpRouter.use((router) =>
           Effect.provideService(ProjectStoreV2, projects),
           Option.isSome(failures)
             ? Effect.provideService(BuddyTaskFailures, failures.value)
+            : (effect) => effect,
+          Option.isSome(controlPlane)
+            ? Effect.provideService(ControlPlane, controlPlane.value)
             : (effect) => effect,
         );
         return answer.kind === "absent"
