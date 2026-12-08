@@ -17,8 +17,11 @@ import {
 import * as NetService from "@t3tools/shared/Net";
 import { assert, describe, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
 import * as TestConsole from "effect/testing/TestConsole";
 import { CliError, Command } from "effect/cli";
@@ -45,6 +48,8 @@ import * as ProviderRefreshRoute from "./providerRefreshRoute.ts";
 // `lazurio chat defaults --apply` reads `model`'s answer and the Launchpad reads `providers`'s and
 // `pairing`'s. These pin their output byte for byte, and `pairing`'s as `t3 auth pairing create
 // --json` prints a token of its own.
+
+const isoOf = (epochMs: number) => DateTime.formatIso(Option.getOrThrow(DateTime.make(epochMs)));
 
 const run = (args: ReadonlyArray<string>) =>
   Command.runWith(cli, { version: "0.0.0" })(args).pipe(
@@ -190,7 +195,7 @@ describe("t3 lazurio", () => {
     Effect.gen(function* () {
       yield* run(["lazurio", "capabilities"]);
       assert.deepStrictEqual(yield* printed, [
-        '{"version":1,"managedFolder":true,"modelRecommendation":true,"providerRefresh":true,"operatorPairing":true,"agentCli":true,"requestHistory":true,"threadSendIdempotency":true,"threadSendOutcome":true,"buddyThread":true,"actingSender":true,"nativeLeaseBinding":true}',
+        '{"version":1,"managedFolder":true,"modelRecommendation":true,"providerRefresh":true,"operatorPairing":true,"agentCli":true,"requestHistory":true,"threadSendIdempotency":true,"threadSendOutcome":true,"buddyThread":true,"actingSender":true,"nativeLeaseBinding":true,"nativeLeaseExtend":true}',
       ]);
     }).pipe(Effect.provide(TestConsole.layer)),
   );
@@ -591,6 +596,378 @@ describe("t3 lazurio", () => {
           assert.deepStrictEqual(NodeFS.readdirSync(baseDir), [], extraArgs.join(" "));
         }
         assert.deepStrictEqual(yield* printed, []);
+      }).pipe(Effect.provide(TestConsole.layer)),
+  );
+
+  it.effect(
+    "pairing --lease-id --session-expires-at --json: emits pairing id, enforces exact absolute expiry on delayed redemption, and fails closed past deadline",
+    () =>
+      Effect.gen(function* () {
+        const baseDir = makeBaseDir();
+        // Anchor simulated clock ahead of wall time so SQLite's `MAX(writeNowMs, unixepoch('now'))`
+        // tracks the deterministic TestClock during extend assertions.
+        const baseTimeMs = Date.UTC(2099, 0, 1, 0, 0, 0, 0);
+        yield* TestClock.setTime(baseTimeMs);
+
+        const leaseId = "lease_abs_cli_0123456789abcdef";
+        const expectedSubject = `lazurio-native-lease:${leaseId}`;
+        const absoluteDeadlineMs = baseTimeMs + 240 * 1_000;
+        const absoluteDeadlineIso = isoOf(absoluteDeadlineMs);
+        const key = makeDpopKey();
+
+        const mint = (passJsonFlag: boolean) =>
+          Effect.gen(function* () {
+            const before = (yield* printed).length;
+            yield* run([
+              "lazurio",
+              "pairing",
+              "--base-dir",
+              baseDir,
+              "--ttl",
+              "10m",
+              "--lease-id",
+              leaseId,
+              "--session-expires-at",
+              absoluteDeadlineIso,
+              "--label",
+              "Lazurio App",
+              ...(passJsonFlag ? ["--json"] : []),
+            ]);
+            const lines = (yield* printed).slice(before);
+            assert.lengthOf(lines, 1);
+            const parsed = JSON.parse(String(lines[0])) as {
+              readonly id: string;
+              readonly credential: string;
+              readonly label: string;
+              readonly scopes: ReadonlyArray<string>;
+            };
+            assert.isString(parsed.id);
+            assert.isAbove(parsed.id.length, 0);
+            assert.strictEqual(parsed.label, "Lazurio App");
+            assert.deepStrictEqual(parsed.scopes, operatorScopes);
+            return parsed;
+          });
+
+        const delayedCred = yield* mint(true);
+        const expiredCred = yield* mint(false);
+        const client = { deviceType: "desktop" as const, browser: "Lazurio App" };
+
+        // Delayed redemption (+50s): session expiry MUST remain T+240s, NOT T+290s.
+        yield* TestClock.adjust(Duration.seconds(50));
+        yield* Effect.gen(function* () {
+          const auth = yield* EnvironmentAuth.EnvironmentAuth;
+          const dpop = yield* auth.exchangeBootstrapCredentialForAccessToken(
+            delayedCred.credential,
+            undefined,
+            client,
+            { proofKeyThumbprint: key.thumbprint },
+          );
+          assert.strictEqual(dpop.expires_in, 190);
+        }).pipe(
+          Effect.provide(
+            layerAuth(ManagedPolicy.layerTest()).pipe(
+              Layer.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
+              Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          ),
+        );
+
+        const listBefore = (yield* printed).length;
+        yield* run(["auth", "session", "list", "--base-dir", baseDir, "--json"]);
+        const listed = JSON.parse(String((yield* printed).slice(listBefore)[0])) as ReadonlyArray<{
+          readonly sessionId: string;
+          readonly subject: string;
+          readonly expiresAt: string;
+        }>;
+        assert.lengthOf(listed, 1);
+        assert.strictEqual(listed[0]?.subject, expectedSubject);
+        assert.strictEqual(Date.parse(String(listed[0]?.expiresAt)), absoluteDeadlineMs);
+
+        // At exact deadline (T+240s): redemption MUST fail closed with zero new session.
+        yield* TestClock.adjust(Duration.seconds(190));
+        const failed = yield* Effect.gen(function* () {
+          const auth = yield* EnvironmentAuth.EnvironmentAuth;
+          return yield* auth
+            .exchangeBootstrapCredentialForAccessToken(expiredCred.credential, undefined, client, {
+              proofKeyThumbprint: key.thumbprint,
+            })
+            .pipe(Effect.flip);
+        }).pipe(
+          Effect.provide(
+            layerAuth(ManagedPolicy.layerTest()).pipe(
+              Layer.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
+              Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          ),
+        );
+        assert.strictEqual(failed._tag, "ServerAuthInvalidCredentialError");
+      }).pipe(Effect.provide(TestConsole.layer)),
+  );
+
+  it.effect(
+    "pairing: rejects invalid, non-UTC, past, out-of-horizon, or mutually exclusive --session-expires-at",
+    () =>
+      Effect.gen(function* () {
+        const baseTimeMs = Date.UTC(2026, 11, 7, 22, 0, 0, 0);
+        yield* TestClock.setTime(baseTimeMs);
+        const validLeaseId = "lease_valid_0123456789abcdef";
+        const validFuture = isoOf(baseTimeMs + 240 * 1_000);
+        const cases: ReadonlyArray<ReadonlyArray<string>> = [
+          ["--session-expires-at", validFuture],
+          ["--lease-id", validLeaseId, "--session-ttl", "4m", "--session-expires-at", validFuture],
+          ["--lease-id", validLeaseId, "--session-expires-at", "2026-02-30T12:00:00Z"],
+          ["--lease-id", validLeaseId, "--session-expires-at", "2026-12-07T22:04:00+02:00"],
+          ["--lease-id", validLeaseId, "--session-expires-at", "2026-12-07T22:04:00-00:00"],
+          ["--lease-id", validLeaseId, "--session-expires-at", "2026-12-07T22:04:00"],
+          ["--lease-id", validLeaseId, "--session-expires-at", isoOf(baseTimeMs)],
+          ["--lease-id", validLeaseId, "--session-expires-at", isoOf(baseTimeMs - 1_000)],
+          [
+            "--lease-id",
+            validLeaseId,
+            "--session-expires-at",
+            isoOf(baseTimeMs + 24 * 60 * 60 * 1_000 + 1_000),
+          ],
+        ];
+        for (const extraArgs of cases) {
+          const baseDir = makeBaseDir();
+          const error = yield* run([
+            "lazurio",
+            "pairing",
+            "--base-dir",
+            baseDir,
+            ...extraArgs,
+          ]).pipe(Effect.flip);
+          assert.isTrue(
+            CliError.isCliError(error) && error._tag === "UserError",
+            extraArgs.join(" "),
+          );
+          assert.deepStrictEqual(NodeFS.readdirSync(baseDir), [], extraArgs.join(" "));
+        }
+        assert.deepStrictEqual(yield* printed, []);
+      }).pipe(Effect.provide(TestConsole.layer)),
+  );
+
+  it.effect(
+    "lease-extend: advances matching live native-lease sessions, isolates unrelated/revoked/expired sessions, never shortens, and validates 300s bound",
+    () =>
+      Effect.gen(function* () {
+        const baseDir = makeBaseDir();
+        // Anchor simulated clock ahead of wall time so SQLite's `MAX(writeNowMs, unixepoch('now'))`
+        // tracks the deterministic TestClock during extend assertions.
+        const baseTimeMs = Date.UTC(2099, 0, 1, 0, 0, 0, 0);
+        yield* TestClock.setTime(baseTimeMs);
+
+        const leaseA = "lease_ext_a_0123456789abcdef";
+        const leaseB = "lease_ext_b_0123456789abcdef";
+        const initialDeadlineMs = baseTimeMs + 180 * 1_000;
+        const initialDeadlineIso = isoOf(initialDeadlineMs);
+        const key = makeDpopKey();
+        const client = { deviceType: "desktop" as const, browser: "Lazurio App" };
+
+        const mintPairing = (args: ReadonlyArray<string>) =>
+          Effect.gen(function* () {
+            const before = (yield* printed).length;
+            yield* run(["lazurio", "pairing", "--base-dir", baseDir, ...args]);
+            return JSON.parse(String((yield* printed).slice(before)[0])) as {
+              readonly credential: string;
+            };
+          });
+
+        const credA = yield* mintPairing([
+          "--lease-id",
+          leaseA,
+          "--session-expires-at",
+          initialDeadlineIso,
+        ]);
+        const credARevoked = yield* mintPairing([
+          "--lease-id",
+          leaseA,
+          "--session-expires-at",
+          initialDeadlineIso,
+        ]);
+        const credB = yield* mintPairing([
+          "--lease-id",
+          leaseB,
+          "--session-expires-at",
+          initialDeadlineIso,
+        ]);
+        const credBrowser = yield* mintPairing([]);
+
+        yield* Effect.gen(function* () {
+          const auth = yield* EnvironmentAuth.EnvironmentAuth;
+          yield* auth.exchangeBootstrapCredentialForAccessToken(
+            credA.credential,
+            undefined,
+            client,
+            { proofKeyThumbprint: key.thumbprint },
+          );
+          yield* auth.exchangeBootstrapCredentialForAccessToken(
+            credARevoked.credential,
+            undefined,
+            client,
+            { proofKeyThumbprint: key.thumbprint },
+          );
+          const allA = (yield* auth.listSessions()).filter(
+            (s) => s.subject === `lazurio-native-lease:${leaseA}`,
+          );
+          assert.lengthOf(allA, 2);
+          yield* auth.revokeSession(allA[0]!.sessionId);
+
+          yield* auth.exchangeBootstrapCredentialForAccessToken(
+            credB.credential,
+            undefined,
+            client,
+            { proofKeyThumbprint: key.thumbprint },
+          );
+          yield* auth.createBrowserSession(credBrowser.credential, client);
+          yield* auth.issueSession({
+            subject: "mcp-client",
+            ttl: Duration.seconds(180),
+          });
+        }).pipe(
+          Effect.provide(
+            layerAuth(ManagedPolicy.layerTest()).pipe(
+              Layer.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
+              Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          ),
+        );
+
+        // Advance +120s (now = base + 120s), extend leaseA to base + 360s (+240s ahead <= 300s).
+        yield* TestClock.adjust(Duration.seconds(120));
+        const extendedMs = baseTimeMs + 360 * 1_000;
+        const extendedIso = isoOf(extendedMs);
+
+        const beforeJson = (yield* printed).length;
+        yield* run([
+          "lazurio",
+          "lease-extend",
+          "--base-dir",
+          baseDir,
+          "--lease-id",
+          leaseA,
+          "--expires-at",
+          extendedIso,
+          "--json",
+        ]);
+        const jsonOut = JSON.parse(String((yield* printed).slice(beforeJson)[0])) as Record<
+          string,
+          unknown
+        >;
+        assert.deepStrictEqual(jsonOut, {
+          leaseId: leaseA,
+          expiresAt: extendedIso,
+          extended: 1,
+          matched: 1,
+        });
+
+        // Shorter target (base + 300s < base + 360s) must NOT shorten the existing expiry!
+        const shorterIso = isoOf(baseTimeMs + 300 * 1_000);
+        const beforeShorter = (yield* printed).length;
+        yield* run([
+          "lazurio",
+          "lease-extend",
+          "--base-dir",
+          baseDir,
+          "--lease-id",
+          leaseA,
+          "--expires-at",
+          shorterIso,
+          "--json",
+        ]);
+        assert.deepStrictEqual(JSON.parse(String((yield* printed).slice(beforeShorter)[0])), {
+          leaseId: leaseA,
+          expiresAt: shorterIso,
+          extended: 0,
+          matched: 1,
+        });
+
+        // Human-readable output without --json.
+        const beforeHuman = (yield* printed).length;
+        yield* run([
+          "lazurio",
+          "lease-extend",
+          "--base-dir",
+          baseDir,
+          "--lease-id",
+          leaseA,
+          "--expires-at",
+          extendedIso,
+        ]);
+        assert.strictEqual(
+          (yield* printed).slice(beforeHuman)[0],
+          `Extended 0 of 1 active session(s) for lease ${leaseA} to ${extendedIso}.`,
+        );
+
+        // Verify session expiries: leaseA is at extendedMs; leaseB, browser, mcp-client unchanged.
+        const listBefore = (yield* printed).length;
+        yield* run(["auth", "session", "list", "--base-dir", baseDir, "--json"]);
+        const active = JSON.parse(String((yield* printed).slice(listBefore)[0])) as ReadonlyArray<{
+          readonly subject: string;
+          readonly expiresAt: string;
+        }>;
+        const bySubject = new Map(active.map((session) => [session.subject, session]));
+        assert.strictEqual(
+          Date.parse(String(bySubject.get(`lazurio-native-lease:${leaseA}`)?.expiresAt)),
+          extendedMs,
+        );
+        assert.strictEqual(
+          Date.parse(String(bySubject.get(`lazurio-native-lease:${leaseB}`)?.expiresAt)),
+          initialDeadlineMs,
+        );
+        assert.strictEqual(
+          Date.parse(String(bySubject.get("mcp-client")?.expiresAt)),
+          initialDeadlineMs,
+        );
+        assert.isDefined(bySubject.get("one-time-token"));
+
+        // Advance past leaseB's expiry (base + 200s): lease-extend on leaseB must NOT revive it!
+        yield* TestClock.adjust(Duration.seconds(80)); // now = base + 200s
+        const reviveAttemptIso = isoOf(baseTimeMs + 400 * 1_000);
+        const beforeRevive = (yield* printed).length;
+        yield* run([
+          "lazurio",
+          "lease-extend",
+          "--base-dir",
+          baseDir,
+          "--lease-id",
+          leaseB,
+          "--expires-at",
+          reviveAttemptIso,
+          "--json",
+        ]);
+        assert.deepStrictEqual(JSON.parse(String((yield* printed).slice(beforeRevive)[0])), {
+          leaseId: leaseB,
+          expiresAt: reviveAttemptIso,
+          extended: 0,
+          matched: 0,
+        });
+
+        // Validation errors reject without touching a fresh baseDir.
+        const nowMs = baseTimeMs + 200 * 1_000;
+        const badCases: ReadonlyArray<ReadonlyArray<string>> = [
+          ["--lease-id", "short", "--expires-at", isoOf(nowMs + 60_000)],
+          ["--lease-id", leaseA, "--expires-at", isoOf(nowMs)],
+          ["--lease-id", leaseA, "--expires-at", isoOf(nowMs - 1_000)],
+          ["--lease-id", leaseA, "--expires-at", isoOf(nowMs + 300_001)],
+          ["--lease-id", leaseA, "--expires-at", "2026-02-30T12:00:00Z"],
+          ["--lease-id", leaseA, "--expires-at", "2026-12-07T22:05:00+02:00"],
+        ];
+        for (const extraArgs of badCases) {
+          const emptyDir = makeBaseDir();
+          const error = yield* run([
+            "lazurio",
+            "lease-extend",
+            "--base-dir",
+            emptyDir,
+            ...extraArgs,
+          ]).pipe(Effect.flip);
+          assert.isTrue(
+            CliError.isCliError(error) && error._tag === "UserError",
+            extraArgs.join(" "),
+          );
+          assert.deepStrictEqual(NodeFS.readdirSync(emptyDir), [], extraArgs.join(" "));
+        }
       }).pipe(Effect.provide(TestConsole.layer)),
   );
 });

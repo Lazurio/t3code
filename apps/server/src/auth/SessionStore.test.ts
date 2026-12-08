@@ -16,6 +16,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import { extendNativeLeaseSessions } from "../lazurio/nativeLease.ts";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as SessionStore from "./SessionStore.ts";
@@ -45,7 +46,7 @@ const layerSessionStore = (
   environmentId = EnvironmentId.make("test-environment"),
 ) =>
   SessionStore.layer.pipe(
-    Layer.provide(SqlitePersistence.layerMemory),
+    Layer.provideMerge(SqlitePersistence.layerMemory),
     Layer.provide(ServerSecretStore.layer),
     Layer.provide(layerServerEnvironment(environmentId)),
     Layer.provide(layerServerConfig(overrides)),
@@ -721,5 +722,127 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("SessionStore.lay
           .pipe(Effect.flip);
         expect(raceExpiredErr._tag).toBe("SessionTokenNotRenewableError");
       }).pipe(Effect.provide(Layer.merge(layerSessionStore(), TestClock.layer()))),
+  );
+
+  it.effect(
+    "keeps a short native-lease socket open across lease-extend, clamps DPoP renew to the extended deadline, and closes automatically when extension stops",
+    () =>
+      Effect.gen(function* () {
+        const sessions = yield* SessionStore.SessionStore;
+        // Anchor TestClock ahead of real wall clock so SQLite execution-time `unixepoch('now')`
+        // does not override the deterministic TestClock timeline in this unit test.
+        const baseTimeMs = Date.UTC(2099, 0, 1, 0, 0, 0, 0);
+        yield* TestClock.setTime(baseTimeMs);
+
+        const leaseId = "lease_0123456789abcdef_extensible";
+        const subject = `lazurio-native-lease:${leaseId}`;
+        const initialDeadlineMs = baseTimeMs + 240 * 1_000;
+        const extendedDeadlineMs = baseTimeMs + 400 * 1_000;
+
+        const issued = yield* sessions.issue({
+          subject,
+          method: "dpop-access-token",
+          proofKeyThumbprint: "native-extend-key",
+          ttl: Duration.seconds(240),
+          renewalWindow: Duration.seconds(240),
+          sessionExpiresAt: Option.getOrThrow(DateTime.make(initialDeadlineMs)),
+          client: { label: "Lazurio App", deviceType: "desktop" },
+        });
+        const invalidated = yield* Deferred.make<void>();
+        const watcher = yield* sessions
+          .awaitInvalidation(issued.sessionId, "native-extend-key")
+          .pipe(
+            Effect.andThen(Deferred.succeed(invalidated, undefined)),
+            Effect.forkScoped({ startImmediately: true }),
+          );
+
+        const rowExpiry = () =>
+          sessions
+            .listActive()
+            .pipe(
+              Effect.map(
+                (active) =>
+                  active.find((entry) => entry.sessionId === issued.sessionId)?.expiresAt
+                    .epochMilliseconds,
+              ),
+            );
+        expect(yield* rowExpiry()).toBe(initialDeadlineMs);
+
+        // At T+180s, extend the lease in place to T+400s (+220s ahead of now <= 300s).
+        yield* TestClock.adjust(Duration.seconds(180));
+        const ext = yield* extendNativeLeaseSessions({
+          leaseId,
+          expiresAt: Option.getOrThrow(DateTime.make(extendedDeadlineMs)),
+        });
+        expect(ext.matched).toBe(1);
+        expect(ext.extended).toBe(1);
+
+        // Cross T+240s: awaitInvalidation re-reads SQLite and stays OPEN!
+        yield* TestClock.adjust(Duration.seconds(70)); // T+250s
+        expect(yield* Deferred.isDone(invalidated)).toBe(false);
+
+        // DPoP renew issues a fresh token clamped to T+400s WITHOUT extending auth_sessions.expires_at!
+        const renewed = yield* sessions.renew(issued.token, {
+          proofKeyThumbprint: "native-extend-key",
+          ttl: Duration.hours(1),
+          renewalWindow: Duration.days(30),
+          consumeProof: Effect.void,
+        });
+        expect(renewed.expiresAt.epochMilliseconds).toBe(extendedDeadlineMs);
+        expect((yield* sessions.verify(renewed.token)).expiresAt?.epochMilliseconds).toBe(
+          extendedDeadlineMs,
+        );
+        expect(yield* rowExpiry()).toBe(extendedDeadlineMs);
+
+        // Just before T+400s: still open.
+        yield* TestClock.adjust(Duration.millis(150 * 1_000 - 1));
+        expect(yield* Deferred.isDone(invalidated)).toBe(false);
+
+        // At T+400s with no further lease-extend (and NO revoke call): socket closes automatically!
+        yield* TestClock.adjust(Duration.millis(1));
+        yield* Fiber.join(watcher);
+        expect(yield* Deferred.isDone(invalidated)).toBe(true);
+      }).pipe(Effect.scoped, Effect.provide(Layer.merge(layerSessionStore(), TestClock.layer()))),
+  );
+
+  it.effect(
+    "closes a short native-lease socket automatically at T+240s when lease-extend is never called (fail-closed without revoke)",
+    () =>
+      Effect.gen(function* () {
+        const sessions = yield* SessionStore.SessionStore;
+        // Anchor TestClock ahead of real wall clock so SQLite execution-time `unixepoch('now')`
+        // does not override the deterministic TestClock timeline in this unit test.
+        const baseTimeMs = Date.UTC(2099, 0, 1, 0, 0, 0, 0);
+        yield* TestClock.setTime(baseTimeMs);
+
+        const initialDeadlineMs = baseTimeMs + 240 * 1_000;
+        const issued = yield* sessions.issue({
+          subject: "lazurio-native-lease:lease_0123456789abcdef_failclosed",
+          method: "dpop-access-token",
+          proofKeyThumbprint: "native-failclosed-key",
+          ttl: Duration.seconds(240),
+          renewalWindow: Duration.seconds(240),
+          sessionExpiresAt: Option.getOrThrow(DateTime.make(initialDeadlineMs)),
+          client: { label: "Lazurio App", deviceType: "desktop" },
+        });
+        const invalidated = yield* Deferred.make<void>();
+        const watcher = yield* sessions
+          .awaitInvalidation(issued.sessionId, "native-failclosed-key")
+          .pipe(
+            Effect.andThen(Deferred.succeed(invalidated, undefined)),
+            Effect.forkScoped({ startImmediately: true }),
+          );
+
+        yield* TestClock.adjust(Duration.millis(240 * 1_000 - 1));
+        expect(yield* Deferred.isDone(invalidated)).toBe(false);
+
+        // Cross T+240s without ever calling revoke or lease-extend: closes automatically!
+        yield* TestClock.adjust(Duration.millis(1));
+        yield* Fiber.join(watcher);
+        expect(yield* Deferred.isDone(invalidated)).toBe(true);
+        expect((yield* sessions.verify(issued.token).pipe(Effect.flip))._tag).toBe(
+          "SessionTokenExpiredError",
+        );
+      }).pipe(Effect.scoped, Effect.provide(Layer.merge(layerSessionStore(), TestClock.layer()))),
   );
 });

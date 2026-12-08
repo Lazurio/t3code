@@ -528,17 +528,28 @@ Environmentu skončily na párovací stránce.
   13 standardních rozsahů v0.1.0, tedy bez `access:*` a `relay:write`
   (LazurioPlatform#583): výchozí udělení `t3 auth pairing create` je od v0.1.1
   širší (#20432). To rozhoduje Launchpad, ne fork. Příkaz má volby
-  `--base-dir`, `--ttl`, `--label`, `--lease-id` a `--session-ttl` a vypíše JSON přesně jako
-  `t3 auth pairing create --json` (`id`, `credential`, `label`, `scopes`,
-  `expiresAt`), takže ho Launchpad čte stejně. S `--lease-id <id>` (`[A-Za-z0-9_-]{16,128}`)
-  a volitelným `--session-ttl <délka>` (`1s..24h` v celých sekundách) se bez migrace SQLite
-  do `auth_pairing_links.subject` zapíše `lazurio-native-lease:<id>` (případně se sufixem
-  `;ttl=<sekundy>`); při spotřebování v `EnvironmentAuth` se sufix odebere, sezení dostane
-  čistý subject `lazurio-native-lease:<id>` viditelný v `t3 auth session list --json` a jeho
-  platnost je pevně omezena zvoleným TTL (u DPoP s obnovou krátkých tokenů v rámci pevného
-  okna bez prodlužování `auth_sessions.expires_at` v `SessionStore.renew`).
-  `t3 lazurio capabilities` uvádí `"operatorPairing": true` a `"nativeLeaseBinding": true`;
-  podle nich Launchpad pozná T3, které příkaz a vazbu na lease má.
+  `--base-dir`, `--ttl`, `--label`, `--lease-id`, `--session-ttl`, `--session-expires-at`
+  a `--json` a vypíše JSON přesně jako `t3 auth pairing create --json` (`id`, `credential`,
+  `label`, `scopes`, `expiresAt`), takže ho Launchpad čte stejně. S `--lease-id <id>`
+  (`[A-Za-z0-9_-]{16,128}`) a volitelným `--session-ttl <délka>` (`1s..24h` v celých sekundách)
+  nebo vzájemně výlučným `--session-expires-at <ISO-UTC>` (striktní UTC timestamp končící `Z`
+  nebo `+00:00` v horizontu nejvýš `24h`) se bez migrace SQLite do `auth_pairing_links.subject`
+  zapíše `lazurio-native-lease:<id>` (případně se sufixem `;ttl=<sekundy>` nebo `;exp=<epochMs>`).
+  Při spotřebování v `EnvironmentAuth` se sufix odebere, sezení dostane čistý subject
+  `lazurio-native-lease:<id>` viditelný v `t3 auth session list --json` a u `;exp=` se při
+  spotřebování v okamžiku `now >= exp` výměna fail-closed odmítne; jinak dostane sezení přesný
+  absolutní termín `auth_sessions.expires_at = exp` (nikoli `now + ttl`) a u DPoP se obnova
+  krátkých tokenů ořezává k aktuálnímu `auth_sessions.expires_at` bez jeho prodlužování
+  v `SessionStore.renew`. Aktivní nativní lease prodlužuje na místě příkaz
+  `t3 lazurio lease-extend [--base-dir <dir>] --lease-id <id> --expires-at <ISO-UTC> [--json]`,
+  který přijme jen budoucí UTC timestamp nejvýš `300s` po `now` (rozhodnutí 0252), posune
+  `auth_sessions.expires_at` vpřed pouze u živých sezení (`revoked_at IS NULL AND expires_at > now`)
+  se stejným subjectem a nikdy neoživí odvolané ani vypršelé sezení ani nezkrátí delší platnost;
+  živé WebSockety sledující `SessionStore.awaitInvalidation` při prodloužení zůstanou připojené
+  a po zastavení prodlužování se samy zavřou při dosažení `auth_sessions.expires_at` i bez volání
+  `revoke`. `t3 lazurio capabilities` uvádí `"operatorPairing": true`, `"nativeLeaseBinding": true`
+  a `"nativeLeaseExtend": true`; podle nich Launchpad pozná T3, které příkaz, vazbu na lease
+  i omezené prodlužování má.
 - **Desktop a mobil.** Na Environmentu v tailnetu si člověk pro desktopovou
   a mobilní aplikaci vytvoří párovací odkaz v Settings → Connections,
   s rozsahy nejvýš těmi, které má jeho sezení.
