@@ -604,7 +604,9 @@ describe("t3 lazurio", () => {
     () =>
       Effect.gen(function* () {
         const baseDir = makeBaseDir();
-        const baseTimeMs = Date.UTC(2026, 11, 7, 22, 0, 0, 0);
+        // Anchor simulated clock ahead of wall time so SQLite's `MAX(writeNowMs, unixepoch('now'))`
+        // tracks the deterministic TestClock during extend assertions.
+        const baseTimeMs = Date.UTC(2099, 0, 1, 0, 0, 0, 0);
         yield* TestClock.setTime(baseTimeMs);
 
         const leaseId = "lease_abs_cli_0123456789abcdef";
@@ -750,7 +752,9 @@ describe("t3 lazurio", () => {
     () =>
       Effect.gen(function* () {
         const baseDir = makeBaseDir();
-        const baseTimeMs = Date.UTC(2026, 11, 7, 22, 0, 0, 0);
+        // Anchor simulated clock ahead of wall time so SQLite's `MAX(writeNowMs, unixepoch('now'))`
+        // tracks the deterministic TestClock during extend assertions.
+        const baseTimeMs = Date.UTC(2099, 0, 1, 0, 0, 0, 0);
         yield* TestClock.setTime(baseTimeMs);
 
         const leaseA = "lease_ext_a_0123456789abcdef";

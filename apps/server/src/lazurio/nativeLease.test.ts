@@ -673,7 +673,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         Effect.gen(function* () {
           const auth = yield* EnvironmentAuth.EnvironmentAuth;
           const sessions = yield* SessionStore.SessionStore;
-          const baseTimeMs = Date.UTC(2026, 11, 7, 22, 0, 0, 0);
+          // Anchor TestClock ahead of real wall clock so SQLite execution-time `unixepoch('now')`
+          // does not override the deterministic TestClock timeline in this unit test.
+          const baseTimeMs = Date.UTC(2099, 0, 1, 0, 0, 0, 0);
           yield* TestClock.setTime(baseTimeMs);
 
           const leaseSubject = `${NATIVE_LEASE_SUBJECT_PREFIX}${VALID_LEASE_ID}`;
@@ -970,6 +972,82 @@ it.live(
 
         expect(interceptedUpdates).toBe(1);
         expect(elapsedMs).toBeGreaterThanOrEqual(1_300);
+        expect(result.matched).toBe(0);
+        expect(result.extended).toBe(0);
+
+        const checkDb = new NodeSqlite.DatabaseSync(dbPath);
+        try {
+          const row = checkDb
+            .prepare("SELECT expires_at FROM auth_sessions WHERE session_id = ?")
+            .get(sessionId) as { expires_at: string } | undefined;
+          expect(row).toBeDefined();
+          expect(Date.parse(row!.expires_at)).toBe(initialExpiresAtMs);
+        } finally {
+          checkDb.close();
+        }
+      } finally {
+        yield* fs.remove(tempDir, { recursive: true, force: true }).pipe(Effect.ignore);
+      }
+    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.live(
+  "does not revive a session even when Clock.currentTimeMillis returns a stale timestamp 500ms behind SQLite wall clock",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const tempDir = yield* fs.makeTempDirectory({ prefix: "t3-native-lease-stale-clock-" });
+      const dbPath = path.join(tempDir, "state.sqlite");
+      try {
+        const dbLayer = EnvironmentAuth.layer.pipe(
+          Layer.provide(ManagedPolicy.layerTest()),
+          Layer.provideMerge(SqlitePersistence.layerFromPath(dbPath)),
+          Layer.provideMerge(ServerSecretStore.layer),
+          Layer.provideMerge(ServerEnvironment.layerIdentity),
+          Layer.provide(layerServerConfig()),
+        );
+
+        const nowMs = yield* Clock.currentTimeMillis;
+        // Session expires in 300ms on real wall clock.
+        const initialExpiresAtMs = nowMs + 300;
+        const targetExpiresAtMs = nowMs + 60_000;
+        const leaseSubject = `${NATIVE_LEASE_SUBJECT_PREFIX}${VALID_LEASE_ID}`;
+
+        const sessionId = yield* Effect.gen(function* () {
+          const sessions = yield* SessionStore.SessionStore;
+          const issued = yield* sessions.issue({
+            subject: leaseSubject,
+            method: "dpop-access-token",
+            proofKeyThumbprint: "k-stale-clock",
+            ttl: Duration.millis(300),
+            renewalWindow: Duration.millis(300),
+            sessionExpiresAt: Option.getOrThrow(DateTime.make(initialExpiresAtMs)),
+          });
+          return issued.sessionId;
+        }).pipe(Effect.provide(dbLayer));
+
+        // Wait 500ms past the 300ms expiry on real wall clock, then invoke
+        // `extendNativeLeaseSessions` with a Clock pinned to the pre-expiry `nowMs` (modeling an
+        // arbitrary pause immediately after `writeNow` is sampled before SQLite runs).
+        // oxlint-disable-next-line t3code/no-real-time-wait-in-tests -- advances real SQLite wall clock past the 300ms expiry while the Effect Clock stays pinned to pre-expiry `nowMs`.
+        yield* Effect.sleep(Duration.millis(500));
+
+        const result = yield* Effect.gen(function* () {
+          yield* TestClock.setTime(nowMs);
+          return yield* extendNativeLeaseSessions({
+            leaseId: VALID_LEASE_ID,
+            expiresAt: Option.getOrThrow(DateTime.make(targetExpiresAtMs)),
+          });
+        }).pipe(
+          Effect.provide(
+            Layer.merge(
+              SqlitePersistence.layerFromPath(dbPath).pipe(Layer.provide(layerServerConfig())),
+              TestClock.layer(),
+            ),
+          ),
+        );
+
         expect(result.matched).toBe(0);
         expect(result.extended).toBe(0);
 

@@ -729,7 +729,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("SessionStore.lay
     () =>
       Effect.gen(function* () {
         const sessions = yield* SessionStore.SessionStore;
-        const baseTimeMs = Date.UTC(2026, 11, 7, 22, 0, 0, 0);
+        // Anchor TestClock ahead of real wall clock so SQLite execution-time `unixepoch('now')`
+        // does not override the deterministic TestClock timeline in this unit test.
+        const baseTimeMs = Date.UTC(2099, 0, 1, 0, 0, 0, 0);
         yield* TestClock.setTime(baseTimeMs);
 
         const leaseId = "lease_0123456789abcdef_extensible";
@@ -808,7 +810,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("SessionStore.lay
     () =>
       Effect.gen(function* () {
         const sessions = yield* SessionStore.SessionStore;
-        const baseTimeMs = Date.UTC(2026, 11, 7, 22, 0, 0, 0);
+        // Anchor TestClock ahead of real wall clock so SQLite execution-time `unixepoch('now')`
+        // does not override the deterministic TestClock timeline in this unit test.
+        const baseTimeMs = Date.UTC(2099, 0, 1, 0, 0, 0, 0);
         yield* TestClock.setTime(baseTimeMs);
 
         const initialDeadlineMs = baseTimeMs + 240 * 1_000;
