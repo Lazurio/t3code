@@ -1,7 +1,7 @@
 /**
  * Lazurio overlay (root decision 0210, plan DEV-6676): `GET /api/lazurio/buddy/days?tz=<zone>`
  * lists the local days of the person's messages to Buddy that the conversation shows, newest first,
- * each with its first message and first line, for the day pane. 404 outside Buddy's T3 Code.
+ * each with its first message and first line, for the day pane. 404 on a server without Buddy's folder.
  */
 import {
   AuthOrchestrationReadScope,
@@ -68,7 +68,8 @@ type DayMessage = Pick<
 
 /**
  * The messages the conversation shows grouped by local day in `timeZone`, newest day first:
- * without Delegace's wake (actingSenderVisibility.ts), so a day's first message is one the jump finds.
+ * without an agent's message the record has not answered for (actingSenderVisibility.ts), so a
+ * day's first message is one the jump finds.
  */
 export function buddyDaysOf(
   messages: ReadonlyArray<DayMessage>,

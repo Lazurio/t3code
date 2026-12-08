@@ -109,7 +109,7 @@ const isClientDeviceType = Schema.is(ClientDeviceType);
 
 /**
  * Run a client socket's dispatch as its client, read from the socket's connection params. A
- * session acting as Buddy or Delegace is not the person typing, so its dispatch has none.
+ * session acting as Buddy is not the person typing, so its dispatch has none.
  */
 export const fromClient =
   (

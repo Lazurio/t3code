@@ -1,7 +1,7 @@
 /**
  * Lazurio overlay (root decision 0210, plan DEV-6676): the page Buddy is asked from, a chip above
  * the composer the person can remove. While it is there, a message carries the page as a record of
- * kind `lazurio-page` with a reference in its text, which Buddy's T3 Code sends Hermes as a Czech
+ * kind `lazurio-page` with a reference in its text, which the server gives the provider as a Czech
  * block (apps/server/src/lazurio/buddyPrompt.ts reads exactly this payload). Pure: no DOM.
  */
 import type { OrchestrationMessageContext, UnknownContextRecord } from "@t3tools/contracts";

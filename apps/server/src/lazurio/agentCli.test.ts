@@ -1985,8 +1985,7 @@ describe("t3 queue and t3 thread fork", () => {
 });
 
 // Root decision 0210, evening addendum, point 5: what Buddy sends or decides through these commands
-// shows „Buddy za <user>“, and Delegace's wake in Buddy's thread is hidden. A command acts as one
-// only when its environment says so; the server reads it from the session, never from the words.
+// shows „Buddy za <user>“. A command acts as Buddy only when its environment says so; the server reads it from the session, never from the words.
 const buddy: ActingSender = { kind: "buddy", for: "Alena", forAccusative: "Alenu" };
 const ambientEnvironment = Object.fromEntries(
   Object.entries(process.env).flatMap(([name, value]) =>
@@ -2006,7 +2005,8 @@ const asBuddy = withEnvironment({
   T3CODE_ACTING_FOR: "Alena",
   T3CODE_ACTING_FOR_ACCUSATIVE: "Alenu",
 });
-const asDelegace = withEnvironment({ T3CODE_ACTING_SENDER: "delegace" });
+const buddyForBob: ActingSender = { kind: "buddy", for: "Bob" };
+const asBuddyForBob = withEnvironment({ T3CODE_ACTING_SENDER: "buddy", T3CODE_ACTING_FOR: "Bob" });
 
 /** The thread's record as the web reads it: the overlay's route, with a reader's session. */
 const actingSendersOf = (origin: string, threadId: string) =>
@@ -2036,7 +2036,7 @@ describe("an acting sender", () => {
           { T3CODE_ACTING_SENDER: "buddy" },
           { T3CODE_ACTING_SENDER: "buddy", T3CODE_ACTING_FOR: "Alena\nAdmin" },
           { T3CODE_ACTING_SENDER: "buddy", T3CODE_ACTING_FOR: "M".repeat(65) },
-          { T3CODE_ACTING_SENDER: "delegace", T3CODE_ACTING_FOR: "Alena" },
+          { T3CODE_ACTING_SENDER: "delegace" },
         ];
         for (const env of cases)
           for (const args of [
@@ -2082,7 +2082,7 @@ describe("an acting sender", () => {
               "respond",
               "request-question",
               "--answer",
-              "Delegace",
+              "Buddy for Alena",
               "--base-dir",
               baseDir,
               "--json",
@@ -2105,103 +2105,101 @@ describe("an acting sender", () => {
     }).pipe(Effect.provide(TestConsole.layer)),
   );
 
-  it.effect(
-    "marks Buddy's launch, message, answer and decisions, and Delegace's wake, in the thread",
-    () =>
-      Effect.gen(function* () {
-        const baseDir = makeBaseDir();
-        const world = makeWorld();
-        withPendingRequests(world);
-        world.shells.set("thread-full", threadShell("thread-full"));
-        yield* withLiveServer(baseDir, world, (origin) =>
-          Effect.gen(function* () {
-            const launched = yield* printedJson(
-              run([
-                "thread",
-                "launch",
-                "Fix the build",
-                "--title",
-                "Build",
-                "--project",
-                "web-app",
-                "--base-dir",
-                baseDir,
-                "--json",
-              ]),
-            ).pipe(asBuddy);
-            assert.strictEqual(launched.exit._tag, "Success");
-            yield* printedJson(
-              run(["thread", "send", "thread-full", "Continue", "--base-dir", baseDir, "--json"]),
-            ).pipe(asBuddy);
-            yield* printedJson(
-              run([
-                "request",
-                "respond",
-                "request-question",
-                "--answer",
-                "Yes",
-                "--base-dir",
-                baseDir,
-                "--json",
-              ]),
-            ).pipe(asBuddy);
-            yield* printedJson(
-              run(["request", "approve", "request-approval", "--base-dir", baseDir, "--json"]),
-            ).pipe(asBuddy);
-            yield* printedJson(
-              run(["request", "deny", "request-approval", "--base-dir", baseDir, "--json"]),
-            ).pipe(asBuddy);
-            // Delegace's wake waits for its own turn behind a running one.
-            const woken = yield* printedJson(
-              run([
-                "thread",
-                "send",
-                "thread-full",
-                "Delegace wake-1: DONE",
-                "--mode",
-                "queue",
-                "--base-dir",
-                baseDir,
-                "--json",
-              ]),
-            ).pipe(asDelegace);
-            assert.strictEqual(woken.exit._tag, "Success");
-            // The person, on the same thread.
-            yield* printedJson(
-              run(["thread", "send", "thread-full", "Thanks", "--base-dir", baseDir, "--json"]),
-            );
+  it.effect("marks Buddy's launch, messages, answer and decisions in the thread", () =>
+    Effect.gen(function* () {
+      const baseDir = makeBaseDir();
+      const world = makeWorld();
+      withPendingRequests(world);
+      world.shells.set("thread-full", threadShell("thread-full"));
+      yield* withLiveServer(baseDir, world, (origin) =>
+        Effect.gen(function* () {
+          const launched = yield* printedJson(
+            run([
+              "thread",
+              "launch",
+              "Fix the build",
+              "--title",
+              "Build",
+              "--project",
+              "web-app",
+              "--base-dir",
+              baseDir,
+              "--json",
+            ]),
+          ).pipe(asBuddy);
+          assert.strictEqual(launched.exit._tag, "Success");
+          yield* printedJson(
+            run(["thread", "send", "thread-full", "Continue", "--base-dir", baseDir, "--json"]),
+          ).pipe(asBuddy);
+          yield* printedJson(
+            run([
+              "request",
+              "respond",
+              "request-question",
+              "--answer",
+              "Yes",
+              "--base-dir",
+              baseDir,
+              "--json",
+            ]),
+          ).pipe(asBuddy);
+          yield* printedJson(
+            run(["request", "approve", "request-approval", "--base-dir", baseDir, "--json"]),
+          ).pipe(asBuddy);
+          yield* printedJson(
+            run(["request", "deny", "request-approval", "--base-dir", baseDir, "--json"]),
+          ).pipe(asBuddy);
+          // Buddy for another person queues behind a running turn.
+          const queued = yield* printedJson(
+            run([
+              "thread",
+              "send",
+              "thread-full",
+              "Next: the release notes",
+              "--mode",
+              "queue",
+              "--base-dir",
+              baseDir,
+              "--json",
+            ]),
+          ).pipe(asBuddyForBob);
+          assert.strictEqual(queued.exit._tag, "Success");
+          // The person, on the same thread.
+          yield* printedJson(
+            run(["thread", "send", "thread-full", "Thanks", "--base-dir", baseDir, "--json"]),
+          );
 
-            // Both sessions of each command carry the claim to the server.
-            assert.deepStrictEqual(
-              world.sends.map((send) => send.scope.client?.actingSender),
-              [buddy, { kind: "delegace" }, undefined],
-            );
-            assert.deepStrictEqual(world.dispatchedAs, [buddy, buddy]);
-            assert.deepStrictEqual(world.ownerDispatchedAs, [buddy, buddy]);
+          // Both sessions of each command carry the claim to the server.
+          assert.deepStrictEqual(
+            world.sends.map((send) => send.scope.client?.actingSender),
+            [buddy, buddyForBob, undefined],
+          );
+          assert.deepStrictEqual(world.dispatchedAs, [buddy, buddy]);
+          assert.deepStrictEqual(world.ownerDispatchedAs, [buddy, buddy]);
 
-            assert.deepStrictEqual(yield* actingSendersOf(origin, "thread-launched"), {
-              messages: [{ messageId: "message-launched-1", sender: buddy }],
-              requests: [],
-            });
-            assert.deepStrictEqual(yield* actingSendersOf(origin, "thread-full"), {
-              messages: [
-                { messageId: "message-1", sender: buddy },
-                { messageId: "message-2", sender: { kind: "delegace" } },
-              ],
-              requests: [],
-            });
-            assert.deepStrictEqual(yield* actingSendersOf(origin, "thread-question"), {
-              messages: [],
-              requests: [{ requestId: "request-question", sender: buddy }],
-            });
-            assert.deepStrictEqual(yield* actingSendersOf(origin, "thread-approval"), {
-              messages: [],
-              requests: [{ requestId: "request-approval", sender: buddy }],
-            });
-            assert.deepStrictEqual(yield* agentCliSessions, []);
-          }),
-        );
-      }).pipe(Effect.provide(TestConsole.layer)),
+          assert.deepStrictEqual(yield* actingSendersOf(origin, "thread-launched"), {
+            messages: [{ messageId: "message-launched-1", sender: buddy }],
+            requests: [],
+          });
+          assert.deepStrictEqual(yield* actingSendersOf(origin, "thread-full"), {
+            messages: [
+              { messageId: "message-1", sender: buddy },
+              { messageId: "message-2", sender: buddyForBob },
+            ],
+            requests: [],
+          });
+          assert.deepStrictEqual(yield* actingSendersOf(origin, "thread-question"), {
+            messages: [],
+            requests: [{ requestId: "request-question", sender: buddy }],
+          });
+          assert.deepStrictEqual(yield* actingSendersOf(origin, "thread-approval"), {
+            messages: [],
+            requests: [{ requestId: "request-approval", sender: buddy }],
+          });
+          assert.deepStrictEqual(yield* agentCliSessions, []);
+        }),
+      );
+    }).pipe(Effect.provide(TestConsole.layer)),
   );
 });
 
@@ -2512,6 +2510,9 @@ const realSending = Layer.mergeAll(
   Layer.mock(RemoteDelegation.RemoteDelegation)({}),
 ).pipe(Layer.provideMerge(ServerSettingsService.layerTest()), Layer.orDie);
 
+/** A command acting as Buddy for the person, as Buddy's own environment names him. */
+const BUDDY_ENVIRONMENT = { T3CODE_ACTING_SENDER: "buddy", T3CODE_ACTING_FOR: "Alena" };
+
 const sendArgs = (baseDir: string, threadId: string, message: string, key: string) => [
   "thread",
   "send",
@@ -2537,7 +2538,7 @@ describe("t3 thread send --idempotency-key", () => {
         Effect.gen(function* () {
           const send = (threadId: string, environment: Record<string, string> = {}) =>
             printedJson(
-              run(sendArgs(baseDir, threadId, "Delegace wake-1: HOTOVO", "wake-1")).pipe(
+              run(sendArgs(baseDir, threadId, "Wake-1: HOTOVO", "wake-1")).pipe(
                 Effect.provideService(HostProcess.Environment, environment),
               ),
             ).pipe(
@@ -2545,11 +2546,11 @@ describe("t3 thread send --idempotency-key", () => {
                 Effect.sync(() => assert.strictEqual(sent.exit._tag, "Success")),
               ),
             );
-          // Delegace's retry after a crash: a second command with the same key and the same sender.
-          yield* send("thread-buddy", { T3CODE_ACTING_SENDER: "delegace" });
-          yield* send("thread-buddy", { T3CODE_ACTING_SENDER: "delegace" });
+          // A retry after a crash: a second command with the same key and the same sender.
+          yield* send("thread-buddy", BUDDY_ENVIRONMENT);
+          yield* send("thread-buddy", BUDDY_ENVIRONMENT);
           // The same key for another thread, and from another sender.
-          yield* send("thread-other", { T3CODE_ACTING_SENDER: "delegace" });
+          yield* send("thread-other", BUDDY_ENVIRONMENT);
           yield* send("thread-buddy");
           const keys = world.sends.map((sent) => sent.input.clientRequestId ?? "");
           for (const key of keys) assert.match(key, /^lazurio-send:[0-9a-f]{64}$/);
@@ -2639,9 +2640,7 @@ describe("t3 thread send --idempotency-key", () => {
         const refusedKey = yield* agentCliSendKey({
           threadId: "thread-refused",
           key: "wake-9",
-        }).pipe(
-          Effect.provideService(HostProcess.Environment, { T3CODE_ACTING_SENDER: "delegace" }),
-        );
+        }).pipe(Effect.provideService(HostProcess.Environment, BUDDY_ENVIRONMENT));
         yield* (yield* OrchestrationCommandReceiptRepository)
           .upsert({
             commandId: CommandId.make(agentCliSendIds(refusedKey).commandId),
@@ -2655,16 +2654,16 @@ describe("t3 thread send --idempotency-key", () => {
           })
           .pipe(Effect.orDie);
         const sends: ReadonlyArray<readonly [thread: string, text: string, key: string]> = [
-          ["thread-buddy", "Delegace: úkol doběhl", "wake-7"],
-          ["thread-buddy", "Delegace: úkol doběhl", "wake-7"],
-          ["thread-other", "Delegace: úkol doběhl", "wake-7"],
-          ["thread-buddy", "Delegace: jiný text", "wake-7"],
-          ["thread-refused", "Delegace: úkol doběhl", "wake-9"],
-          ["thread-missing", "Delegace: úkol doběhl", "wake-10"],
+          ["thread-buddy", "Úkol doběhl", "wake-7"],
+          ["thread-buddy", "Úkol doběhl", "wake-7"],
+          ["thread-other", "Úkol doběhl", "wake-7"],
+          ["thread-buddy", "Jiný text", "wake-7"],
+          ["thread-refused", "Úkol doběhl", "wake-9"],
+          ["thread-missing", "Úkol doběhl", "wake-10"],
           // T3 trims what its tool gets, so a file's newline or spaces around the same text are
           // the same message.
-          ["thread-spaces", "Delegace: s mezerami\n", "wake-11"],
-          ["thread-spaces", "  Delegace: s mezerami", "wake-11"],
+          ["thread-spaces", "S mezerami\n", "wake-11"],
+          ["thread-spaces", "  S mezerami", "wake-11"],
         ];
         const sendAll = (batch: typeof sends) =>
           Effect.forEach(
@@ -2672,9 +2671,7 @@ describe("t3 thread send --idempotency-key", () => {
             ([threadId, text, key]) =>
               printedJson(
                 run(sendArgs(baseDir, threadId, text, key)).pipe(
-                  Effect.provideService(HostProcess.Environment, {
-                    T3CODE_ACTING_SENDER: "delegace",
-                  }),
+                  Effect.provideService(HostProcess.Environment, BUDDY_ENVIRONMENT),
                 ),
               ),
             { concurrency: 1 },
@@ -2697,13 +2694,8 @@ describe("t3 thread send --idempotency-key", () => {
               const archivedRepeat = yield* sendAll([sends[0]!]);
               // With --wait too: a repeat T3 can no longer replay has no run to wait for.
               const archivedWait = yield* printedJson(
-                run([
-                  ...sendArgs(baseDir, "thread-buddy", "Delegace: úkol doběhl", "wake-7"),
-                  "--wait",
-                ]).pipe(
-                  Effect.provideService(HostProcess.Environment, {
-                    T3CODE_ACTING_SENDER: "delegace",
-                  }),
+                run([...sendArgs(baseDir, "thread-buddy", "Úkol doběhl", "wake-7"), "--wait"]).pipe(
+                  Effect.provideService(HostProcess.Environment, BUDDY_ENVIRONMENT),
                 ),
               );
               return [...results, ...archivedRepeat, archivedWait];
@@ -2760,13 +2752,13 @@ describe("t3 thread send --idempotency-key", () => {
             message.createdBy,
             message.creationSource,
           ]),
-          [["Delegace: úkol doběhl", "agent", "mcp"]],
+          [["Úkol doběhl", "agent", "mcp"]],
         );
         assert.strictEqual((yield* messagesOf("thread-other")).length, 1);
         assert.strictEqual((yield* messagesOf("thread-refused")).length, 0);
         assert.deepStrictEqual(
           (yield* messagesOf("thread-spaces")).map((message) => message.text),
-          ["Delegace: s mezerami"],
+          ["S mezerami"],
         );
       }).pipe(Effect.provide(layerBuddyServer), Effect.scoped, Effect.provide(TestConsole.layer));
     },

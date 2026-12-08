@@ -1,8 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - Mock provider testkit reads files on disk.
 /**
  * Production V2 server testkit for Lazurio overlay integration tests (agent CLI idempotency,
- * acting senders, Buddy GEN4 thread tests). Runs over real ProviderInstanceRegistryHydration
- * without any dead GEN3 Hermes ACP wrapper.
+ * acting senders, Buddy's thread tests). Runs over real ProviderInstanceRegistryHydration.
  */
 import * as NodePath from "node:path";
 

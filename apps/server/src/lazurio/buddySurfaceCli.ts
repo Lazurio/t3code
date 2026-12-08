@@ -30,7 +30,7 @@ const decodeRefusal = Schema.decodeUnknownOption(
 
 const threadCommand = Command.make("thread", agentCommandFlags).pipe(
   Command.withDescription(
-    "Print Buddy's one thread in Buddy's T3 Code, made the first time anyone asks.",
+    "Print Buddy's one thread on this server, made the first time anyone asks.",
   ),
   Command.withHandler((flags) =>
     runAgentCommand(
@@ -191,6 +191,6 @@ const signalCommand = Command.make("signal", {
 );
 
 export const buddyCommand = Command.make("buddy").pipe(
-  Command.withDescription("Buddy's T3 Code."),
+  Command.withDescription("Buddy's thread and signal."),
   Command.withSubcommands([threadCommand, signalCommand]),
 );

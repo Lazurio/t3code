@@ -95,7 +95,7 @@ describe("T3's terminal drawer under Buddy's conversation", () => {
     expect(selectThreadTerminalUiState(terminalUiStateByThreadKey, THREAD).terminalOpen).toBe(true);
   });
 
-  it("opens with the same state outside Buddy's T3 Code", async () => {
+  it("opens with the same state outside Buddy's window", async () => {
     using _terminal = openTerminal();
     await using screen = await render(<ChatDrawers buddy={false} />);
     await expect.element(screen.getByRole("region", { name: "Terminal" })).toBeInTheDocument();

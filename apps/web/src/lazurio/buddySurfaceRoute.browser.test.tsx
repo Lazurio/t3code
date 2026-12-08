@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 const BUDDY_ENVIRONMENT = "environment-buddy";
 
-// Buddy's T3 Code serves the page. The chat layout's thread view stands in for ChatView, and
+// Buddy's window serves the page. The chat layout's thread view stands in for ChatView, and
 // records which threads it was asked to show.
 const shown = vi.hoisted(() => ({ threads: [] as string[] }));
 vi.mock(import("~/state/environments"), async (original) => ({
@@ -79,7 +79,7 @@ async function openAt(path: string) {
   return { screen, router };
 }
 
-describe("a thread's address in Buddy's T3 Code", () => {
+describe("a thread's address in Buddy's window", () => {
   it("leads from another thread of Buddy's Environment to Buddy's thread, never showing it", async () => {
     const { fetch, fetchStub } = setup();
     using _fetch = fetchStub;

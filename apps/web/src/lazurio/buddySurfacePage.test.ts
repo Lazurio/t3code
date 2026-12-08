@@ -20,7 +20,7 @@ const encodeContext = Schema.encodeUnknownSync(OrchestrationMessageContext);
 const decodeContext = Schema.decodeUnknownSync(OrchestrationMessageContext);
 
 describe("the page Buddy is asked from", () => {
-  it("is one record per page, with the facts Buddy's T3 Code reads", () => {
+  it("is one record per page, with the facts the server reads", () => {
     const record = pageRecordOf(context());
     expect(record).toMatchObject({
       version: 1,

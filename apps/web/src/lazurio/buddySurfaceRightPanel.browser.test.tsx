@@ -107,7 +107,7 @@ describe("T3's right panel beside Buddy's conversation", () => {
     expect(selectThreadRightPanelState(byThreadKey, THREAD).isOpen).toBe(true);
   });
 
-  it("opens with the same state outside Buddy's T3 Code", async () => {
+  it("opens with the same state outside Buddy's window", async () => {
     using _panel = openPanel();
     await using screen = await render(<ChatPanel buddy={false} />);
     await expect.element(screen.getByText("Files", { exact: true })).toBeVisible();

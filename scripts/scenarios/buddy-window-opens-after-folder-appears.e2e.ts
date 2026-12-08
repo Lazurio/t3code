@@ -1,6 +1,6 @@
 // Lazurio overlay (LazurioPlatform#1179): a managed Environment whose Buddy folder appears only
-// after its server started, as on a move from Buddy GEN3 to GEN4. It runs on its own dev stack,
-// since the managed Folder would change every other scenario's server.
+// after its server started. It runs on its own dev stack, since the managed Folder would change
+// every other scenario's server.
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";

@@ -180,7 +180,7 @@ describe("a reading that fails", () => {
           ),
           Effect.provideService(HostProcess.Environment, environment),
         );
-      // The shared server (GEN4): its projects cannot be read; Buddy's project is not there yet.
+      // The shared server: its projects cannot be read; Buddy's project is not there yet.
       assert.deepStrictEqual(yield* read({}, { list: () => failing }, {}, true), {
         kind: "absent",
         error: "unavailable",

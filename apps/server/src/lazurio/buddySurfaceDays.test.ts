@@ -12,7 +12,7 @@ const message = (id: string, iso: string, text: string) => ({
   createdBy: "user" as const,
   creationSource: "web" as const,
 });
-/** A message an agent sent from outside any thread, as Delegace sends its wake. */
+/** A message an agent sent from outside any thread, as Buddy sends through `t3 thread send`. */
 const agentMessage = (id: string, iso: string, text: string) => ({
   ...message(id, iso, text),
   createdBy: "agent" as const,
@@ -58,28 +58,27 @@ describe("the days of Buddy's conversation", () => {
     );
   });
 
-  it("leave out Delegace's wake: a day opens with the person's first message, a wake-only day is none", () => {
+  it("count an agent's message once the record has answered for it", () => {
     const messages = [
-      agentMessage("wake-1", "2026-10-21T07:00:00.000Z", "Delegace: úkol 4711 doběhl."),
       message("m1", "2026-10-21T08:00:00.000Z", "Díky, co z toho plyne?"),
       agentMessage("buddy-1", "2026-10-21T09:00:00.000Z", "Napsal jsem Aleně."),
-      agentMessage("wake-2", "2026-10-22T07:00:00.000Z", "Delegace: úkol 4712 doběhl."),
+      agentMessage("buddy-2", "2026-10-22T07:00:00.000Z", "Úkol 4712 doběhl."),
     ];
     const record = {
       at: Date.parse("2026-10-23T00:00:00.000Z"),
       senders: new Map([
-        ["message:wake-1", { kind: "delegace" }],
         ["message:buddy-1", { kind: "buddy" }],
-        ["message:wake-2", { kind: "delegace" }],
+        ["message:buddy-2", { kind: "buddy" }],
       ]),
     };
     assert.deepStrictEqual(buddyDaysOf(messages, "UTC", record), [
+      { day: "2026-10-22", firstMessageId: "buddy-2", preview: "Úkol 4712 doběhl.", messages: 1 },
       { day: "2026-10-21", firstMessageId: "m1", preview: "Díky, co z toho plyne?", messages: 2 },
     ]);
   });
 
   it("leave out an agent's message the record has not answered yet, as the timeline holds it back", () => {
-    const messages = [agentMessage("late", "2026-10-22T07:00:00.000Z", "Delegace: hotovo.")];
+    const messages = [agentMessage("late", "2026-10-22T07:00:00.000Z", "Hotovo.")];
     const before = { at: Date.parse("2026-10-22T06:59:00.000Z"), senders: new Map() };
     assert.deepStrictEqual(buddyDaysOf(messages, "UTC", before), []);
     // Without a record every message shows, as the web shows it then.

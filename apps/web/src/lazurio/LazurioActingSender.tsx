@@ -1,6 +1,6 @@
 /**
  * Lazurio overlay (root decision 0210, evening addendum, point 5): who acted in a thread
- * (actingSender.ts) in the timeline's three places: rows without Delegace's wake, „Buddy za <user>“
+ * (actingSender.ts) in the timeline's three places: rows that wait for the record, „Buddy za <user>“
  * on an agent's folded message, and the same mark beside a request Buddy decided. Only for threads
  * of the Environment that serves the page; elsewhere everything shows as upstream shows it.
  */
@@ -54,8 +54,8 @@ const userMessageOf = (row: MessagesTimelineRow): ActingSenderMessage | undefine
   row.kind === "message" && row.message.role === "user" ? row.message : undefined;
 
 /**
- * The timeline's rows without Delegace's wakes, and without an agent's message the server has not
- * answered for yet (ACTING_SENDER_WAIT_MS at most). The rows around them stay as they are.
+ * The timeline's rows without an agent's message the server has not answered for yet
+ * (ACTING_SENDER_WAIT_MS at most). The rows around them stay as they are.
  */
 export function useLazurioActingSenderRows(
   rows: MessagesTimelineRow[],
@@ -90,7 +90,7 @@ export function LazurioActingSenderLabel(props: {
     Date.parse(props.message.createdAt),
   );
   const czech = usePrefersCzech();
-  return typeof sender === "object" && sender?.kind === "buddy" ? (
+  return typeof sender === "object" && sender !== null ? (
     <span data-acting-sender={sender.kind}>{actingSenderLabel(sender, czech)}</span>
   ) : (
     props.children
@@ -130,7 +130,7 @@ function DecidedRequestMark(props: {
     props.decidedAt,
   );
   const czech = usePrefersCzech();
-  return typeof sender === "object" && sender?.kind === "buddy" ? (
+  return typeof sender === "object" && sender !== null ? (
     <span className="shrink-0 text-2xs text-muted-foreground/70" data-acting-sender={sender.kind}>
       {actingSenderLabel(sender, czech)}
     </span>

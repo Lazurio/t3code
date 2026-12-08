@@ -16,8 +16,8 @@ export interface MessageSenderFields {
 }
 
 /**
- * The key of a message Buddy or Delegace could have sent: a user message an agent sent from outside
- * any thread, not an automation's or T3's own. Every other message is never theirs.
+ * The key of a message Buddy could have sent: a user message an agent sent from outside any
+ * thread, not an automation's or T3's own. Every other message is never his.
  * @public
  */
 export const actingSenderMessageKey = (message: MessageSenderFields): string | null =>
@@ -46,12 +46,12 @@ export const actingSenderInRecord = <Sender>(
 ): Sender | null | "pending" => record.senders.get(key) ?? (time < record.at ? null : "pending");
 
 /**
- * Whether the thread hides the message: Delegace's wake always, any other until it is answered.
+ * Whether the thread hides the message: an agent's message until the record answers for it.
  * @public
  */
 export const hidesActingSenderState = (
   state: { readonly kind: string } | null | "pending" | "unavailable",
-): boolean => state === "pending" || (typeof state === "object" && state?.kind === "delegace");
+): boolean => state === "pending";
 
 /**
  * Whether the person sees a message sent at `time` (epoch ms), by the record; with no record (an

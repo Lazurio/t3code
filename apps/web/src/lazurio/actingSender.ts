@@ -1,8 +1,8 @@
 /**
  * Lazurio overlay (root decision 0210, evening addendum, point 5): what Buddy writes or decides
- * shows „Buddy za <user>“ and Delegace's wake in Buddy's thread is not shown. The web reads the
- * server's record (`/api/lazurio/acting-senders`); an agent's message waits for an answer so a wake
- * never flashes, and without one (ACTING_SENDER_WAIT_MS) it shows as upstream shows it.
+ * shows „Buddy za <user>“. The web reads the server's record (`/api/lazurio/acting-senders`); an
+ * agent's message waits for an answer so it never flashes without its mark, and without one
+ * (ACTING_SENDER_WAIT_MS) it shows as upstream shows it.
  */
 import type * as DateTime from "effect/DateTime";
 
@@ -18,15 +18,15 @@ const ACTING_SENDERS_ROUTE = "/api/lazurio/acting-senders";
 /** How long an agent's message waits for the answer before it shows as upstream shows it. */
 export const ACTING_SENDER_WAIT_MS = 5_000;
 
-export type ActingSender =
-  | { readonly kind: "buddy"; readonly for: string; readonly forAccusative?: string }
-  | { readonly kind: "delegace" };
+export interface ActingSender {
+  readonly kind: "buddy";
+  readonly for: string;
+  readonly forAccusative?: string;
+}
 
 /** What Buddy's mark says: „Buddy za Alenu“ in Czech, "Buddy for Alena" otherwise. */
-export const actingSenderLabel = (
-  sender: Extract<ActingSender, { readonly kind: "buddy" }>,
-  czech: boolean,
-): string => (czech ? `Buddy za ${sender.forAccusative ?? sender.for}` : `Buddy for ${sender.for}`);
+export const actingSenderLabel = (sender: ActingSender, czech: boolean): string =>
+  czech ? `Buddy za ${sender.forAccusative ?? sender.for}` : `Buddy for ${sender.for}`;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -41,7 +41,6 @@ const isName = (value: unknown): value is string =>
 
 const parseSender = (value: unknown): ActingSender | null => {
   if (!isRecord(value)) return null;
-  if (value.kind === "delegace") return { kind: "delegace" };
   if (value.kind !== "buddy" || !isName(value.for)) return null;
   if (value.forAccusative === undefined) return { kind: "buddy", for: value.for };
   return isName(value.forAccusative)

@@ -1,8 +1,8 @@
 /**
  * Lazurio overlay (root decision 0210, evening addendum, point 5): who a session acts as, a claim
  * signed into its token (`act` in SessionStore.ts) that no message can make. What Buddy does shows
- * „Buddy za <user>“ and Delegace's wake in Buddy's thread is hidden. The kinds are a closed set, as a
- * free label would let any session call itself the person; `forAccusative` is the name after „za“.
+ * „Buddy za <user>“. The kinds are a closed set, as a free label would let any session call itself
+ * the person; `forAccusative` is the name after „za“.
  */
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -22,14 +22,11 @@ const SenderName = Schema.String.check(
   isLabelLine,
 );
 
-export const ActingSender = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("buddy"),
-    for: SenderName,
-    forAccusative: Schema.optionalKey(SenderName),
-  }),
-  Schema.Struct({ kind: Schema.Literal("delegace") }),
-]);
+export const ActingSender = Schema.Struct({
+  kind: Schema.Literal("buddy"),
+  for: SenderName,
+  forAccusative: Schema.optionalKey(SenderName),
+});
 export type ActingSender = typeof ActingSender.Type;
 
 const decodeSender = Schema.decodeUnknownOption(ActingSender, { onExcessProperty: "error" });
@@ -49,8 +46,8 @@ const ActingSenderVariables = Config.all({
 
 /**
  * Who an agent command acts as, from its environment: `T3CODE_ACTING_SENDER=buddy` with
- * `T3CODE_ACTING_FOR` (and optionally `T3CODE_ACTING_FOR_ACCUSATIVE`), or `=delegace`. Unset (or
- * empty) it acts as the Environment's user; anything else is refused, so it never acts unmarked.
+ * `T3CODE_ACTING_FOR` (and optionally `T3CODE_ACTING_FOR_ACCUSATIVE`). Unset (or empty) it acts as
+ * the Environment's user; anything else is refused, so it never acts unmarked.
  */
 export const actingSenderFromEnvironment: Effect.Effect<
   Option.Option<ActingSender>,
@@ -73,14 +70,7 @@ export const actingSenderFromEnvironment: Effect.Effect<
       : Option.none();
   }
   const kind = variables.sender.value;
-  if (kind === "delegace") {
-    if (named)
-      return yield* refused(
-        "Delegace acts for no one by name: unset T3CODE_ACTING_FOR and T3CODE_ACTING_FOR_ACCUSATIVE.",
-      );
-    return Option.some({ kind: "delegace" } satisfies ActingSender);
-  }
-  if (kind !== "buddy") return yield* refused("T3CODE_ACTING_SENDER must be buddy or delegace.");
+  if (kind !== "buddy") return yield* refused("T3CODE_ACTING_SENDER must be buddy.");
   if (Option.isNone(variables.for))
     return yield* refused("T3CODE_ACTING_SENDER=buddy needs T3CODE_ACTING_FOR, the user's name.");
   const sender = decodeSender({

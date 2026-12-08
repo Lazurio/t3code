@@ -34,12 +34,11 @@ import type { ActingSender } from "./actingSender.ts";
 import * as ActingSenders from "./actingSenders.ts";
 import * as ActingSendersRoute from "./actingSendersRoute.ts";
 
-// Contract: Buddy's steps carry „Buddy za <user>“, Delegace's wake is recorded so the web hides it,
-// and the person's steps carry nothing; the mark comes only from the dispatching session. These
+// Contract: Buddy's steps carry „Buddy za <user>“ and the person's steps carry nothing; the mark comes only from the dispatching session. These
 // drive the orchestrator's decorator as T3 calls it, over a fake decider, and read the record.
 
 const buddy: ActingSender = { kind: "buddy", for: "Alena", forAccusative: "Alenu" };
-const delegace: ActingSender = { kind: "delegace" };
+const buddyForBob: ActingSender = { kind: "buddy", for: "Bob" };
 
 /** An MCP client's invocation scope, as McpOAuth builds it from the client's session. */
 const asMcpClient =
@@ -200,7 +199,7 @@ it.layer(layerUnderTest, { excludeTestServices: true })("an acting sender's mark
         ).pipe(asMcpClient());
         yield* dispatch(
           message(threadId, "web-claims", {
-            text: "Delegace",
+            text: "Buddy for Alena",
             createdBy: "user",
             creationSource: "web",
           }),
@@ -246,42 +245,40 @@ it.layer(layerUnderTest, { excludeTestServices: true })("an acting sender's mark
     }),
   );
 
-  it.effect(
-    "marks Buddy's message, answer and decisions and Delegace's wake, and never the person's own",
-    () =>
-      Effect.gen(function* () {
-        const threadId = ThreadId.make("thread-steps");
-        for (const id of ["question", "approve-by-buddy", "deny-by-buddy", "approve-by-user"])
-          decider.pending.add(id);
-        // Buddy through the agent CLI: `t3 thread launch` or `send` and `t3 request respond` over
-        // /mcp, `t3 request approve` and `deny` over the client surface.
-        yield* dispatch(message(threadId, "buddy-message")).pipe(asMcpClient(buddy));
-        yield* dispatch(respond(threadId, "question", "answers")).pipe(asMcpClient(buddy));
-        yield* dispatch(respond(threadId, "approve-by-buddy", "accept")).pipe(
-          asClientSurface({ actingSender: buddy }),
-        );
-        yield* dispatch(respond(threadId, "deny-by-buddy", "decline")).pipe(
-          asClientSurface({ actingSender: buddy }),
-        );
-        // Delegace's wake, queued behind Buddy's running turn.
-        yield* dispatch(
-          message(threadId, "wake", { dispatchMode: { type: "queue_after_active" } }),
-        ).pipe(asMcpClient(delegace));
-        // The person, in the web.
-        yield* dispatch(
-          message(threadId, "user-message", { createdBy: "user", creationSource: "web" }),
-        ).pipe(asClientSurface({}));
-        yield* dispatch(respond(threadId, "approve-by-user", "accept")).pipe(asClientSurface({}));
+  it.effect("marks Buddy's messages, answer and decisions, and never the person's own", () =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("thread-steps");
+      for (const id of ["question", "approve-by-buddy", "deny-by-buddy", "approve-by-user"])
+        decider.pending.add(id);
+      // Buddy through the agent CLI: `t3 thread launch` or `send` and `t3 request respond` over
+      // /mcp, `t3 request approve` and `deny` over the client surface.
+      yield* dispatch(message(threadId, "buddy-message")).pipe(asMcpClient(buddy));
+      yield* dispatch(respond(threadId, "question", "answers")).pipe(asMcpClient(buddy));
+      yield* dispatch(respond(threadId, "approve-by-buddy", "accept")).pipe(
+        asClientSurface({ actingSender: buddy }),
+      );
+      yield* dispatch(respond(threadId, "deny-by-buddy", "decline")).pipe(
+        asClientSurface({ actingSender: buddy }),
+      );
+      // Buddy's next message, queued behind his running turn.
+      yield* dispatch(
+        message(threadId, "buddy-queued", { dispatchMode: { type: "queue_after_active" } }),
+      ).pipe(asMcpClient(buddy));
+      // The person, in the web.
+      yield* dispatch(
+        message(threadId, "user-message", { createdBy: "user", creationSource: "web" }),
+      ).pipe(asClientSurface({}));
+      yield* dispatch(respond(threadId, "approve-by-user", "accept")).pipe(asClientSurface({}));
 
-        expect(yield* recordsOf(threadId)).toEqual([
-          { kind: "message", id: "buddy-message", sender: buddy },
-          { kind: "request", id: "question", sender: buddy },
-          { kind: "request", id: "approve-by-buddy", sender: buddy },
-          { kind: "request", id: "deny-by-buddy", sender: buddy },
-          { kind: "message", id: "wake", sender: delegace },
-        ]);
-        expect(yield* recordsOf(ThreadId.make("thread-elsewhere"))).toEqual([]);
-      }),
+      expect(yield* recordsOf(threadId)).toEqual([
+        { kind: "message", id: "buddy-message", sender: buddy },
+        { kind: "request", id: "question", sender: buddy },
+        { kind: "request", id: "approve-by-buddy", sender: buddy },
+        { kind: "request", id: "deny-by-buddy", sender: buddy },
+        { kind: "message", id: "buddy-queued", sender: buddy },
+      ]);
+      expect(yield* recordsOf(ThreadId.make("thread-elsewhere"))).toEqual([]);
+    }),
   );
 
   it.effect("keeps the record in the T3 home, so a restarted server reads it", () =>
@@ -301,11 +298,9 @@ it.layer(layerUnderTest, { excludeTestServices: true })("an acting sender's mark
     Effect.gen(function* () {
       const threadId = ThreadId.make("thread-route");
       decider.pending.add("route-decision");
-      yield* dispatch(message(threadId, "only-for", { text: "Hi" })).pipe(
-        asMcpClient({ kind: "buddy", for: "Bob" }),
-      );
+      yield* dispatch(message(threadId, "only-for", { text: "Hi" })).pipe(asMcpClient(buddyForBob));
       yield* dispatch(respond(threadId, "route-decision", "accept")).pipe(
-        asClientSurface({ actingSender: delegace }),
+        asClientSurface({ actingSender: buddy }),
       );
 
       const auth = yield* EnvironmentAuth.EnvironmentAuth;
@@ -339,10 +334,8 @@ it.layer(layerUnderTest, { excludeTestServices: true })("an acting sender's mark
         expect(response.headers.get("cache-control")).toBe("no-store");
         return (await response.json()) as Record<string, unknown>;
       });
-      expect(answer.messages).toEqual([
-        { messageId: "only-for", sender: { kind: "buddy", for: "Bob" } },
-      ]);
-      expect(answer.requests).toEqual([{ requestId: "route-decision", sender: delegace }]);
+      expect(answer.messages).toEqual([{ messageId: "only-for", sender: buddyForBob }]);
+      expect(answer.requests).toEqual([{ requestId: "route-decision", sender: buddy }]);
       expect(typeof answer.at).toBe("number");
     }),
   );

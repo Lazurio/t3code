@@ -1,8 +1,8 @@
 /**
  * Lazurio overlay (LazurioPlatform F51, root decision 0201): `t3 lazurio`. Machines checks its
  * `capabilities` (contract version 1); the Platform runs `model`, the Launchpad `providers` and
- * `pairing`, and Delegace `buddy thread` (buddySurfaceCli.ts), so the output is a contract that
- * cli.test.ts pins.
+ * `pairing`, and agents `buddy thread` and `buddy signal` (buddySurfaceCli.ts), so the output is a
+ * contract that cli.test.ts pins.
  */
 import {
   type AuthEnvironmentScope,

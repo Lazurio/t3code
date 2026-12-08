@@ -16,8 +16,8 @@ import {
 import { actingSenderMessageKey } from "./actingSenderVisibility";
 
 // Root decision 0210, evening addendum, point 5: what Buddy writes or decides shows „Buddy za
-// <user>“, Delegace's wake is not shown, and the person's own steps show nothing new. The web only
-// reads the server's record, for the rows Buddy or Delegace could have written or decided.
+// <user>“, and the person's own steps show nothing new. The web only reads the server's record,
+// for the rows Buddy could have written or decided.
 
 describe("the server's answer", () => {
   it("is no answer unless it has its shape, and a sender the mark cannot carry is skipped", () => {
@@ -41,23 +41,24 @@ describe("the server's answer", () => {
         { messageId: "m4", sender: { kind: "buddy", for: "\u202EšámoT" } },
         { messageId: "m5", sender: { kind: "agent", for: "Alena" } },
         { messageId: "m6", sender: { kind: "buddy", for: "Alena", forAccusative: 7 } },
-        { messageId: 7, sender: { kind: "delegace" } },
-        { messageId: "m8", sender: { kind: "delegace" } },
-        // The kind's earlier name is no alias.
+        { messageId: 7, sender: { kind: "buddy", for: "Alena" } },
+        { messageId: "m8", sender: { kind: "buddy", for: "Bob" } },
+        // Earlier kinds are no alias, the retired wake service's included.
         { messageId: "m9", sender: { kind: "budicek" } },
+        { messageId: "m10", sender: { kind: "delegace" } },
       ],
       requests: [{ requestId: "r1", sender: { kind: "buddy", for: "Bob" } }, { requestId: "r2" }],
     });
     expect(parsed?.at).toBe(1000);
     expect([...(parsed?.senders ?? [])]).toEqual([
       ["message:m1", { kind: "buddy", for: "Alena", forAccusative: "Alenu" }],
-      ["message:m8", { kind: "delegace" }],
+      ["message:m8", { kind: "buddy", for: "Bob" }],
       ["request:r1", { kind: "buddy", for: "Bob" }],
     ]);
   });
 });
 
-describe("the rows Buddy or Delegace could have written or decided", () => {
+describe("the rows Buddy could have written or decided", () => {
   const agentMessage = {
     id: "m1",
     role: "user",
@@ -125,18 +126,6 @@ describe("a thread's messages while the server says who sent them", () => {
   });
   const buddy = { kind: "buddy", for: "Alena", forAccusative: "Alenu" } as const;
 
-  it("hides Delegace's wake, and keeps Buddy's reply after it", () => {
-    const rows: Row[] = [
-      { id: "own", message: message("own", { createdBy: "user", creationSource: "web" }) },
-      { id: "wake", message: message("wake") },
-      { id: "reply", message: message("reply", { role: "assistant" }) },
-      { id: "work" },
-    ];
-    const view = answered(sent + 1_000, { "message:wake": { kind: "delegace" } });
-    expect(ids(visibleActingSenderRows(rows, messageOf, view))).toEqual(["own", "reply", "work"]);
-    expect(actingSenderStateIn(view, "message:wake", sent)).toEqual({ kind: "delegace" });
-  });
-
   it("holds an agent's message back until an answer covers it, then shows it as who sent it", () => {
     const rows: Row[] = [
       { id: "buddy", message: message("buddy") },
@@ -175,22 +164,19 @@ describe("a thread's messages while the server says who sent them", () => {
     expect(visibleActingSenderRows(rows, messageOf, undefined)).toBe(rows);
   });
 
-  it("shows a message that waited too long as upstream does, unless an answer later hides it", () => {
+  it("shows a message that waited too long as upstream does, and marks it once an answer comes", () => {
     const rows: Row[] = [{ id: "agent", message: message("agent") }];
     const expired = answered(sent - 1, {}, { expired: new Set(["message:agent"]) });
     expect(ids(visibleActingSenderRows(rows, messageOf, expired))).toEqual(["agent"]);
     expect(actingSenderStateIn(expired, "message:agent", sent)).toBe("unavailable");
-    const later = answered(
-      sent + 1,
-      { "message:agent": { kind: "delegace" } },
-      { expired: expired.expired },
-    );
-    expect(ids(visibleActingSenderRows(rows, messageOf, later))).toEqual([]);
+    const later = answered(sent + 1, { "message:agent": buddy }, { expired: expired.expired });
+    expect(ids(visibleActingSenderRows(rows, messageOf, later))).toEqual(["agent"]);
+    expect(actingSenderStateIn(later, "message:agent", sent)).toEqual(buddy);
   });
 });
 
 describe("the mark's words", () => {
-  it("say „Buddy za <user>“ in Czech and Buddy for <user> otherwise; Delegace has none", () => {
+  it("say „Buddy za <user>“ in Czech and Buddy for <user> otherwise", () => {
     const buddy = { kind: "buddy", for: "Alena", forAccusative: "Alenu" } as const;
     expect(actingSenderLabel(buddy, true)).toBe("Buddy za Alenu");
     expect(actingSenderLabel(buddy, false)).toBe("Buddy for Alena");
@@ -200,9 +186,10 @@ describe("the mark's words", () => {
 });
 
 describe("the loader", () => {
+  const loaderSender = { kind: "buddy", for: "Alena" } as const;
   const answerAt = (at: number, messages: ReadonlyArray<string> = []) => ({
     at,
-    messages: messages.map((messageId) => ({ messageId, sender: { kind: "delegace" } })),
+    messages: messages.map((messageId) => ({ messageId, sender: loaderSender })),
     requests: [],
   });
   const deferred = () => {
@@ -234,16 +221,16 @@ describe("the loader", () => {
     loads[0]?.answer.resolve(answerAt(59_000, ["m1"]));
     await settle();
     const first = loader.view("thread-1");
-    expect(actingSenderStateIn(first, "message:m1", 10_000)).toEqual({ kind: "delegace" });
+    expect(actingSenderStateIn(first, "message:m1", 10_000)).toEqual(loaderSender);
     expect(actingSenderStateIn(first, "message:m2", 10_000)).toBeNull();
     expect(actingSenderStateIn(first, "message:m3", 60_000)).toBe("pending");
     expect(notified).toBe(1);
     expect(loads).toHaveLength(2);
     loads[1]?.answer.resolve(answerAt(70_000, ["m1", "m3"]));
     await settle();
-    expect(actingSenderStateIn(loader.view("thread-1"), "message:m3", 60_000)).toEqual({
-      kind: "delegace",
-    });
+    expect(actingSenderStateIn(loader.view("thread-1"), "message:m3", 60_000)).toEqual(
+      loaderSender,
+    );
     // The answers are new objects, and nothing more is asked by itself.
     expect(loader.view("thread-1")).not.toBe(first);
     expect(loads).toHaveLength(2);
