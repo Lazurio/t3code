@@ -118,9 +118,12 @@ describe("Buddy's window appearance", () => {
       expect(getComputedStyle(body).backgroundImage).toContain("linear-gradient");
       expect(Math.round(card.getBoundingClientRect().width)).toBeLessThanOrEqual(width);
       expect(getComputedStyle(card).overflowWrap).toBe("anywhere");
-      expect(parseFloat(getComputedStyle(composer).borderTopLeftRadius)).toBeGreaterThan(100);
+      const cardRadius = parseFloat(getComputedStyle(card).borderTopLeftRadius);
+      expect(cardRadius).toBeGreaterThan(0);
+      expect(cardRadius).toBeLessThanOrEqual(20);
+      expect(parseFloat(getComputedStyle(composer).borderTopLeftRadius)).toBe(cardRadius);
       await screen.rerender(conversation(true));
-      expect(parseFloat(getComputedStyle(composer).borderTopLeftRadius)).toBeLessThan(30);
+      expect(parseFloat(getComputedStyle(composer).borderTopLeftRadius)).toBe(cardRadius);
       await expect.element(screen.getByRole("textbox", { name: "Message Buddy" })).toBeVisible();
     },
   );
