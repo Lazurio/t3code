@@ -54,21 +54,12 @@
   color: var(--card-foreground);
 }
 
+/* Keep card radius on Buddy's composer in every state: it renders a multi-row card (input,
+ * model footer, and optional page chip), where a pill radius (999px) clamps to half the height. */
 [data-buddy-window-design] [data-slot="composer-shell"] {
   --chat-composer-glass-surface: var(--card);
   --chat-composer-outline: var(--border);
   --buddy-composer-radius: var(--buddy-window-card-radius);
-}
-
-[data-buddy-window-design]
-  [data-slot="composer-shell"]:has([data-chat-composer-main-surface]):not(
-    :has(
-      [data-composer-multiline],
-      [data-chat-composer-top-drawer],
-      [data-composer-banner-surface="attached"]
-    )
-  ) {
-  --buddy-composer-radius: var(--lz-radius-pill, 999px);
 }
 
 [data-buddy-window-design] [data-slot="composer-shell"]::before,
