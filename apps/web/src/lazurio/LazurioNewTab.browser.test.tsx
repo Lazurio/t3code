@@ -36,11 +36,13 @@ vi.mock(import("~/browser/browserDefaults"), async (original) => ({
   ...(await original()),
   useBrowserDefaults: () => ({ profiles: [] }) as never,
 }));
-/** Whether Buddy's window sits on another Environment's page; `setup` resets it. */
-const buddyHost = { elsewhere: false };
+/** Whether Buddy's window sits on another Environment's page or a Module's; `setup` resets it. */
+const buddyHost: { elsewhere: boolean; module: boolean } = { elsewhere: false, module: false };
 vi.mock(import("./useBuddyFrame"), async (original) => ({
   ...(await original()),
   buddyOnAnotherEnvironment: () => buddyHost.elsewhere,
+  buddyNewTabRefusal: () =>
+    buddyHost.elsewhere ? "environment" : buddyHost.module ? "module" : null,
 }));
 
 const viewOrigin = "https://browser.vm-01.example.lazurio.io";
@@ -68,6 +70,7 @@ const noop = () => undefined;
  */
 async function setup() {
   buddyHost.elsewhere = false;
+  buddyHost.module = false;
   resetThreadTabs();
   useRightPanelStore.setState({ byThreadKey: {}, userActionRevisionByThreadKey: {} });
   if (customElements.get(NEW_TAB_ELEMENT) === undefined) {
@@ -461,6 +464,19 @@ describe("with the shell's element", () => {
     await expect
       .element(screen.getByRole("button", { name: "Open Buddy in a new tab" }))
       .toBeVisible();
+  });
+
+  it("offers Buddy in a new tab instead of Nová karta on a Module's page of his own Environment", async () => {
+    using _page = await setup();
+    buddyHost.module = true;
+    inView();
+    setPanel({ isOpen: true, activeSurfaceId: null, surfaces: [] });
+    await using screen = await render(strip());
+    expect(screen.container.querySelector(NEW_TAB_ELEMENT)).toBeNull();
+    await expect
+      .element(screen.getByRole("button", { name: "Open Buddy in a new tab" }))
+      .toBeVisible();
+    expect(screen.container.textContent).toContain("on a Module's page");
   });
 
   it("runs tools by click and by letter when RightPanelTabs renders a non-English locale", async () => {

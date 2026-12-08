@@ -32,7 +32,7 @@ import {
 } from "./threadTabs";
 import { usePrefersCzech } from "./language";
 import { BuddyPanelElsewhere } from "./BuddyPanelElsewhere";
-import { buddyOnAnotherEnvironment } from "./useBuddyFrame";
+import { buddyNewTabRefusal } from "./useBuddyFrame";
 
 export const NEW_TAB_ELEMENT = "lazurio-new-tab";
 
@@ -374,7 +374,8 @@ export function NewTab() {
   const inView = useThreadTabsStore((state) => state.inView);
   if (inView === null) return null;
   // Nová karta's view, its tools' letters included, only where it can be shown.
-  if (buddyOnAnotherEnvironment()) return <BuddyPanelElsewhere />;
+  const refused = buddyNewTabRefusal();
+  if (refused !== null) return <BuddyPanelElsewhere reason={refused} />;
   return <NewTabView threadRef={inView} newTabId={null} />;
 }
 
@@ -383,6 +384,7 @@ export function NewTabSurface(props: {
   readonly threadRef: ScopedThreadRef;
   readonly surface: EnvironmentBrowserSurface;
 }) {
-  if (buddyOnAnotherEnvironment()) return <BuddyPanelElsewhere />;
+  const refused = buddyNewTabRefusal();
+  if (refused !== null) return <BuddyPanelElsewhere reason={refused} />;
   return <NewTabView threadRef={props.threadRef} newTabId={props.surface.id} />;
 }

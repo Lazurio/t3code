@@ -251,4 +251,30 @@ describe("Buddy surface language stays unified with the i18n catalog", () => {
       expect(screen.container.textContent).toContain("Open Buddy in a new tab");
     });
   });
+
+  it("names a Module's page as the reason on it, and another Environment otherwise", async () => {
+    await using _env = await languageEnvironment({
+      browserLanguages: ["cs-CZ"],
+      language: "cs",
+      hostLang: null,
+    });
+
+    await using screen = await render(
+      <div>
+        <div data-testid="module">
+          <BuddyPanelElsewhere reason="module" />
+        </div>
+        <div data-testid="environment">
+          <BuddyPanelElsewhere reason="environment" />
+        </div>
+      </div>,
+    );
+    await vi.waitFor(() => {
+      const text = (id: string) =>
+        screen.container.querySelector(`[data-testid="${id}"]`)?.textContent ?? "";
+      expect(text("module")).toContain("protože jste na stránce modulu");
+      expect(text("environment")).toContain("protože jste na stránce jiného Prostředí");
+      expect(text("module")).toContain("Otevřít Buddyho v nové kartě");
+    });
+  });
 });

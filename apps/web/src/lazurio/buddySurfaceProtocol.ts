@@ -78,7 +78,17 @@ function isText(value: unknown, max: number): value is string {
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const PAGE_PATH = /^\/(?!\/)[^\s\\?#]*$/;
 const EXPLAINER = /^[a-z][a-z0-9-]{0,63}$/;
-const HOST_APPS = new Set(["launchpad", "t3code", "mausbot"]);
+/**
+ * First labels of an Environment's origins that never host the bubble: Buddy's own origin, the
+ * Environment browser's view host and the names the gateway reserves for itself (LazurioPlatform
+ * `notHosts` in `src/shell/buddy-protocol.ts`, F60's addendum of 2026-12-08).
+ */
+const NOT_HOSTS = new Set(["buddy", "browser", "oauth2", "api", "well-known"]);
+/**
+ * The apps whose pages may frame Nová karta: its `frame-ancestors` names only an Environment's own
+ * Launchpad, T3 Code and MausBot, and Buddy's window (LazurioPlatform `newTabPageHeaders`, F47 point 1).
+ */
+const NEW_TAB_FRAMERS = new Set(["launchpad", "t3code", "mausbot"]);
 const LAZURIO_DOMAIN = ".lazurio.io";
 
 /** An Environment's id: its base host, one lowercase DNS label or two (`<machine>.<org>`). */
@@ -119,7 +129,9 @@ function environmentOfAppOrigin(origin: string): string | null {
 
 /**
  * The Environment of a page that may host Buddy's bubble: exactly its origin, lower case, the
- * Launchpad, T3 Code or MausBot of an Environment. Null for any other origin.
+ * Launchpad, T3 Code or MausBot of an Environment or a Module's app there,
+ * `https://<app>.<base>.lazurio.io` with any one label but those of `NOT_HOSTS`. Null for any other
+ * origin, an Application on `lazurio.app` included.
  */
 function buddyHostEnvironment(origin: unknown): string | null {
   if (typeof origin !== "string") return null;
@@ -130,7 +142,7 @@ function buddyHostEnvironment(origin: unknown): string | null {
     return null;
   }
   if (url.origin !== origin) return null;
-  if (!HOST_APPS.has(url.hostname.split(".")[0] ?? "")) return null;
+  if (NOT_HOSTS.has(url.hostname.split(".")[0] ?? "")) return null;
   return environmentOfAppOrigin(origin);
 }
 
@@ -165,6 +177,21 @@ export function buddyHostElsewhere(hostOrigin: string | null, ownOrigin: string)
   const host = buddyHostEnvironment(hostOrigin);
   const own = environmentOfAppOrigin(ownOrigin);
   return host !== null && own !== null && host !== own;
+}
+
+/**
+ * Why Buddy's window on `ownOrigin` cannot frame Nová karta: another Environment's page, or a
+ * Module's page of his own, since its `frame-ancestors` names only `NEW_TAB_FRAMERS` and checks
+ * every ancestor. Null on those apps, without a host, or off an app origin.
+ */
+export function buddyNewTabRefused(
+  hostOrigin: string | null,
+  ownOrigin: string,
+): "environment" | "module" | null {
+  if (buddyHostElsewhere(hostOrigin, ownOrigin)) return "environment";
+  if (hostOrigin === null || buddyHostEnvironment(hostOrigin) === null) return null;
+  if (environmentOfAppOrigin(ownOrigin) === null) return null;
+  return NEW_TAB_FRAMERS.has(new URL(hostOrigin).hostname.split(".")[0] ?? "") ? null : "module";
 }
 
 /** A page's path as a context names it: absolute, no `//`, whitespace, backslash, `?` or `#`. */

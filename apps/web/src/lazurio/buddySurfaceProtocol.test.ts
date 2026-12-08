@@ -6,6 +6,7 @@ import {
   buddyHostElsewhere,
   buddyHostOriginOf,
   buddyLayoutRequest,
+  buddyNewTabRefused,
   buddyReady,
   isBuddyPagePath,
 } from "./buddySurfaceProtocol";
@@ -48,6 +49,35 @@ describe("the host Buddy's surface listens to", () => {
     }
     expect(buddyHostOriginOf("null", "")).toBeNull();
   });
+
+  it("is a Module's app of an Environment, by any one label but the reserved ones", () => {
+    for (const origin of [
+      "https://deals.vm-01.example.lazurio.io",
+      "https://notes.example-person.lazurio.io",
+      "https://my-notes.vm-01.example.lazurio.io",
+    ]) {
+      expect(buddyHostOriginOf(origin, "")).toBe(origin);
+      expect(buddyHostOriginOf(null, `${origin}/deals/42`)).toBe(origin);
+    }
+  });
+
+  it("is no one for Buddy's window, the Environment browser, the gateway's names or an Application", () => {
+    for (const origin of [
+      "https://buddy.vm-01.example.lazurio.io",
+      "https://browser.vm-01.example.lazurio.io",
+      "https://browser.example-person.lazurio.io",
+      "https://oauth2.vm-01.example.lazurio.io",
+      "https://api.vm-01.example.lazurio.io",
+      "https://well-known.vm-01.example.lazurio.io",
+      "https://deals.example.lazurio.app",
+      "https://deals.a.b.c.lazurio.io",
+      "https://example.lazurio.io",
+      "https://Deals.vm-01.example.lazurio.io",
+      "https://deals.vm-01.example.lazurio.io.evil.example",
+    ]) {
+      expect(buddyHostOriginOf(origin, "")).toBeNull();
+    }
+  });
 });
 
 describe("whether Buddy's window sits on another Environment's page", () => {
@@ -63,6 +93,28 @@ describe("whether Buddy's window sits on another Environment's page", () => {
     expect(buddyHostElsewhere("https://launchpad.example-person.lazurio.io", buddy)).toBe(false);
     expect(buddyHostElsewhere(null, buddy)).toBe(false);
     expect(buddyHostElsewhere(host, "http://127.0.0.1:5733")).toBe(false);
+  });
+});
+
+describe("why Buddy's window cannot show Nová karta", () => {
+  const buddy = "https://buddy.example-person.lazurio.io";
+
+  it("is another Environment on its pages, a Module's included", () => {
+    expect(buddyNewTabRefused(host, buddy)).toBe("environment");
+    expect(buddyNewTabRefused("https://deals.vm-01.example.lazurio.io", buddy)).toBe("environment");
+  });
+
+  it("is a Module's page on his own Environment, whose Nová karta it may not frame", () => {
+    expect(buddyNewTabRefused("https://notes.example-person.lazurio.io", buddy)).toBe("module");
+  });
+
+  it("is nothing on his own Launchpad, T3 Code or MausBot, without a host, or off an app origin", () => {
+    for (const app of ["launchpad", "t3code", "mausbot"])
+      expect(buddyNewTabRefused(`https://${app}.example-person.lazurio.io`, buddy)).toBeNull();
+    expect(buddyNewTabRefused(null, buddy)).toBeNull();
+    expect(
+      buddyNewTabRefused("https://notes.example-person.lazurio.io", "http://127.0.0.1:5733"),
+    ).toBeNull();
   });
 });
 
