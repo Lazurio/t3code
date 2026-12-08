@@ -1,4 +1,4 @@
-/* Buddy's presentation is scoped to his GEN4 window. The chat continues to
+/* Buddy's presentation is scoped to his window. The chat continues to
  * use its existing composer, transcript and accessible controls. */
 [data-buddy-window-design] {
   --buddy-window-accent: var(--primary);

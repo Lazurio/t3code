@@ -142,7 +142,7 @@ Any other failure may pass, such as `send_in_progress`, `server_not_running`
 (exit code 3), `request_failed`, `auth_unavailable` or `orchestration_error`: send again later
 with the same key, which never sends twice.
 
-In Buddy's T3 Code on a Lazurio Environment, `t3 lazurio buddy thread --json`
+On a Lazurio Environment with Buddy's folder, `t3 lazurio buddy thread --json`
 prints Buddy's one thread as `{"threadId": "...", "projectId": "..."}`, and makes
 it the first time anyone asks. It follows the output and exit codes above.
 
@@ -195,19 +195,16 @@ It says why it reconnected on standard error.
 
 On a Lazurio Environment your assistant, Buddy, uses these commands for you. What
 it sends or decides then shows **Buddy for <your name>** in the thread (in Czech
-„Buddy za …“). A wake-up from Delegace, the service that wakes Buddy, does not show
-in the thread at all: you see only Buddy's reply to it. Your own messages and
-decisions show nothing new. The commands do this only when their environment says
+„Buddy za …“). Your own messages and decisions show nothing new. The commands do this only when their environment says
 who they act as:
 
 ```sh
 T3CODE_ACTING_SENDER=buddy T3CODE_ACTING_FOR=Alena T3CODE_ACTING_FOR_ACCUSATIVE=Alenu \
   t3 thread send 4f1c0b2e-… "Run the tests first" --json
-T3CODE_ACTING_SENDER=delegace t3 thread send 4f1c0b2e-… --mode queue --message-file - --json
 ```
 
-`T3CODE_ACTING_SENDER` is `buddy` or `delegace`; there is no free label. With
-`buddy`, `T3CODE_ACTING_FOR` is your name and `T3CODE_ACTING_FOR_ACCUSATIVE` its
+`T3CODE_ACTING_SENDER` is `buddy`; there is no free label. `T3CODE_ACTING_FOR`
+is your name and `T3CODE_ACTING_FOR_ACCUSATIVE` its
 Czech form after „za“, which Czech shows when it is set. Names are one line of at
 most 64 characters. Any other value fails the command with `invalid_request`
 before anything is read. Set the variables in the assistant's own environment,

@@ -41,7 +41,7 @@ import * as ActingSenders from "./actingSenders.ts";
 // or rewrites the mark, also while the first dispatch still runs. On upstream's own orchestrator.
 
 const buddy: ActingSender = { kind: "buddy", for: "Alena", forAccusative: "Alenu" };
-const delegace: ActingSender = { kind: "delegace" };
+const buddyForBob: ActingSender = { kind: "buddy", for: "Bob" };
 
 /** An agent CLI's MCP invocation scope, as McpOAuth builds it from the CLI's session. */
 const asMcpClient =
@@ -353,7 +353,7 @@ it.layer(layerUnderTest, { excludeTestServices: true })("a command id sent again
     Effect.gen(function* () {
       const { threadId, step, command } = yield* stepToTake(kind, `kept-${kind}`);
       yield* dispatch(command).pipe(asMcpClient(buddy));
-      const again = yield* dispatch(command).pipe(asMcpClient(delegace));
+      const again = yield* dispatch(command).pipe(asMcpClient(buddyForBob));
 
       expect(answeredWith(again, step)).toBe(true);
       expect(yield* recordsOf(threadId)).toEqual([{ ...step, sender: buddy }]);
@@ -431,14 +431,14 @@ it.layer(layerUnderTest, { excludeTestServices: true })("a command id sent again
       const step: ActingSenders.ActingSenderStep = { kind: "message", id: "message:first" };
       const senders = yield* ActingSenders.ActingSenders;
       yield* senders.record(threadId, [step], buddy);
-      yield* senders.record(threadId, [step], delegace);
+      yield* senders.record(threadId, [step], buddyForBob);
       const { file, lines } = yield* recordFileOf(threadId);
       expect(lines).toHaveLength(1);
 
       // However a second line for the step got there, it never overrides the first.
       assert.ok(file);
       const fs = yield* FileSystem.FileSystem;
-      const later = { threadId, ...step, sender: delegace, recordedAt: 0 };
+      const later = { threadId, ...step, sender: buddyForBob, recordedAt: 0 };
       yield* fs.writeFileString(file, `${JSON.stringify(later)}\n`, { flag: "a" });
       expect(yield* recordsOf(threadId)).toEqual([{ ...step, sender: buddy }]);
     }),

@@ -23,7 +23,7 @@ export const buddyOpensPanel = (): void => buddyWholeWindowForPanel(frame);
 export const buddyOnAnotherEnvironment = (): boolean =>
   frame !== null && buddyHostElsewhere(frame.hostOrigin, window.location.origin);
 
-/** Outside Buddy's T3 Code the page never talks to a host, even when it is framed. */
+/** Outside Buddy's window the page never talks to a host, even when it is framed. */
 const NO_FRAME: Omit<BuddyFrame, "stop"> = {
   hostOrigin: null,
   context: () => null,

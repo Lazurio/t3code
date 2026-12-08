@@ -237,7 +237,7 @@ const noThread = { kind: "absent", error: "no-thread" } as const;
 const unavailable = { kind: "absent", error: "unavailable" } as const;
 
 /**
- * Buddy's thread on the shared server (GEN4). No thread only where the server knows there is none;
+ * Buddy's thread on the shared server. No thread only where the server knows there is none;
  * a store it could not read is `unavailable`.
  */
 const buddyThreadId = Effect.fn("LazurioBuddySignal.threadId")(function* () {

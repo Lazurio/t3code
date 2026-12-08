@@ -20,7 +20,7 @@ import { resolveBuddyThread } from "./buddySurfaceThread.ts";
 import { ensureManagedFolderProject } from "./managedFolderStartup.ts";
 
 describe("Buddy's thread", () => {
-  describe("on the shared Chat server (GEN4)", () => {
+  describe("on the shared Chat server", () => {
     /** A managed Folder and a Buddy folder beside it, as the Environment declares them. */
     const makeShared = () => {
       const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "buddy-shared-home-"));

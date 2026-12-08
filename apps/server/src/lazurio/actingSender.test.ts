@@ -20,9 +20,9 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { ActingSender, actingSenderFromEnvironment } from "./actingSender.ts";
 
-// Root decision 0210, evening addendum, point 5: an agent command acts as Buddy for the person, or
-// as Delegace, only when its environment names that sender, and only as one of the closed kinds. The
-// claim is signed into the session's token, so the server reads it from the session alone.
+// Root decision 0210, evening addendum, point 5: an agent command acts as Buddy for the person only
+// when its environment names that sender, and only as one of the closed kinds. The claim is signed
+// into the session's token, so the server reads it from the session alone.
 
 const fromEnv = (env: Record<string, string>) =>
   actingSenderFromEnvironment.pipe(
@@ -49,18 +49,14 @@ describe("an environment that names no sender the mark can carry", () => {
           "T3CODE_ACTING_FOR and T3CODE_ACTING_FOR_ACCUSATIVE need T3CODE_ACTING_SENDER=buddy.",
         ],
         // No free label: only the closed kinds, exactly as written.
-        [{ T3CODE_ACTING_SENDER: "Alena" }, "T3CODE_ACTING_SENDER must be buddy or delegace."],
-        [{ T3CODE_ACTING_SENDER: "Buddy" }, "T3CODE_ACTING_SENDER must be buddy or delegace."],
-        [{ T3CODE_ACTING_SENDER: "Delegace" }, "T3CODE_ACTING_SENDER must be buddy or delegace."],
-        // The kind's earlier name is no alias.
-        [{ T3CODE_ACTING_SENDER: "budicek" }, "T3CODE_ACTING_SENDER must be buddy or delegace."],
+        [{ T3CODE_ACTING_SENDER: "Alena" }, "T3CODE_ACTING_SENDER must be buddy."],
+        [{ T3CODE_ACTING_SENDER: "Buddy" }, "T3CODE_ACTING_SENDER must be buddy."],
+        // Earlier kinds are no alias, the retired wake service's included.
+        [{ T3CODE_ACTING_SENDER: "budicek" }, "T3CODE_ACTING_SENDER must be buddy."],
+        [{ T3CODE_ACTING_SENDER: "delegace" }, "T3CODE_ACTING_SENDER must be buddy."],
         [
           { T3CODE_ACTING_SENDER: "buddy" },
           "T3CODE_ACTING_SENDER=buddy needs T3CODE_ACTING_FOR, the user's name.",
-        ],
-        [
-          { T3CODE_ACTING_SENDER: "delegace", T3CODE_ACTING_FOR: "Alena" },
-          "Delegace acts for no one by name: unset T3CODE_ACTING_FOR and T3CODE_ACTING_FOR_ACCUSATIVE.",
         ],
         [{ T3CODE_ACTING_SENDER: "buddy", T3CODE_ACTING_FOR: "   " }, nameRule],
         [{ T3CODE_ACTING_SENDER: "buddy", T3CODE_ACTING_FOR: "Alena\nAdmin" }, nameRule],
@@ -91,8 +87,8 @@ describe("an environment that names no sender the mark can carry", () => {
       { kind: "buddy", for: "" },
       { kind: "buddy", for: " Alena" },
       { kind: "buddy", for: "Alena", label: "Admin" },
-      { kind: "delegace", for: "Alena" },
-      "delegace",
+      { kind: "delegace" },
+      "buddy",
       { kind: "budicek" },
     ])
       assert.isTrue(Option.isNone(decode(claim)), JSON.stringify(claim));
@@ -100,7 +96,7 @@ describe("an environment that names no sender the mark can carry", () => {
 });
 
 describe("an environment that names a sender", () => {
-  it.effect("acts as Buddy for the person, or as Delegace, and as no one when unset", () =>
+  it.effect("acts as Buddy for the person, and as no one when unset", () =>
     Effect.gen(function* () {
       assert.deepStrictEqual(yield* fromEnv({}), Option.none());
       // An empty value is unset, as for T3's other variables.
@@ -116,10 +112,6 @@ describe("an environment that names a sender", () => {
       assert.deepStrictEqual(
         yield* fromEnv({ T3CODE_ACTING_SENDER: "buddy", T3CODE_ACTING_FOR: "Bob" }),
         Option.some({ kind: "buddy", for: "Bob" }),
-      );
-      assert.deepStrictEqual(
-        yield* fromEnv({ T3CODE_ACTING_SENDER: "delegace" }),
-        Option.some({ kind: "delegace" }),
       );
     }),
   );
@@ -170,6 +162,7 @@ it.layer(layerAuth, { excludeTestServices: true })("a session's acting sender", 
           { kind: "buddy", for: "Alena\nAdmin" },
           { kind: "buddy", for: "" },
           { kind: "agent", for: "Alena" },
+          { kind: "delegace" },
         ] as unknown as ReadonlyArray<ActingSender>) {
           const failed = yield* auth.issueSession({ ...mcpClient, actingSender }).pipe(Effect.flip);
           assert.strictEqual(
@@ -192,11 +185,11 @@ it.layer(layerAuth, { excludeTestServices: true })("a session's acting sender", 
 
       const surface = yield* auth.issueSession({
         scopes: [AuthOrchestrationReadScope, AuthOrchestrationOperateScope],
-        actingSender: { kind: "delegace" },
+        actingSender: { kind: "buddy", for: "Bob" },
       });
       assert.deepStrictEqual(
         (yield* auth.authenticateHttpRequest(bearer(surface.token))).actingSender,
-        { kind: "delegace" },
+        { kind: "buddy", for: "Bob" },
       );
     }),
   );

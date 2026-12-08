@@ -106,7 +106,7 @@ const pageAttachmentId = (threadId: string, revision: string): string | null => 
 const controlPlaneRevision = (html: string): string =>
   NodeCrypto.createHash("sha256").update(html).digest("hex").slice(0, 16);
 
-/** Buddy's thread on the shared server (GEN4), without making it. */
+/** Buddy's thread on the shared server, without making it. */
 const buddysThreadId = Effect.gen(function* () {
   const folder = yield* sharedBuddyFolder;
   if (folder === undefined) return null;

@@ -2451,7 +2451,8 @@ NodeTest.test("the server and the web read a Lazurio browser view's address alik
 });
 
 // Root decision 0210, point 5: the timeline and Buddy's day pane hide the same messages, so a day
-// never opens with Delegace's wake. The server and the web each hold this one file.
+// never opens with a message the timeline still holds back. The server and the web each hold this
+// one file.
 NodeTest.test("the server and the web decide alike which messages the person sees", async () => {
   const [server, web] = await Promise.all([
     read("apps/server/src/lazurio/actingSenderVisibility.ts"),
@@ -2698,14 +2699,14 @@ NodeTest.test("agents work with threads through the agent CLI's seams", async ()
     /export const agentCliCommands = \[requestCommand, queueCommand, eventsCommand\] as const;/,
   );
   NodeAssert.match(agentCli, /\.filter\(\(command\) => !names\.has\(command\.name\)\)/);
-  // `send` queues unless told otherwise, as upstream's does: Delegace passes --mode queue itself.
+  // `send` queues unless told otherwise, as upstream's does.
   NodeAssert.match(
     agentCli,
     /mode: Flag\.Literals\("mode", \["auto", "queue", "steer", "restart"\]\)\.pipe\([^]*?Flag\.withDefault\("queue"\),/,
   );
   NodeAssert.match(upstreamThread, /\nexport const waitForRun = Effect\.fn\(/);
   NodeAssert.match(upstreamThread, /\nexport const runResultText = Effect\.fn\(/);
-  // The commands' own sessions under their own label, the namespace Delegace's send keys live in;
+  // The commands' own sessions under their own label, the namespace agents' send keys live in;
   // never upstream's MCP client session (`t3 thread cli`), whose namespace is per command.
   NodeAssert.match(connection, /export const AGENT_CLI_SESSION_LABEL = "t3 agent cli";/);
   NodeAssert.match(
@@ -2784,7 +2785,7 @@ NodeTest.test("agents ask people through the question tool through its seams", a
     NodeAssert.ok(overlayMayChange(file), file);
 });
 
-// Root decision 0210 (row 24): Delegace sends `t3 thread send` again after a crash.
+// Root decision 0210 (row 24): an agent sends `t3 thread send` again after a crash.
 // The key is the MCP tool's clientRequestId, idempotent per MCP client's namespace; server.ts puts
 // only the agent commands' sessions in one namespace, where the key is digested with the thread and
 // the sender. Buddy's thread is found or made behind one overlay route.
@@ -2828,7 +2829,7 @@ NodeTest.test(
     NodeAssert.match(agentCli, /const sent = yield\* Effect\.result\(input\.send\(sendKey\)\);/);
     NodeAssert.match(agentCli, /connection\.callTool\(\n\s+"t3_thread_send",/);
     // The key comes before the wait (row 21's `--wait`), and only a send whose run T3 names is
-    // waited for: a repeat that answers "delivered" never waits, so Delegace never waits twice.
+    // waited for: a repeat that answers "delivered" never waits, so an agent never waits twice.
     NodeAssert.match(
       agentCli,
       /const \{ result, waitable, followWakes \} = Option\.isNone\(flags\.idempotencyKey\)\n\s+\? \{ result: yield\* send\(\), waitable: true, followWakes: idle \}\n\s+: yield\* sendOnce\(/,
@@ -3237,11 +3238,10 @@ NodeTest.test(
   },
 );
 
-// Root decision 0210, evening addendum, point 5 (row 27): Buddy's steps show „Buddy za <user>“ and
-// Delegace's wake in Buddy's thread is hidden. Who acted is a claim of the session, read from the
-// session alone through every seam below; one lost loses the mark or shows the wake, and one reading
-// it elsewhere lets a session without the claim make it.
-NodeTest.test("Buddy's and Delegace's steps carry who took them through their seams", async () => {
+// Root decision 0210, evening addendum, point 5 (row 27): Buddy's steps show „Buddy za <user>“.
+// Who acted is a claim of the session, read from the session alone through every seam below; one
+// lost loses the mark, and one reading it elsewhere lets a session without the claim make it.
+NodeTest.test("Buddy's steps carry who took them through their seams", async () => {
   const files = [
     "apps/server/src/auth/SessionStore.ts",
     "apps/server/src/auth/EnvironmentAuth.ts",
@@ -3315,8 +3315,8 @@ NodeTest.test("Buddy's and Delegace's steps carry who took them through their se
     connection,
     /\.\.\.\(actingSender === undefined \? \{\} : \{ actingSender \}\),/,
   );
-  // The thread's rows pass the overlay right after upstream keeps them stable, so a hidden wake is
-  // in none of the places that draw them.
+  // The thread's rows pass the overlay right after upstream keeps them stable, so a held-back
+  // message is in none of the places that draw them.
   NodeAssert.match(
     timeline,
     /const rows = useLazurioActingSenderRows\(\n\s+useStableRows\(rawRows, listIdentityKey\),\n\s+parseScopedThreadKey\(listIdentityKey\),\n\s+\);/,

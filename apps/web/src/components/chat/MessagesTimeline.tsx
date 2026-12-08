@@ -733,8 +733,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  // Lazurio (root decision 0210): Delegace's wake is not shown, and an agent's message waits until
-  // the server says who sent it.
+  // Lazurio (root decision 0210): an agent's message waits until the server says who sent it.
   const rows = useLazurioActingSenderRows(
     useStableRows(rawRows, listIdentityKey),
     parseScopedThreadKey(listIdentityKey),

@@ -337,15 +337,15 @@ jobs:
             apps/web/src/components/chat/UserMessageContextChips.tsx
             apps/web/src/components/chat/useComposerSend.ts
             apps/web/src/components/composerContextPresentation.tsx
-            # Who acted: Buddy and Delegace (root decision 0210, evening addendum, point 5). An
+            # Who acted: Buddy (root decision 0210, evening addendum, point 5). An
             # agent command whose environment names who it acts as (T3CODE_ACTING_SENDER) issues
             # its sessions with that claim signed in (SessionStore.ts and EnvironmentAuth.ts,
             # above). An MCP client's invocation carries it to the tools, the client surface runs
             # a dispatch as its session (ws.ts, above), the orchestrator's decorator records the
             # messages and decisions it sent (runtimeLayer.ts, above), and the web marks them: the
-            # timeline's rows leave out Delegace's wake (MessagesTimeline.tsx, above), an agent's
-            # folded message names Buddy (TimelineUserMessageRow.tsx, above) and a request Buddy
-            # decided carries the mark (TimelineWorkEntryRow.tsx). McpOAuth.ts also gives outside
+            # timeline holds an agent's message until the record answers (MessagesTimeline.tsx,
+            # above), an agent's folded message names Buddy (TimelineUserMessageRow.tsx, above)
+            # and a request Buddy decided carries the mark (TimelineWorkEntryRow.tsx). McpOAuth.ts also gives outside
             # MCP clients thread links on T3CODE_EXTERNAL_ORIGIN when it is set (row 2) and
             # enforces the unidirectional PeerLink inbound guard (row 38).
             apps/server/src/auth/McpOAuth.ts

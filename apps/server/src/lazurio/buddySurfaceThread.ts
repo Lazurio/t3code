@@ -1,5 +1,5 @@
 /**
- * Lazurio overlay (root decision 0210): Buddy GEN4's one endless conversation on the shared
+ * Lazurio overlay (root decision 0210): Buddy's one endless conversation on the shared
  * server, hosted in the declared Buddy folder (`T3CODE_LAZURIO_BUDDY_FOLDER`). Its id and command
  * derive from Buddy's project, so two first visits make one thread, and the project is created
  * lazily if the folder appeared after startup.
@@ -48,7 +48,7 @@ const unavailable = (cause: unknown) =>
   });
 
 /**
- * Buddy GEN4: on the shared Chat server Buddy's project is the one over the declared Buddy folder,
+ * On the shared Chat server Buddy's project is the one over the declared Buddy folder,
  * and Buddy's thread is its oldest root thread. Archiving one is refused and making the project
  * brings archived ones back, so this is the conversation the person had.
  */
@@ -193,7 +193,7 @@ const resolveSharedBuddyThread = Effect.fn("LazurioBuddySurface.resolveSharedThr
   return { threadId, projectId: project.projectId } satisfies BuddyThread;
 });
 
-/** The Buddy folder of a shared server that declares one (GEN4), or undefined. */
+/** The Buddy folder of a shared server that declares one, or undefined. */
 export const sharedBuddyFolder = Effect.map(ServerConfig.ServerConfig, (config) =>
   typeof config.lazurioFolder === "string" && typeof config.lazurioBuddyFolder === "string"
     ? config.lazurioBuddyFolder

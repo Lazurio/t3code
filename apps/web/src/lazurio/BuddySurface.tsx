@@ -253,7 +253,7 @@ const NO_REMOVED_PAGES: ReadonlySet<string> = new Set();
 /**
  * The page the next message in Buddy's composer carries: the last valid page context of the host,
  * unless the person removed that page's chip, which stays removed while the surface is open.
- * Another page shows its own chip. None outside Buddy's T3 Code or in a thread of another
+ * Another page shows its own chip. None outside Buddy's window or in a thread of another
  * Environment than Buddy's.
  */
 export function useBuddyPage(environmentId: string) {
@@ -328,7 +328,7 @@ export function useBuddyDayJump(input: {
       }
     | undefined;
 }) {
-  // Another timeline, of another Environment or outside Buddy's T3 Code, never takes the jump.
+  // Another timeline, of another Environment or outside Buddy's window, never takes the jump.
   const target = useSyncExternalStore(
     input.buddy ? subscribeJump : subscribeNothing,
     input.buddy ? () => requestedMessageId : noTarget,
@@ -853,7 +853,7 @@ type Opening = { readonly attempt: number; readonly outcome: "not-ready" | "fail
 
 /**
  * Whether a thread route leads to Buddy's thread instead (BuddySurfaceIndex, as `/` does): in
- * Buddy's T3 Code every thread of its Environment but the one the server named Buddy's. A thread of
+ * Buddy's window every thread of its Environment but the one the server named Buddy's. A thread of
  * another Environment stays T3's.
  */
 export function useLeadsToBuddysThread(
@@ -901,7 +901,7 @@ export function useLeadsToBuddysThread(
   });
 }
 
-/** `/` and every other thread in Buddy's T3 Code: Buddy's thread, found or made by the server. */
+/** `/` and every other thread in Buddy's window: Buddy's thread, found or made by the server. */
 export function BuddySurfaceIndex() {
   const environmentId = usePrimaryEnvironmentId();
   const navigate = useNavigate();
