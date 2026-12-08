@@ -10,7 +10,7 @@ import {
   type ServerSelfUpdateCapability,
 } from "@t3tools/contracts";
 import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
-import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
+import { compareSemverVersions } from "@t3tools/shared/semver";
 import { msg, plural, part } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
@@ -40,17 +40,6 @@ export interface UpdateEverythingMachine {
   readonly updateState: ServerUpdateState;
 }
 
-// Lazurio overlay: the update request no longer asks a server to continue its threads; a server
-// prepares the continuation on a graceful stop itself, which releases before 0.0.46 do not.
-const SHUTDOWN_CONTINUATION_SINCE = "0.0.46-0";
-
-function preparesContinuationOnShutdown(serverVersion: string): boolean {
-  return (
-    parseSemver(serverVersion) !== null &&
-    compareSemverVersions(serverVersion, SHUTDOWN_CONTINUATION_SINCE) >= 0
-  );
-}
-
 export interface RestartingMachine {
   readonly environmentId: EnvironmentId;
   readonly continuesThreads: boolean;
@@ -74,11 +63,7 @@ export function collectRestartingMachines(
     return [
       {
         environmentId: machine.environmentId,
-        // Lazurio overlay: only a server with the capability continues threads after a restart.
-        continuesThreads:
-          config.environment.capabilities.threadRestartContinuation === true &&
-          preparesContinuationOnShutdown(config.environment.serverVersion) &&
-          config.settings.continueThreadsAfterServerUpdate === true,
+        continuesThreads: config.settings.continueThreadsAfterServerUpdate === true,
       },
     ];
   });

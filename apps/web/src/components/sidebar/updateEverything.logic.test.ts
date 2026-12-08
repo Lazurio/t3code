@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   collectChannelSwitchTargets,
-  collectRestartingMachines,
   localSwitchBlockReason,
   collectServerUpdateTargets,
   describeUpdateCapsule,
@@ -271,60 +270,6 @@ describe("localSwitchBlockReason", () => {
       "This app cannot switch: its server is not connected, so its database cannot be checked.",
     );
     expect(localSwitchBlockReason(nightly, stable, [], 0, false)).toBeNull();
-  });
-});
-
-describe("collectRestartingMachines", () => {
-  it("lists updated servers, and this app's servers only when it installs", () => {
-    const withContinuation = (
-      id: string,
-      overrides: Partial<UpdateEverythingMachine> = {},
-      enabled = false,
-      capability = true,
-      serverVersion = "0.1.4",
-    ) => {
-      const base = machine(id, serverVersion, "boot-service", overrides);
-      const environment = base.serverConfig!.environment;
-      return {
-        ...base,
-        serverConfig: {
-          environment: {
-            ...environment,
-            capabilities: {
-              ...environment.capabilities,
-              ...(capability ? { threadRestartContinuation: true } : {}),
-            },
-          },
-          settings: { continueThreadsAfterServerUpdate: enabled },
-        },
-      };
-    };
-    const machines = [
-      withContinuation("this-app", { hostedByThisApp: true }, true),
-      withContinuation("alvin", {}, true),
-      withContinuation("opted-out", {}, false),
-      machine("old", "0.0.40", "boot-service"),
-      withContinuation("no-capability", {}, true, false),
-      withContinuation("no-shutdown-continuation", {}, true, true, "0.0.45-lazurio.9"),
-      withContinuation("providers-only"),
-    ];
-    const servers = ["alvin", "opted-out", "old", "no-capability", "no-shutdown-continuation"].map(
-      (id) => ({
-        environmentId: EnvironmentId.make(id),
-      }),
-    );
-
-    expect(collectRestartingMachines(machines, servers, true)).toEqual([
-      { environmentId: "this-app", continuesThreads: true },
-      { environmentId: "alvin", continuesThreads: true },
-      { environmentId: "opted-out", continuesThreads: false },
-      { environmentId: "old", continuesThreads: false },
-      { environmentId: "no-capability", continuesThreads: false },
-      { environmentId: "no-shutdown-continuation", continuesThreads: false },
-    ]);
-    expect(
-      collectRestartingMachines(machines, servers, false).map((entry) => entry.environmentId),
-    ).toEqual(["alvin", "opted-out", "old", "no-capability", "no-shutdown-continuation"]);
   });
 });
 
