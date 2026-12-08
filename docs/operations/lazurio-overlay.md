@@ -213,7 +213,7 @@ k přestavbě na v0.1.0, Lazurio/t3code#70), a tak overlay dělá tohle:
   (`window.desktopBridge.preview`) a jen pro vlákna Environmentu, který stránku
   servíruje, sleduje stránka seznam vlákna a každé zařízení srovná svůj pás s
   tímtéž seznamem. Buddyho povrch pravý panel nemá, a tak seznam nesleduje a odkaz
-  v rozhovoru otevře v nové záložce prohlížeče (runbook, Buddyho T3 Code). Nové záložky přidá na konec v pořadí souboru a neotevře jimi
+  v rozhovoru otevře v nové záložce prohlížeče (runbook, Okno Buddyho na společném serveru). Nové záložky přidá na konec v pořadí souboru a neotevře jimi
   zavřený panel; kde už záložku ukazuje, zůstává volbou zařízení (záložky jde
   přetahovat, i povrchy overlaye). Kde není vybraný žádný povrch, nebo vybraný
   zmizel, vybere první záložku prohlížeče jako upstream srovnání svého
@@ -560,33 +560,30 @@ Environmentu skončily na párovací stránce.
   přesměrování a mimo desktop a rozsahy operátora bez `relay:write`.
   Odkaz `/pair#token=…` se nemění a uložený grant nahradí dál.
 
-## Kdo jednal: Buddy a Delegace
+## Kdo jednal: Buddy
 
-**Rozhodnutí 0210, večerní dodatek, bod 5 (řádek 24, plán DEV-6676).** Co Buddy
+**Rozhodnutí 0210, večerní dodatek, bod 5 (řádek 27, plán DEV-6676).** Co Buddy
 napíše nebo schválí ve vlákně, nese viditelnou značku „Buddy za <jméno
-uživatele>“, anglicky „Buddy for <jméno>“. Probuzení od Delegace, deterministické
-služby Prostředí, která Buddyho budí v jeho vlastním vlákně, se ve vlákně vůbec
-neukáže, stejně jako na Telegramu: uživatel vidí jen Buddyho odpověď (rozhodnuto
-2026-10-22; viditelná zpráva od Delegace by uživateli ukazovala vnitřní
-mechaniku). Slovo „Delegace“ se v rozhraní neobjeví v žádném jazyce. Kroky
-uživatele samotného žádnou novou značku nemají.
+uživatele>“, anglicky „Buddy for <jméno>“. Kroky uživatele samotného žádnou
+novou značku nemají. Druh `delegace` pro dřívější službu, která Buddyho budila,
+overlay po jejím vyřazení z provozu (2026-12-08) odebral; jeho popis zůstává
+v historii Gitu.
 
 - **Kdo jedná, nese sezení.** Tvrzení (`ActingSender`, `lazurio/actingSender.ts`)
   má uzavřenou sadu druhů: `buddy` se jménem uživatele `for` (1 až 64 znaků na
   jednom řádku, bez řídicích, formátovacích a oddělovacích znaků) a volitelným
-  českým tvarem po „za“ `forAccusative`, nebo `delegace` bez jména. Volný štítek
+  českým tvarem po „za“ `forAccusative`. Volný štítek
   neexistuje: s ním by se jakékoli sezení mohlo vydávat za uživatele. Tvrzení je
   podepsané v tokenu sezení jako `act`, vedle stropu režimu `rtc`
   (`SessionStore.ts`). Do tokenu vydaného bez něj ho přidat nejde a tvrzení, které
   značka nenese, se nevydá ani neověří.
 - **Jak ho dostane CLI.** Agentní příkazy (`t3 thread`, `t3 request`, `t3 queue`,
   `t3 events`) ho čtou z prostředí: `T3CODE_ACTING_SENDER=buddy` s
-  `T3CODE_ACTING_FOR` a volitelně `T3CODE_ACTING_FOR_ACCUSATIVE`, nebo
-  `T3CODE_ACTING_SENDER=delegace` bez jmen. Obě sezení příkazu (na `/mcp` i na
+  `T3CODE_ACTING_FOR` a volitelně `T3CODE_ACTING_FOR_ACCUSATIVE`. Obě sezení příkazu (na `/mcp` i na
   ploše uživatele) pak tvrzení nesou. Prázdná hodnota je jako nenastavená, stejně
   jako u ostatních proměnných T3. Cokoli jiného příkaz odmítne (`invalid_request`,
   kód 1) dřív, než cokoli přečte nebo zapíše, takže špatně nastavený agent selže
-  nahlas a nejedná bez značky. Proměnné nastavuje prostředí Buddyho a Delegace,
+  nahlas a nejedná bez značky. Proměnné nastavuje prostředí Buddyho,
   nikdy služba T3: agenti vláken, které T3 spouští, by je zdědili.
   `t3 lazurio capabilities` uvádí `"actingSender": true`.
 - **Odkud ho čte server.** Ze sezení, nikdy z příkazu ani z textu zprávy: klient
@@ -629,20 +626,18 @@ uživatele samotného žádnou novou značku nemají.
   řekne, do kdy je odpověď úplná: nikdy ne za začátkem dispatche, který ještě
   běží. Dekorátor a cesta proto berou tutéž vrstvu úložiště, kterou T3 sestaví
   jednou.
-- **Web.** Ptá se jen u řádků, které Buddy nebo Delegace mohl napsat nebo
-  rozhodnout: u zprávy, kterou agent poslal zvenku vlákna (upstream ji bez
+- **Web.** Ptá se jen u řádků, které Buddy mohl napsat nebo rozhodnout: u zprávy, kterou agent poslal zvenku vlákna (upstream ji bez
   odesílajícího vlákna složí do řádku „Agent“), a u otázky nebo žádosti o oprávnění,
   kterou někdo rozhodl. Pro vlákno pošle jeden dotaz a ještě jeden pro řádky,
   které odpověď nepokryje (mezitím přibyly, nebo je zdržel dispatch, který ještě
   běžel); řádek starší než `at` bez záznamu je uživatele nebo T3.
 - **Co se ukáže.** Řádky vlákna prochází jeden šev v `MessagesTimeline.tsx`
-  (`useLazurioActingSenderRows` hned za `useStableRows`), takže se skrytá zpráva
-  neukáže nikde, kde se řádky kreslí, ani v minimapě vlákna. Zpráva od agenta
+  (`useLazurioActingSenderRows` hned za `useStableRows`), takže se zpráva, která na
+  odpověď ještě čeká, neukáže nikde, kde se řádky kreslí, ani v minimapě vlákna. Zpráva od agenta
   zvenku vlákna se ukáže, až ji odpověď pokryje: od Buddyho se značkou „Buddy za
   …“ místo štítku „Agent“ ve složeném řádku (`TimelineUserMessageRow.tsx`), bez
-  záznamu se štítkem upstreamu. Probuzení od
-  Delegace zůstane skryté, Buddyho odpověď na něj se ukáže jako každá jiná
-  a skupiny tahů (například „Worked for…“) zůstanou, jak je T3 spočítal. Čekání
+  záznamu se štítkem upstreamu. Skupiny tahů (například „Worked for…“)
+  zůstanou, jak je T3 spočítal. Čekání
   má strop pět sekund (`ACTING_SENDER_WAIT_MS`); zprávu, kterou žádná odpověď
   nepokryje, pak ukáže, jak ji ukazuje upstream. Server, který záznam nevrátí
   (starší T3 bez cesty, chyba), se pro to vlákno už neptá a vlákno ukáže hned
@@ -651,22 +646,15 @@ uživatele samotného žádnou novou značku nemají.
   ji rozhodl Buddy; jinak nic. Česky, má-li prohlížeč češtinu (`prefersCzech`),
   jinak anglicky. Jen pro vlákna Environmentu, který stránku servíruje, jako
   záložky prohlížeče; ostatní vlákna ukazují vše jako upstream.
-- **Kde se probuzení ještě ukáže.** Overlay ho mimo Buddyho povrch neskrývá ve
-  frontě na konci časové osy (když čeká za běžícím tahem Buddyho, fronta ho počítá a
-  ukáže jeho text; v Buddyho povrchu drží a počítá fronta jen zprávy člověka,
-  řádek 28), v hledání
-  vlákna (Ctrl+F jeho text najde) a ve výsledcích hledání napříč vlákny. Posune
-  také čas poslední zprávy uživatele, podle kterého se vlákno řadí v postranním
-  panelu. Oznámení ukazují jen stav a název vlákna, ne text zprávy.
-- **Co se nemění.** Mobilní aplikace je upstreamu a ukazuje dál upstream text i
-  probuzení. Desktopová aplikace obaluje web, takže by měla skrývat a značit
-  stejně (neověřeno). Úprava zprávy ve frontě, přerušení běhu a další kroky
-  značku nedostanou (jen zpráva a rozhodnutí). `t3 thread read` ji agentům zatím
-  neukazuje a probuzení v něm agenti vidí.
+- **Co se nemění.** Mobilní aplikace je upstreamu a ukazuje dál upstream text
+  bez značky. Desktopová aplikace obaluje web, takže by měla značit stejně
+  (neověřeno). Úprava zprávy ve frontě, přerušení běhu a další kroky značku
+  nedostanou (jen zpráva a rozhodnutí). `t3 thread read` ji agentům zatím
+  neukazuje.
 
 Hranice je celý Environment (rozhodnutí 0172): kdo smí vydat sezení z T3 home,
 vydá i sezení s tvrzením. Mechanismus zaručuje, že značka nevznikne bez sezení,
-které jedná jako Buddy nebo Delegace; že ho dostanou jen oni, drží proces (kdo
+které jedná jako Buddy; že ho dostanou jen oni, drží proces (kdo
 proměnné nastavuje). Švy: `SessionStore.ts` (tvrzení `act`), `EnvironmentAuth.ts`
 (`actingSender` při vydání, v ověřeném sezení klienta MCP i plochy uživatele),
 `McpOAuth.ts` a `McpInvocationContext.ts` (tvrzení ve vyvolání klienta MCP),
