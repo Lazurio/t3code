@@ -926,6 +926,14 @@ describe("the Control Plane form in a real browser", () => {
       expect(form.querySelector("script")).toBeNull();
       expect(form.textContent).toContain("<script>alert(1)</script>");
 
+      // A long detail starts folded and opens whole on a tap.
+      const showAll = screen.getByRole("button", { name: "Show all" }).first();
+      await expect.element(showAll).toHaveAttribute("aria-expanded", "false");
+      await userEvent.click(showAll);
+      await expect
+        .element(screen.getByRole("button", { name: "Show less" }).first())
+        .toHaveAttribute("aria-expanded", "true");
+
       const firstOption = screen.getByRole("radio", { name: new RegExp(long.trim()) }).first();
       await userEvent.click(firstOption);
       // A note to the chosen option rests as one line and opens on a tap; on a phone its text is

@@ -286,11 +286,114 @@ describe("Control Plane", () => {
         const fileSystem = yield* FileSystem.FileSystem;
         const pageFile = `${config.attachmentsDir}/${page.attachmentId}.html`;
         assert.isTrue(yield* fileSystem.exists(pageFile));
+        // Over a published form, a publish names the revision it replaces.
+        const unnamed = yield* controlPlane
+          .publishForm({ threadId: BUDDY_THREAD_ID, form: { ...form, revision: "r2" } })
+          .pipe(Effect.flip);
+        assert.strictEqual(unnamed.reason, "stale-revision");
+        assert.include(unnamed.detail, `revision ${published.revision}: pass it as baseRevision`);
+        assert.isTrue(yield* fileSystem.exists(pageFile));
         yield* controlPlane.publishForm({
           threadId: BUDDY_THREAD_ID,
+          baseRevision: published.revision,
           form: { ...form, revision: "r2" },
         });
         assert.isFalse(yield* fileSystem.exists(pageFile));
+
+        // One item is corrected by id, without the whole form: replaced where it stands.
+        const before = (yield* controlPlane.read(BUDDY_THREAD_ID))!;
+        const kept = (
+          before.form as { sections: Array<{ items: Array<{ contentDigest: string }> }> }
+        ).sections[0]!.items[0]!.contentDigest;
+        const decision = form.sections[0].items[0];
+        const updated = yield* controlPlane.updateForm({
+          threadId: BUDDY_THREAD_ID,
+          baseRevision: before.revision,
+          changes: { items: [{ ...decision, state: "done" }] },
+        });
+        const items = (
+          updated.form as {
+            sections: Array<{
+              items: Array<{ id: string; state?: string; contentDigest: string }>;
+            }>;
+          }
+        ).sections[0]!.items;
+        // The state is not content: the person's drafts on the item stay.
+        assert.deepStrictEqual(
+          items.map(({ id, state }) => [id, state]),
+          [["2026-11-28-a1", "done"]],
+        );
+        assert.strictEqual(items[0]!.contentDigest, kept);
+        assert.notStrictEqual(updated.revision, before.revision);
+        // A longer detail is a correction of the same item; its digest changes with it.
+        const longer = yield* controlPlane.updateForm({
+          threadId: BUDDY_THREAD_ID,
+          baseRevision: updated.revision,
+          changes: { items: [{ ...decision, detail: "x".repeat(8192) }] },
+        });
+        assert.notStrictEqual(
+          (longer.form as { sections: Array<{ items: Array<{ contentDigest: string }> }> })
+            .sections[0]!.items[0]!.contentDigest,
+          kept,
+        );
+        // Only published items are corrected: a new one is a publish, and nothing changes.
+        const wrong = yield* controlPlane
+          .updateForm({
+            threadId: BUDDY_THREAD_ID,
+            baseRevision: longer.revision,
+            changes: { items: [{ id: "c1", kind: "info", title: "Nová" }] },
+          })
+          .pipe(Effect.flip);
+        assert.include(wrong.detail, '"c1" is no published item');
+        assert.deepStrictEqual(yield* controlPlane.read(BUDDY_THREAD_ID), longer);
+        const removed = longer;
+
+        // A write made against an older revision is refused under the permit, in both orders:
+        // a stale update after a publish, and a stale publish after an update.
+        const republished = yield* controlPlane.publishForm({
+          threadId: BUDDY_THREAD_ID,
+          baseRevision: removed.revision,
+          form: { ...form, revision: "r3" },
+        });
+        const staleUpdate = yield* controlPlane
+          .updateForm({
+            threadId: BUDDY_THREAD_ID,
+            baseRevision: removed.revision,
+            changes: { items: [decision] },
+          })
+          .pipe(Effect.flip);
+        assert.strictEqual(staleUpdate.reason, "stale-revision");
+        const done = yield* controlPlane.updateForm({
+          threadId: BUDDY_THREAD_ID,
+          baseRevision: republished.revision,
+          changes: { items: [{ ...decision, state: "done" }] },
+        });
+        const stalePublish = yield* controlPlane
+          .publishForm({
+            threadId: BUDDY_THREAD_ID,
+            baseRevision: republished.revision,
+            form: { ...form, revision: "r4" },
+          })
+          .pipe(Effect.flip);
+        assert.strictEqual(stalePublish.reason, "stale-revision");
+        assert.include(stalePublish.detail, `at revision ${done.revision}`);
+        assert.deepStrictEqual(yield* controlPlane.read(BUDDY_THREAD_ID), done);
+      }),
+    ),
+  );
+
+  it.effect("changes items by id only on a form that is there", () =>
+    withControlPlane(() =>
+      Effect.gen(function* () {
+        const controlPlane = yield* ControlPlane.ControlPlane;
+        const none = yield* controlPlane
+          .updateForm({
+            threadId: BUDDY_THREAD_ID,
+            baseRevision: "r0",
+            changes: { items: [{ id: "a", kind: "info", title: "A" }] },
+          })
+          .pipe(Effect.flip);
+        assert.include(none.detail, "at revision none");
       }),
     ),
   );

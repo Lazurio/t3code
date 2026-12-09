@@ -12,6 +12,7 @@ const CONTROL_PLANE_FORM_ID_PATTERN = /^[a-z0-9-]{1,48}$/;
 export const CONTROL_PLANE_FORM_MAX_ITEMS = 120;
 const CONTROL_PLANE_FORM_MAX_SECTIONS = 12;
 const CONTROL_PLANE_FORM_MAX_BYTES = 256 * 1024;
+export const CONTROL_PLANE_FORM_MAX_DETAIL = 8192;
 
 const text = (max: number) => Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(max));
 const optionalText = (max: number) => Schema.optional(text(max));
@@ -26,7 +27,8 @@ const Copy = Schema.Struct({ label: text(80), value: text(1024) });
 const common = {
   id: formId,
   title: text(200),
-  detail: optionalText(2048),
+  // Long enough for what the person needs to decide; the form shows a long one folded.
+  detail: optionalText(CONTROL_PLANE_FORM_MAX_DETAIL),
   deadline: optionalText(80),
   deadlineAt: Schema.optional(isoTime),
   since: Schema.optional(isoTime),
@@ -305,3 +307,61 @@ export const normalizeControlPlaneForm = (
 
 /** Changes with every different form. */
 export const controlPlaneFormRevision = (form: NormalizedForm): string => sha256(form).slice(0, 16);
+
+/** What a form item's digests are, so Buddy can check the digest an answer carries. */
+export const itemDigests = (
+  form: NormalizedForm,
+): ReadonlyArray<{
+  readonly id: string;
+  readonly contentDigest: string;
+  readonly messageDigest?: string;
+}> =>
+  form.sections.flatMap((section) =>
+    section.items.map((item) => ({
+      id: item.id,
+      contentDigest: item.contentDigest,
+      ...(item.messageDigest === undefined ? {} : { messageDigest: item.messageDigest }),
+    })),
+  );
+
+export interface ControlPlaneFormChanges {
+  /** Whole items, each replacing the published item with its id where it stands. */
+  readonly items: ReadonlyArray<ControlPlaneItem>;
+}
+
+const withoutDigests = (item: NormalizedItem): ControlPlaneItem => {
+  const { contentDigest: _content, messageDigest: _message, ...rest } = item;
+  return rest as ControlPlaneItem;
+};
+
+/**
+ * The form with items replaced by id where they stand, every problem at once. It changes items
+ * that are there and nothing else; adding, removing or moving items is a publish. The result is
+ * checked whole again by `normalizeControlPlaneForm`, as a published form is.
+ */
+export const applyControlPlaneChanges = (
+  current: NormalizedForm,
+  changes: ControlPlaneFormChanges,
+): { readonly problems: ReadonlyArray<string>; readonly form: ControlPlaneForm | null } => {
+  const replacing = new Map(changes.items.map((item) => [item.id, item]));
+  const problems: Array<string> = [];
+  if (replacing.size !== changes.items.length) problems.push("an item id is given twice");
+  const known = new Set(
+    current.sections.flatMap((section) => section.items.map((item) => item.id)),
+  );
+  for (const id of replacing.keys())
+    if (!known.has(id))
+      problems.push(`"${id}" is no published item; a new item goes with control_plane_publish`);
+  if (problems.length > 0) return { problems, form: null };
+  return {
+    problems,
+    form: {
+      ...current,
+      sections: current.sections.map((section) => ({
+        id: section.id,
+        title: section.title,
+        items: section.items.map((item) => replacing.get(item.id) ?? withoutDigests(item)),
+      })),
+    },
+  };
+};

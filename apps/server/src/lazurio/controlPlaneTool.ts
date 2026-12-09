@@ -14,13 +14,35 @@ import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as McpToolAccess from "../mcp/McpToolAccess.ts";
 import * as ControlPlane from "./controlPlane.ts";
-import { ControlPlaneForm } from "./controlPlaneForm.ts";
+import {
+  CONTROL_PLANE_FORM_MAX_ITEMS,
+  ControlPlaneForm,
+  ControlPlaneItem,
+  itemDigests,
+  type NormalizedForm,
+} from "./controlPlaneForm.ts";
 
 const CONTROL_PLANE_TOOL_NAME = "control_plane_publish";
+const CONTROL_PLANE_UPDATE_TOOL_NAME = "control_plane_update";
+
+const ItemDigest = Schema.Struct({
+  id: Schema.String,
+  contentDigest: Schema.String,
+  messageDigest: Schema.optional(Schema.String),
+});
+const Published = Schema.Struct({
+  attachmentId: Schema.String,
+  revision: Schema.String,
+  publishedAt: Schema.String,
+  items: Schema.optional(Schema.Array(ItemDigest)).annotate({
+    description:
+      "Each form item's digests: the `otisk` an answer to an irreversible step carries is its contentDigest, the one an answer to a message carries is its messageDigest.",
+  }),
+});
 
 const ControlPlanePublishTool = Tool.make(CONTROL_PLANE_TOOL_NAME, {
   description:
-    "Replace the Control Plane of Buddy's thread, overwritten in place on every call and shown live. Only Buddy's thread has one. Give either `form`, a description (schema 1) the app draws as a form the user answers in, or `html`, one self-contained HTML page with inline <style> and <script> that cannot answer or send anything. Answers are only the form's.",
+    "Replace the Control Plane of Buddy's thread, overwritten in place on every call and shown live. Only Buddy's thread has one. Give either `form`, a description (schema 1) the app draws as a form the user answers in, or `html`, one self-contained HTML page with inline <style> and <script> that cannot answer or send anything. Answers are only the form's. To change a few items of a published form, use control_plane_update instead of publishing it whole again.",
   parameters: Schema.Struct({
     html: Schema.optional(
       Schema.String.check(
@@ -36,16 +58,16 @@ const ControlPlanePublishTool = Tool.make(CONTROL_PLANE_TOOL_NAME, {
       Schema.isMinLength(1),
       Schema.isMaxLength(HTML_RENDER_MAX_TITLE_LENGTH),
     ),
+    baseRevision: Schema.optional(Schema.String).annotate({
+      description:
+        "The revision your form replaces: the `revision` the last publish or update returned. Needed once a form is published; the publish is refused if the Control Plane changed since. Leave it out only for the first form.",
+    }),
     // Kept only to refuse it: the answer buttons are gone, and an unknown key would pass silently.
     answers: Schema.optional(Schema.Unknown).annotate({
       description: "Not accepted: answers are only in `form`.",
     }),
   }),
-  success: Schema.Struct({
-    attachmentId: Schema.String,
-    revision: Schema.String,
-    publishedAt: Schema.String,
-  }),
+  success: Published,
   failure: OrchestratorMcpFailure,
   failureMode: "return",
   dependencies: [
@@ -61,7 +83,42 @@ const ControlPlanePublishTool = Tool.make(CONTROL_PLANE_TOOL_NAME, {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
-export const ControlPlaneToolkit = Toolkit.make(ControlPlanePublishTool);
+const ControlPlaneUpdateTool = Tool.make(CONTROL_PLANE_UPDATE_TOOL_NAME, {
+  description:
+    'Correct items of the Control Plane form in Buddy\'s thread by id, without writing the whole form again: each of `items` is a whole item that replaces the published item with the same id where it stands. Mark an answered item done by giving it again with `"state": "done"`. The result is checked like a published form and shown live as a new revision. Adding, removing or moving items is a publish with control_plane_publish.',
+  parameters: Schema.Struct({
+    baseRevision: Schema.String.annotate({
+      description:
+        "The revision these changes are made against: the `revision` the last publish or update returned. The update is refused if the Control Plane changed since.",
+    }),
+    items: Schema.Array(ControlPlaneItem)
+      .check(Schema.isMinLength(1), Schema.isMaxLength(CONTROL_PLANE_FORM_MAX_ITEMS))
+      .annotate({ description: "Whole items, each replacing the published item with its id." }),
+  }),
+  success: Published,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    ControlPlane.ControlPlane,
+  ],
+})
+  .annotate(Tool.Title, "Update Control Plane items")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+export const ControlPlaneToolkit = Toolkit.make(ControlPlanePublishTool, ControlPlaneUpdateTool);
+
+const publishedOf = (snapshot: ControlPlane.ControlPlaneSnapshot) => ({
+  attachmentId: snapshot.attachmentId,
+  revision: snapshot.revision,
+  publishedAt: snapshot.publishedAt,
+  ...(snapshot.form === undefined ? {} : { items: itemDigests(snapshot.form as NormalizedForm) }),
+});
 
 /** Why a call is refused before anything is published, or null. */
 export const refusalOf = (input: {
@@ -80,6 +137,7 @@ const CODE: Record<ControlPlane.ControlPlaneError["reason"], OrchestratorMcpFail
   "invalid-page": "invalid_request",
   "invalid-thread": "invalid_request",
   "store-failed": "orchestration_error",
+  "stale-revision": "invalid_request",
 };
 
 export const handlersLayer = McpToolAccess.toLayer(ControlPlaneToolkit, {
@@ -96,7 +154,11 @@ export const handlersLayer = McpToolAccess.toLayer(ControlPlaneToolkit, {
         return yield* new OrchestratorMcpFailure({ code: "invalid_request", message: refusal });
       const snapshot = yield* (
         input.form !== undefined
-          ? controlPlane.publishForm({ threadId: thread.threadId, form: input.form })
+          ? controlPlane.publishForm({
+              threadId: thread.threadId,
+              form: input.form,
+              baseRevision: input.baseRevision,
+            })
           : controlPlane.publish({
               threadId: thread.threadId,
               html: input.html ?? "",
@@ -108,11 +170,30 @@ export const handlersLayer = McpToolAccess.toLayer(ControlPlaneToolkit, {
             new OrchestratorMcpFailure({ code: CODE[error.reason], message: error.message }),
         ),
       );
-      return {
-        attachmentId: snapshot.attachmentId,
-        revision: snapshot.revision,
-        publishedAt: snapshot.publishedAt,
-      };
+      return publishedOf(snapshot);
+    }),
+  ),
+  control_plane_update: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const { thread } = yield* McpInvocationContext.requireThreadScope(
+        scope,
+        CONTROL_PLANE_UPDATE_TOOL_NAME,
+      );
+      const controlPlane = yield* ControlPlane.ControlPlane;
+      const snapshot = yield* controlPlane
+        .updateForm({
+          threadId: thread.threadId,
+          changes: { items: input.items },
+          baseRevision: input.baseRevision,
+        })
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new OrchestratorMcpFailure({ code: CODE[error.reason], message: error.message }),
+          ),
+        );
+      return publishedOf(snapshot);
     }),
   ),
 });
