@@ -12,6 +12,7 @@ const CONTROL_PLANE_FORM_ID_PATTERN = /^[a-z0-9-]{1,48}$/;
 export const CONTROL_PLANE_FORM_MAX_ITEMS = 120;
 const CONTROL_PLANE_FORM_MAX_SECTIONS = 12;
 const CONTROL_PLANE_FORM_MAX_BYTES = 256 * 1024;
+export const CONTROL_PLANE_FORM_MAX_DETAIL = 8192;
 
 const text = (max: number) => Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(max));
 const optionalText = (max: number) => Schema.optional(text(max));
@@ -26,7 +27,8 @@ const Copy = Schema.Struct({ label: text(80), value: text(1024) });
 const common = {
   id: formId,
   title: text(200),
-  detail: optionalText(2048),
+  // Long enough for what the person needs to decide; the form shows a long one folded.
+  detail: optionalText(CONTROL_PLANE_FORM_MAX_DETAIL),
   deadline: optionalText(80),
   deadlineAt: Schema.optional(isoTime),
   since: Schema.optional(isoTime),
@@ -305,3 +307,104 @@ export const normalizeControlPlaneForm = (
 
 /** Changes with every different form. */
 export const controlPlaneFormRevision = (form: NormalizedForm): string => sha256(form).slice(0, 16);
+
+/** What a form item's digests are, so Buddy can check the digest an answer carries. */
+export const itemDigests = (
+  form: NormalizedForm,
+): ReadonlyArray<{
+  readonly id: string;
+  readonly contentDigest: string;
+  readonly messageDigest?: string;
+}> =>
+  form.sections.flatMap((section) =>
+    section.items.map((item) => ({
+      id: item.id,
+      contentDigest: item.contentDigest,
+      ...(item.messageDigest === undefined ? {} : { messageDigest: item.messageDigest }),
+    })),
+  );
+
+/** One item to put in place: an existing id is replaced where it stands, or moved when `section`
+ * names another one; a new id goes at the end of `section`, which `sectionTitle` may create. */
+export const ControlPlaneItemChange = Schema.Struct({
+  section: Schema.optional(formId),
+  sectionTitle: optionalText(120),
+  item: ControlPlaneItem,
+});
+export type ControlPlaneItemChange = typeof ControlPlaneItemChange.Type;
+
+export interface ControlPlaneFormChanges {
+  readonly set?: ReadonlyArray<ControlPlaneItemChange> | undefined;
+  readonly remove?: ReadonlyArray<string> | undefined;
+  readonly title?: string | undefined;
+  readonly revision?: string | undefined;
+}
+
+const withoutDigests = (item: NormalizedItem): ControlPlaneItem => {
+  const { contentDigest: _content, messageDigest: _message, ...rest } = item;
+  return rest as ControlPlaneItem;
+};
+
+/**
+ * The form after changes by id, every problem at once; the result is checked whole again by
+ * `normalizeControlPlaneForm`, as a published form is.
+ */
+export const applyControlPlaneChanges = (
+  current: NormalizedForm,
+  changes: ControlPlaneFormChanges,
+): { readonly problems: ReadonlyArray<string>; readonly form: ControlPlaneForm | null } => {
+  const problems: Array<string> = [];
+  const sections = current.sections.map((section) => ({
+    id: section.id,
+    title: section.title,
+    items: section.items.map(withoutDigests),
+  }));
+  const sectionWith = (itemId: string) =>
+    sections.find((section) => section.items.some((item) => item.id === itemId));
+  for (const id of changes.remove ?? []) {
+    const holder = sectionWith(id);
+    if (holder === undefined) problems.push(`remove: "${id}" is no item`);
+    else holder.items = holder.items.filter((item) => item.id !== id);
+  }
+  for (const change of changes.set ?? []) {
+    const { item } = change;
+    const where = `set "${item.id}"`;
+    const holder = sectionWith(item.id);
+    let target =
+      change.section === undefined ? undefined : sections.find((s) => s.id === change.section);
+    if (change.section !== undefined && target === undefined) {
+      if (change.sectionTitle === undefined) {
+        problems.push(
+          `${where}: section "${change.section}" is no section; give sectionTitle to add it`,
+        );
+        continue;
+      }
+      target = { id: change.section, title: change.sectionTitle, items: [] };
+      sections.push(target);
+    }
+    if (holder !== undefined && (target === undefined || target === holder)) {
+      holder.items = holder.items.map((existing) => (existing.id === item.id ? item : existing));
+      continue;
+    }
+    if (target === undefined) {
+      problems.push(`${where}: a new item needs section`);
+      continue;
+    }
+    if (holder !== undefined)
+      holder.items = holder.items.filter((existing) => existing.id !== item.id);
+    target.items = [...target.items, item];
+  }
+  if (problems.length > 0) return { problems, form: null };
+  const { sections: _sections, ...rest } = current;
+  const kept = sections.filter((section) => section.items.length > 0);
+  return {
+    problems,
+    form: {
+      ...rest,
+      ...(changes.title === undefined ? {} : { title: changes.title }),
+      ...(changes.revision === undefined ? {} : { revision: changes.revision }),
+      // A section whose last item went is gone; the form keeps at least one.
+      sections: kept.length > 0 ? kept : sections.slice(0, 1),
+    },
+  };
+};

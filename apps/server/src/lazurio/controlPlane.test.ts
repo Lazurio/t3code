@@ -291,6 +291,80 @@ describe("Control Plane", () => {
           form: { ...form, revision: "r2" },
         });
         assert.isFalse(yield* fileSystem.exists(pageFile));
+
+        // One item changes by id, without the whole form: replaced where it stands, the rest kept.
+        const before = (yield* controlPlane.read(BUDDY_THREAD_ID))!;
+        const kept = (
+          before.form as { sections: Array<{ items: Array<{ contentDigest: string }> }> }
+        ).sections[0]!.items[0]!.contentDigest;
+        const updated = yield* controlPlane.updateForm({
+          threadId: BUDDY_THREAD_ID,
+          changes: {
+            set: [
+              {
+                section: "pozdeji",
+                sectionTitle: "Později",
+                item: { id: "b1", kind: "info", title: "Nová položka", detail: "x".repeat(8192) },
+              },
+              { item: { ...form.sections[0].items[0], state: "done" } },
+            ],
+          },
+        });
+        const sections = (
+          updated.form as {
+            sections: Array<{
+              id: string;
+              items: Array<{ id: string; state?: string; contentDigest: string }>;
+            }>;
+          }
+        ).sections;
+        assert.deepStrictEqual(
+          sections.map((section) => [section.id, section.items.map((item) => item.id)]),
+          [
+            ["ceka", ["2026-11-28-a1"]],
+            ["pozdeji", ["b1"]],
+          ],
+        );
+        // The state is not content: the person's drafts on the item stay.
+        assert.strictEqual(sections[0]!.items[0]!.state, "done");
+        assert.strictEqual(sections[0]!.items[0]!.contentDigest, kept);
+        assert.notStrictEqual(updated.revision, before.revision);
+
+        const removed = yield* controlPlane.updateForm({
+          threadId: BUDDY_THREAD_ID,
+          changes: { remove: ["b1"] },
+        });
+        assert.deepStrictEqual(
+          (removed.form as { sections: Array<{ id: string }> }).sections.map(
+            (section) => section.id,
+          ),
+          ["ceka"],
+        );
+        // A change the form would refuse leaves the form as it was, with every problem named.
+        const wrong = yield* controlPlane
+          .updateForm({
+            threadId: BUDDY_THREAD_ID,
+            changes: {
+              remove: ["nic"],
+              set: [{ item: { id: "c1", kind: "info", title: "Bez sekce" } }],
+            },
+          })
+          .pipe(Effect.flip);
+        assert.include(wrong.detail, 'remove: "nic" is no item');
+        assert.include(wrong.detail, 'set "c1": a new item needs section');
+        assert.deepStrictEqual(yield* controlPlane.read(BUDDY_THREAD_ID), removed);
+      }),
+    ),
+  );
+
+  it.effect("changes items by id only on a form that is there", () =>
+    withControlPlane(() =>
+      Effect.gen(function* () {
+        const controlPlane = yield* ControlPlane.ControlPlane;
+        const none = yield* controlPlane
+          .updateForm({ threadId: BUDDY_THREAD_ID, changes: { remove: ["a"] } })
+          .pipe(Effect.flip);
+        assert.include(none.detail, "there is no form to change yet");
       }),
     ),
   );

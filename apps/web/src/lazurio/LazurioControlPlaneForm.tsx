@@ -7,7 +7,7 @@
 import { ExternalLinkIcon } from "lucide-react";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
 import { Badge } from "~/components/ui/badge";
@@ -132,6 +132,8 @@ const TEXT = {
     answerAgain: "Odpovědět znovu",
     copy: "Kopírovat",
     copied: "Zkopírováno",
+    showMore: "Zobrazit celé",
+    showLess: "Sbalit",
     pick: (min: number, max: number) => (min === max ? `Vyberte ${min}` : `Vyberte ${min}–${max}`),
     sending: "Odesílám…",
     sent: "Odesláno Buddymu.",
@@ -209,6 +211,8 @@ const TEXT = {
     answerAgain: "Answer again",
     copy: "Copy",
     copied: "Copied",
+    showMore: "Show all",
+    showLess: "Show less",
     pick: (min: number, max: number) => (min === max ? `Pick ${min}` : `Pick ${min}–${max}`),
     sending: "Sending…",
     sent: "Sent to Buddy.",
@@ -703,11 +707,7 @@ function FormItemCard(props: {
           ))}
         </div>
       ) : null}
-      {item.detail ? (
-        <p className="whitespace-pre-wrap text-pretty text-sm wrap-anywhere">
-          <LinkedText text={item.detail} />
-        </p>
-      ) : null}
+      {item.detail ? <ItemDetail detail={item.detail} words={words} /> : null}
       {item.kind === "decision" && item.steps.length > 0 ? (
         <ol className="list-decimal pl-5 text-sm">
           {item.steps.map((step, index) => (
@@ -818,6 +818,40 @@ function FormItemCard(props: {
 }
 
 /** Text with its https addresses as links that open in a new tab; nothing else of it is markup. */
+/** Beyond this a detail starts folded, so a long one does not push the options off the screen. */
+const FOLDED_DETAIL_CHARS = 480;
+const FOLDED_DETAIL_LINES = 6;
+
+function ItemDetail(props: { readonly detail: string; readonly words: Words }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const folds =
+    props.detail.length > FOLDED_DETAIL_CHARS ||
+    props.detail.split("\n").length > FOLDED_DETAIL_LINES;
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-1">
+      <p
+        className={`whitespace-pre-wrap text-pretty text-sm wrap-anywhere ${folds && !open ? "line-clamp-6" : ""}`}
+        id={id}
+      >
+        <LinkedText text={props.detail} />
+      </p>
+      {folds ? (
+        <Button
+          aria-controls={id}
+          aria-expanded={open}
+          className="touch-manipulation"
+          onClick={() => setOpen((value) => !value)}
+          size="sm"
+          variant="link"
+        >
+          {open ? props.words.showLess : props.words.showMore}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 function LinkedText({ text }: { readonly text: string }) {
   return textParts(text).map((part, index) =>
     "url" in part ? (
