@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  buddyThreadDetailsVisibility,
   chatThreadLinkUrl,
   isBuddyWindowOrigin,
   leadsToBuddysThread,
@@ -97,5 +98,23 @@ describe("the chat's shortcuts in Buddy's surface", () => {
 
   it("drops the panel shortcuts and keeps the model choice", () => {
     expect(commands(withoutUnusedShortcuts(input))).toEqual(["modelPicker.toggle", "chat.new"]);
+  });
+});
+
+describe("buddyThreadDetailsVisibility", () => {
+  const visible = { environment: true, openIn: true, scripts: true, branch: true, usage: false };
+
+  it("hides Local checkout, Open in and project scripts in Buddy's window, keeps the rest", () => {
+    expect(buddyThreadDetailsVisibility(visible, true)).toEqual({
+      environment: false,
+      openIn: false,
+      scripts: false,
+      branch: true,
+      usage: false,
+    });
+  });
+
+  it("leaves Chat's thread details as the person set them", () => {
+    expect(buddyThreadDetailsVisibility(visible, false)).toBe(visible);
   });
 });
