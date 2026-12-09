@@ -453,6 +453,10 @@ jobs:
             apps/server/src/peer/PeerForwarding.test.ts
             # The tool list grows by the two optional parameters and the wait result's field.
             apps/server/src/provider/agentContextBudget.json
+            # Gemini, and so Antigravity, rejects an array without `items` (Lazurio/t3code#329): the
+            # advertised schema turns a tuple's `prefixItems` into one `items`. The guard over every
+            # tool lives in apps/server/src/lazurio/advertisedToolSchemas.test.ts. Upstream candidate.
+            apps/server/src/mcp/advertisedJsonSchema.ts
             # A task delegated from a linked environment settles once its latest run completed
             # (Lazurio/t3code#304): upstream fbe50337ea ported by hand, which the rebuild onto
             # upstream v0.1.13 brings itself, plus our one condition that a failed or

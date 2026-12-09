@@ -101,7 +101,11 @@ const Threshold = Schema.Struct({
 });
 const Series = Schema.Struct({
   label: text(80),
-  points: Schema.Array(Schema.Tuple([Schema.Union([Schema.Number, isoTime]), Schema.Number])),
+  points: Schema.Array(
+    Schema.Tuple([Schema.Union([Schema.Number, isoTime]), Schema.Number]),
+  ).annotate({
+    description: "Each point is [x, y]: x a number or ISO time, y a number.",
+  }),
 });
 export const MetricItem = Schema.Struct({
   ...common,
