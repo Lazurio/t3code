@@ -37,7 +37,7 @@ const decision = {
   title: "Nejdřív oprava, potom přejmenování?",
   options: [
     { id: "ano", label: "Ano", sentence: "Ano, nejdřív oprava." },
-    { id: "pozdeji", label: "Později" },
+    { id: "pozdeji", label: "Později", sentence: "Později." },
   ],
   recommended: "ano",
 } as const;
@@ -53,8 +53,8 @@ describe("Control Plane form v1", () => {
         kind: "choice",
         title: "Které dny?",
         options: [
-          { id: "ut", label: "Út" },
-          { id: "ct", label: "Čt" },
+          { id: "ut", label: "Út", sentence: "V úterý." },
+          { id: "ct", label: "Čt", sentence: "Ve čtvrtek." },
         ],
         max: 2,
       },
@@ -175,7 +175,10 @@ describe("Control Plane form v1", () => {
       { ...decision, detail: "nový detail" },
       {
         ...decision,
-        options: [decision.options[0], { id: "pozdeji", label: "Později", sentence: "Později." }],
+        options: [
+          decision.options[0],
+          { id: "pozdeji", label: "Později", sentence: "Až příští týden." },
+        ],
       },
       { ...decision, steps: ["Sluč #27"] },
     ]) {

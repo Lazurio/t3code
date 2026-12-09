@@ -249,7 +249,7 @@ describe("Control Plane", () => {
                   title: "Nejdřív oprava?",
                   options: [
                     { id: "ano", label: "Ano", sentence: "Ano, nejdřív oprava." },
-                    { id: "ne", label: "Ne" },
+                    { id: "ne", label: "Ne", sentence: "Ne." },
                   ],
                 },
               ],
