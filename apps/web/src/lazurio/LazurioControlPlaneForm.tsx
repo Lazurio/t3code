@@ -11,7 +11,7 @@ import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
 import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { newMessageId } from "~/lib/utils";
@@ -837,16 +837,15 @@ function ItemDetail(props: { readonly detail: string; readonly words: Words }) {
         <LinkedText text={props.detail} />
       </p>
       {folds ? (
-        <Button
+        <InlineButton
           aria-controls={id}
           aria-expanded={open}
-          className="touch-manipulation"
           onClick={() => setOpen((value) => !value)}
-          size="sm"
-          variant="link"
+          tone="muted"
+          touchTarget="padded"
         >
           {open ? props.words.showLess : props.words.showMore}
-        </Button>
+        </InlineButton>
       ) : null}
     </div>
   );
