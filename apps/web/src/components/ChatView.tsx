@@ -214,6 +214,7 @@ import {
   buddyRightPanelState,
   buddyTerminalUiState,
   useBuddyChatShortcuts,
+  useBuddyExpandsComposer,
   useBuddyPage,
   useBuddyPanelEscape,
   useBuddyPanels,
@@ -750,6 +751,7 @@ export default function ChatView(props: ChatViewProps) {
   // The page Buddy is asked from travels with the person's next message (buddySurfacePage.ts).
   const buddyPage = useBuddyPage(environmentId);
   const buddyInView = useBuddyWindowInView(environmentId);
+  const buddyExpandsComposer = useBuddyExpandsComposer(environmentId);
   const settings = useEnvironmentSettings(environmentId);
   const clientSettingsHydrated = useClientSettingsHydrated();
   const timestampFormat = settings.timestampFormat;
@@ -4208,7 +4210,8 @@ export default function ChatView(props: ChatViewProps) {
                                 activeThreadRuns={serverProjection?.runs ?? EMPTY_RUNS}
                                 readPromptHistory={readPromptHistory}
                                 forceExpandedOnMobile={
-                                  forceExpandedMobileComposer && isDraftHeroState
+                                  (forceExpandedMobileComposer && isDraftHeroState) ||
+                                  buddyExpandsComposer
                                 }
                                 projectSelectionRequired={
                                   isLocalDraftThread && activeProject === null
