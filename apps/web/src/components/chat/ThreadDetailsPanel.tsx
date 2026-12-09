@@ -48,6 +48,8 @@ import { ThreadDetailsThreadPrRows } from "./ThreadDetailsPrRows";
 import { cn } from "../../lib/utils";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
+import { useBuddySurfaceMode } from "../../lazurio/BuddySurface";
+import { buddyThreadDetailsVisibility } from "../../lazurio/buddySurfaceControls";
 import {
   THREAD_DETAILS_PANEL_ICON_CLASS,
   THREAD_DETAILS_PANEL_LABEL_CLASS,
@@ -101,7 +103,11 @@ interface ThreadDetailsPanelProps extends Pick<
 }
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
-  const visible = useClientSettings(resolveThreadDetailsVisibility);
+  // Lazurio overlay: Buddy's window hides the developer rows (buddySurfaceControls.ts).
+  const visible = buddyThreadDetailsVisibility(
+    useClientSettings(resolveThreadDetailsVisibility),
+    useBuddySurfaceMode(props.environmentId) === true,
+  );
   const order = useClientSettings(resolveThreadDetailsOrder);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const t3File = useT3ProjectFileState(
@@ -363,7 +369,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 align="start"
                 side="bottom"
               >
-                <ThreadDetailsItemsMenuItems />
+                <ThreadDetailsItemsMenuItems environmentId={props.environmentId} />
               </MenuPopup>
             </Menu>
           </>

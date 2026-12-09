@@ -408,6 +408,12 @@ v paměti zavřených záložek), `RightPanelTabs.tsx` (jedno volání háčku, 
 a prázdný stav za podmínkou Nové karty, jeden řádek pro Mod+T, název záložky
 s titulky rámů jako vstupem `surfaceTitle`,
 ikona, tooltip jako komponenta overlaye v `RightPanelTab` a menu záložky),
+`ThreadDetailsPanel.tsx` (jedno volání: v okně Buddyho skryje v detailech
+vlákna řádky pro vývojáře, tedy Local checkout a pracovní strom, otevření
+v editoru a skripty projektu, `buddyThreadDetailsVisibility`
+v `buddySurfaceControls.ts`; v Chatu zůstávají), `ThreadDetailsItemsMenu.tsx`
+(jedno volání: nabídka těchto detailů je v okně Buddyho nenabízí,
+`buddyThreadDetailsItems`),
 `ChatView.tsx` (jedno volání háčku s příznakem konceptu a obal kolem
 `RightPanelSurfaceContent`, který drží rámy vedle povrchu v popředí; od v0.1.2
 ho ChatView předává jednou jako children komponentě `ChatRightPanel`, #22700,

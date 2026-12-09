@@ -23,6 +23,36 @@ const UNUSED_PANEL_SHORTCUTS: ReadonlySet<KeybindingCommand> = new Set([
 
 const NO_KEYBINDINGS: ResolvedKeybindingsConfig = [];
 
+/**
+ * The thread details rows a developer uses and a person talking to Buddy does not: where the
+ * thread runs (Local checkout, a worktree), opening its folder in an editor, and project scripts.
+ * Buddy's window hides them; Chat keeps them.
+ */
+const DEVELOPER_DETAILS = ["environment", "openIn", "scripts"] as const;
+
+/**
+ * The rows the thread details' menu offers in Buddy's window: none of the developer rows, which
+ * his window never shows, so no choice there is a dead one. Chat offers them all.
+ */
+export function buddyThreadDetailsItems<I extends { readonly id: string }>(
+  items: readonly I[],
+  buddy: boolean,
+): readonly I[] {
+  if (!buddy) return items;
+  return items.filter((item) => !(DEVELOPER_DETAILS as readonly string[]).includes(item.id));
+}
+
+/** The thread details' visibility in Buddy's window: the developer rows off, the rest as set. */
+export function buddyThreadDetailsVisibility<V extends Readonly<Record<string, boolean>>>(
+  visible: V,
+  buddy: boolean,
+): V {
+  if (!buddy) return visible;
+  const hidden: Record<string, boolean> = { ...visible };
+  for (const id of DEVELOPER_DETAILS) if (id in hidden) hidden[id] = false;
+  return hidden as V;
+}
+
 export type ChatShortcutsInput = Parameters<typeof useChatShortcuts>[0];
 
 /**

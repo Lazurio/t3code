@@ -320,9 +320,13 @@ jobs:
             # above), offers the Buddy composer placeholder (ChatComposer.tsx), adapts the right
             # panel and terminal for framed and narrow full-screen windows (ChatView.tsx, above),
             # and carries avatar.webp for the launcher. Its code lives in apps/*/src/lazurio/
-            # (buddySurface* and BuddySurface.tsx).
+            # (buddySurface* and BuddySurface.tsx). ThreadDetailsPanel.tsx hides the developer rows
+            # of thread details (Local checkout, Open in editor, project scripts) in Buddy's window, and
+            # ThreadDetailsItemsMenu.tsx leaves them out of its menu there.
             apps/web/public/assets/avatar.webp
             apps/web/src/components/chat/ChatComposer.tsx
+            apps/web/src/components/chat/ThreadDetailsItemsMenu.tsx
+            apps/web/src/components/chat/ThreadDetailsPanel.tsx
             apps/web/src/routes/__root.tsx
             apps/web/src/routes/_chat.index.tsx
             apps/web/src/shortcuts/chatRouteCommands.ts
