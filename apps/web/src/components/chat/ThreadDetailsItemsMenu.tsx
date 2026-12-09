@@ -18,10 +18,18 @@ import {
 } from "./threadDetailsItems";
 
 /** Menu body that shows and hides thread details items. The card's context menu and Settings share it. */
-export function ThreadDetailsItemsMenuItems() {
+export function ThreadDetailsItemsMenuItems(
+  props: {
+    /** Lazurio overlay: the thread's Environment, as the card's rows are decided for it. */
+    readonly environmentId?: string;
+  } = {},
+) {
   const visibility = useClientSettings(resolveThreadDetailsVisibility);
   // Lazurio overlay: Buddy's window offers no row it never shows (buddySurfaceControls.ts).
-  const items = buddyThreadDetailsItems(THREAD_DETAILS_ITEMS, useBuddySurfaceMode() === true);
+  const items = buddyThreadDetailsItems(
+    THREAD_DETAILS_ITEMS,
+    useBuddySurfaceMode(props.environmentId) === true,
+  );
   const order = useClientSettings(resolveThreadDetailsOrder);
   const m = useMessages();
   return (

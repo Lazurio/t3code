@@ -12,16 +12,18 @@ import { render } from "../../test/render";
 const surface = vi.hoisted(() => ({ buddy: true }));
 vi.mock(import("./BuddySurface"), async (original) => ({
   ...(await original()),
-  useBuddySurfaceMode: (() => surface.buddy) as never,
+  // Buddy's own Environment is "buddy"; a thread of another one is never Buddy's.
+  useBuddySurfaceMode: ((environmentId?: string) =>
+    surface.buddy && (environmentId === undefined || environmentId === "buddy")) as never,
 }));
 
-async function openMenu() {
+async function openMenu(environmentId?: string) {
   __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS });
   const screen = await render(
     <Menu>
       <MenuTrigger>Details</MenuTrigger>
       <MenuPopup>
-        <ThreadDetailsItemsMenuItems />
+        <ThreadDetailsItemsMenuItems {...(environmentId ? { environmentId } : {})} />
       </MenuPopup>
     </Menu>,
   );
@@ -35,7 +37,7 @@ const developerRows = ["Environment and worktree", "Open in editor", "Project sc
 describe("the thread details' menu", () => {
   it("offers no developer row in Buddy's window", async () => {
     surface.buddy = true;
-    await using _screen = await openMenu();
+    await using _screen = await openMenu("buddy");
     for (const name of developerRows)
       expect(page.getByRole("menuitemcheckbox", { name }).query()).toBeNull();
     await expect
@@ -52,5 +54,12 @@ describe("the thread details' menu", () => {
     await expect
       .element(page.getByRole("menuitemcheckbox", { name: "Open in editor" }))
       .not.toBeChecked();
+  });
+
+  it("offers every row for a thread of another Environment in Buddy's window", async () => {
+    surface.buddy = true;
+    await using _screen = await openMenu("other");
+    for (const name of developerRows)
+      await expect.element(page.getByRole("menuitemcheckbox", { name })).toBeChecked();
   });
 });
