@@ -17,7 +17,7 @@ import * as ControlPlane from "./controlPlane.ts";
 import {
   CONTROL_PLANE_FORM_MAX_ITEMS,
   ControlPlaneForm,
-  ControlPlaneItemChange,
+  ControlPlaneItem,
   itemDigests,
   type NormalizedForm,
 } from "./controlPlaneForm.ts";
@@ -85,24 +85,15 @@ const ControlPlanePublishTool = Tool.make(CONTROL_PLANE_TOOL_NAME, {
 
 const ControlPlaneUpdateTool = Tool.make(CONTROL_PLANE_UPDATE_TOOL_NAME, {
   description:
-    'Change items of the Control Plane form in Buddy\'s thread by id, without writing the whole form again: `set` puts whole items in place (an existing id is replaced where it stands, or moved to `section`; a new id goes at the end of `section`, which `sectionTitle` adds when it is new), `remove` takes items out by id. The result is checked like a published form and shown live as a new revision. Mark an answered item done by setting it again with `"state": "done"`. Needs a form published with control_plane_publish first.',
+    'Correct items of the Control Plane form in Buddy\'s thread by id, without writing the whole form again: each of `items` is a whole item that replaces the published item with the same id where it stands. Mark an answered item done by giving it again with `"state": "done"`. The result is checked like a published form and shown live as a new revision. Adding, removing or moving items is a publish with control_plane_publish.',
   parameters: Schema.Struct({
     baseRevision: Schema.String.annotate({
       description:
         "The revision these changes are made against: the `revision` the last publish or update returned. The update is refused if the Control Plane changed since.",
     }),
-    set: Schema.optional(
-      Schema.Array(ControlPlaneItemChange).check(Schema.isMaxLength(CONTROL_PLANE_FORM_MAX_ITEMS)),
-    ).annotate({ description: "Whole items to put in place, by id." }),
-    remove: Schema.optional(Schema.Array(Schema.String)).annotate({
-      description: "Ids of items to take out.",
-    }),
-    title: Schema.optional(
-      Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(HTML_RENDER_MAX_TITLE_LENGTH)),
-    ).annotate({ description: "A new title for the form; unchanged when left out." }),
-    revision: Schema.optional(
-      Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
-    ).annotate({ description: "A new revision label for the form; unchanged when left out." }),
+    items: Schema.Array(ControlPlaneItem)
+      .check(Schema.isMinLength(1), Schema.isMaxLength(CONTROL_PLANE_FORM_MAX_ITEMS))
+      .annotate({ description: "Whole items, each replacing the published item with its id." }),
   }),
   success: Published,
   failure: OrchestratorMcpFailure,
@@ -189,19 +180,13 @@ export const handlersLayer = McpToolAccess.toLayer(ControlPlaneToolkit, {
         scope,
         CONTROL_PLANE_UPDATE_TOOL_NAME,
       );
-      if (
-        (input.set ?? []).length === 0 &&
-        (input.remove ?? []).length === 0 &&
-        input.title === undefined &&
-        input.revision === undefined
-      )
-        return yield* new OrchestratorMcpFailure({
-          code: "invalid_request",
-          message: "Give at least one of `set`, `remove`, `title` and `revision`.",
-        });
       const controlPlane = yield* ControlPlane.ControlPlane;
       const snapshot = yield* controlPlane
-        .updateForm({ threadId: thread.threadId, changes: input, baseRevision: input.baseRevision })
+        .updateForm({
+          threadId: thread.threadId,
+          changes: { items: input.items },
+          baseRevision: input.baseRevision,
+        })
         .pipe(
           Effect.mapError(
             (error) =>

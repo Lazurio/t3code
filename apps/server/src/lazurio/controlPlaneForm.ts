@@ -324,20 +324,9 @@ export const itemDigests = (
     })),
   );
 
-/** One item to put in place: an existing id is replaced where it stands, or moved when `section`
- * names another one; a new id goes at the end of `section`, which `sectionTitle` may create. */
-export const ControlPlaneItemChange = Schema.Struct({
-  section: Schema.optional(formId),
-  sectionTitle: optionalText(120),
-  item: ControlPlaneItem,
-});
-export type ControlPlaneItemChange = typeof ControlPlaneItemChange.Type;
-
 export interface ControlPlaneFormChanges {
-  readonly set?: ReadonlyArray<ControlPlaneItemChange> | undefined;
-  readonly remove?: ReadonlyArray<string> | undefined;
-  readonly title?: string | undefined;
-  readonly revision?: string | undefined;
+  /** Whole items, each replacing the published item with its id where it stands. */
+  readonly items: ReadonlyArray<ControlPlaneItem>;
 }
 
 const withoutDigests = (item: NormalizedItem): ControlPlaneItem => {
@@ -346,65 +335,33 @@ const withoutDigests = (item: NormalizedItem): ControlPlaneItem => {
 };
 
 /**
- * The form after changes by id, every problem at once; the result is checked whole again by
- * `normalizeControlPlaneForm`, as a published form is.
+ * The form with items replaced by id where they stand, every problem at once. It changes items
+ * that are there and nothing else; adding, removing or moving items is a publish. The result is
+ * checked whole again by `normalizeControlPlaneForm`, as a published form is.
  */
 export const applyControlPlaneChanges = (
   current: NormalizedForm,
   changes: ControlPlaneFormChanges,
 ): { readonly problems: ReadonlyArray<string>; readonly form: ControlPlaneForm | null } => {
+  const replacing = new Map(changes.items.map((item) => [item.id, item]));
   const problems: Array<string> = [];
-  const sections = current.sections.map((section) => ({
-    id: section.id,
-    title: section.title,
-    items: section.items.map(withoutDigests),
-  }));
-  const sectionWith = (itemId: string) =>
-    sections.find((section) => section.items.some((item) => item.id === itemId));
-  for (const id of changes.remove ?? []) {
-    const holder = sectionWith(id);
-    if (holder === undefined) problems.push(`remove: "${id}" is no item`);
-    else holder.items = holder.items.filter((item) => item.id !== id);
-  }
-  for (const change of changes.set ?? []) {
-    const { item } = change;
-    const where = `set "${item.id}"`;
-    const holder = sectionWith(item.id);
-    let target =
-      change.section === undefined ? undefined : sections.find((s) => s.id === change.section);
-    if (change.section !== undefined && target === undefined) {
-      if (change.sectionTitle === undefined) {
-        problems.push(
-          `${where}: section "${change.section}" is no section; give sectionTitle to add it`,
-        );
-        continue;
-      }
-      target = { id: change.section, title: change.sectionTitle, items: [] };
-      sections.push(target);
-    }
-    if (holder !== undefined && (target === undefined || target === holder)) {
-      holder.items = holder.items.map((existing) => (existing.id === item.id ? item : existing));
-      continue;
-    }
-    if (target === undefined) {
-      problems.push(`${where}: a new item needs section`);
-      continue;
-    }
-    if (holder !== undefined)
-      holder.items = holder.items.filter((existing) => existing.id !== item.id);
-    target.items = [...target.items, item];
-  }
+  if (replacing.size !== changes.items.length) problems.push("an item id is given twice");
+  const known = new Set(
+    current.sections.flatMap((section) => section.items.map((item) => item.id)),
+  );
+  for (const id of replacing.keys())
+    if (!known.has(id))
+      problems.push(`"${id}" is no published item; a new item goes with control_plane_publish`);
   if (problems.length > 0) return { problems, form: null };
-  const { sections: _sections, ...rest } = current;
-  const kept = sections.filter((section) => section.items.length > 0);
   return {
     problems,
     form: {
-      ...rest,
-      ...(changes.title === undefined ? {} : { title: changes.title }),
-      ...(changes.revision === undefined ? {} : { revision: changes.revision }),
-      // A section whose last item went is gone; the form keeps at least one.
-      sections: kept.length > 0 ? kept : sections.slice(0, 1),
+      ...current,
+      sections: current.sections.map((section) => ({
+        id: section.id,
+        title: section.title,
+        items: section.items.map((item) => replacing.get(item.id) ?? withoutDigests(item)),
+      })),
     },
   };
 };
