@@ -12,7 +12,7 @@ const CONTROL_PLANE_FORM_ID_PATTERN = /^[a-z0-9-]{1,48}$/;
 export const CONTROL_PLANE_FORM_MAX_ITEMS = 120;
 const CONTROL_PLANE_FORM_MAX_SECTIONS = 12;
 const CONTROL_PLANE_FORM_MAX_BYTES = 256 * 1024;
-export const CONTROL_PLANE_FORM_MAX_DETAIL = 8192;
+const CONTROL_PLANE_FORM_MAX_DETAIL = 8192;
 
 const text = (max: number) => Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(max));
 const optionalText = (max: number) => Schema.optional(text(max));
