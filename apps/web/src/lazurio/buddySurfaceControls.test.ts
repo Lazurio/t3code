@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  buddyExpandsComposer,
   chatThreadLinkUrl,
   isBuddyWindowOrigin,
   leadsToBuddysThread,
@@ -97,5 +98,16 @@ describe("the chat's shortcuts in Buddy's surface", () => {
 
   it("drops the panel shortcuts and keeps the model choice", () => {
     expect(commands(withoutUnusedShortcuts(input))).toEqual(["modelPicker.toggle", "chat.new"]);
+  });
+});
+
+describe("buddyExpandsComposer (Lazurio/t3code#248)", () => {
+  it("shows Buddy's small window the whole composer on a computer, however it was reached", () => {
+    expect(buddyExpandsComposer(true, true)).toBe(true);
+  });
+
+  it("keeps T3's phone composer on a touch screen and Chat's own rule outside Buddy's window", () => {
+    expect(buddyExpandsComposer(true, false)).toBe(false);
+    expect(buddyExpandsComposer(false, true)).toBe(false);
   });
 });

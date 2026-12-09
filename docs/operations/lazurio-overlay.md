@@ -408,7 +408,8 @@ v paměti zavřených záložek), `RightPanelTabs.tsx` (jedno volání háčku, 
 a prázdný stav za podmínkou Nové karty, jeden řádek pro Mod+T, název záložky
 s titulky rámů jako vstupem `surfaceTitle`,
 ikona, tooltip jako komponenta overlaye v `RightPanelTab` a menu záložky),
-`ChatView.tsx` (jedno volání háčku s příznakem konceptu a obal kolem
+`ChatView.tsx` (v okně Buddyho na počítači plné pole pro psaní v každé šířce,
+`useBuddyExpandsComposer`, Lazurio/t3code#248; jedno volání háčku s příznakem konceptu a obal kolem
 `RightPanelSurfaceContent`, který drží rámy vedle povrchu v popředí; od v0.1.2
 ho ChatView předává jednou jako children komponentě `ChatRightPanel`, #22700,
 která ho dá `RightPanelTabs` v řádku i v listu),

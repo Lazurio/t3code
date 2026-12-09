@@ -65,6 +65,7 @@ import {
 } from "./buddysThread";
 import { selectThreadTerminalUiState } from "~/terminalUiStateStore";
 import {
+  buddyExpandsComposer,
   chatThreadLinkUrl,
   type ChatShortcutsInput,
   isBuddyWindowOrigin,
@@ -113,6 +114,18 @@ export function useBuddyWindowInView(environmentId: string): boolean {
   const framed = buddyHostOfWindow(window) !== null;
   const { shown, context } = useBuddyFrame(useBuddySurfaceMode(environmentId) === true || framed);
   return buddyWindowInView(framed, shown, context !== null);
+}
+
+/**
+ * Whether Buddy's window shows the whole composer (attachments, microphone, model) at any width
+ * on a computer (Lazurio/t3code#248). His small window is as narrow as a phone, where T3 collapses
+ * the composer until it has the focus, so the window looked different opened from the launcher
+ * and back from full screen, where the focus stayed. On a touch screen T3's phone composer stays.
+ */
+export function useBuddyExpandsComposer(environmentId: string): boolean {
+  const buddy = useBuddySurfaceMode(environmentId) === true;
+  const finePointer = useMediaQuery({ pointer: "fine" });
+  return buddyExpandsComposer(buddy, finePointer);
 }
 
 /**

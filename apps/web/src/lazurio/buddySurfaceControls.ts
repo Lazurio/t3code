@@ -23,6 +23,13 @@ const UNUSED_PANEL_SHORTCUTS: ReadonlySet<KeybindingCommand> = new Set([
 
 const NO_KEYBINDINGS: ResolvedKeybindingsConfig = [];
 
+/**
+ * Whether Buddy's window shows the whole composer whatever its width: Buddy's window with a mouse
+ * or trackpad (Lazurio/t3code#248). A touch screen keeps T3's phone composer.
+ */
+export const buddyExpandsComposer = (buddy: boolean, finePointer: boolean): boolean =>
+  buddy && finePointer;
+
 export type ChatShortcutsInput = Parameters<typeof useChatShortcuts>[0];
 
 /**
