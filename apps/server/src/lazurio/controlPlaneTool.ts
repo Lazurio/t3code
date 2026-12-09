@@ -58,6 +58,10 @@ const ControlPlanePublishTool = Tool.make(CONTROL_PLANE_TOOL_NAME, {
       Schema.isMinLength(1),
       Schema.isMaxLength(HTML_RENDER_MAX_TITLE_LENGTH),
     ),
+    baseRevision: Schema.optional(Schema.String).annotate({
+      description:
+        "The revision your form starts from (the `revision` the last publish or update returned). When given, the publish is refused if the Control Plane changed since; leave it out to replace whatever is there.",
+    }),
     // Kept only to refuse it: the answer buttons are gone, and an unknown key would pass silently.
     answers: Schema.optional(Schema.Unknown).annotate({
       description: "Not accepted: answers are only in `form`.",
@@ -83,6 +87,10 @@ const ControlPlaneUpdateTool = Tool.make(CONTROL_PLANE_UPDATE_TOOL_NAME, {
   description:
     'Change items of the Control Plane form in Buddy\'s thread by id, without writing the whole form again: `set` puts whole items in place (an existing id is replaced where it stands, or moved to `section`; a new id goes at the end of `section`, which `sectionTitle` adds when it is new), `remove` takes items out by id. The result is checked like a published form and shown live as a new revision. Mark an answered item done by setting it again with `"state": "done"`. Needs a form published with control_plane_publish first.',
   parameters: Schema.Struct({
+    baseRevision: Schema.String.annotate({
+      description:
+        "The revision these changes are made against: the `revision` the last publish or update returned. The update is refused if the Control Plane changed since.",
+    }),
     set: Schema.optional(
       Schema.Array(ControlPlaneItemChange).check(Schema.isMaxLength(CONTROL_PLANE_FORM_MAX_ITEMS)),
     ).annotate({ description: "Whole items to put in place, by id." }),
@@ -138,6 +146,7 @@ const CODE: Record<ControlPlane.ControlPlaneError["reason"], OrchestratorMcpFail
   "invalid-page": "invalid_request",
   "invalid-thread": "invalid_request",
   "store-failed": "orchestration_error",
+  "stale-revision": "invalid_request",
 };
 
 export const handlersLayer = McpToolAccess.toLayer(ControlPlaneToolkit, {
@@ -154,7 +163,11 @@ export const handlersLayer = McpToolAccess.toLayer(ControlPlaneToolkit, {
         return yield* new OrchestratorMcpFailure({ code: "invalid_request", message: refusal });
       const snapshot = yield* (
         input.form !== undefined
-          ? controlPlane.publishForm({ threadId: thread.threadId, form: input.form })
+          ? controlPlane.publishForm({
+              threadId: thread.threadId,
+              form: input.form,
+              baseRevision: input.baseRevision,
+            })
           : controlPlane.publish({
               threadId: thread.threadId,
               html: input.html ?? "",
@@ -188,7 +201,7 @@ export const handlersLayer = McpToolAccess.toLayer(ControlPlaneToolkit, {
         });
       const controlPlane = yield* ControlPlane.ControlPlane;
       const snapshot = yield* controlPlane
-        .updateForm({ threadId: thread.threadId, changes: input })
+        .updateForm({ threadId: thread.threadId, changes: input, baseRevision: input.baseRevision })
         .pipe(
           Effect.mapError(
             (error) =>

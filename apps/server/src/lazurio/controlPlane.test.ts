@@ -299,6 +299,7 @@ describe("Control Plane", () => {
         ).sections[0]!.items[0]!.contentDigest;
         const updated = yield* controlPlane.updateForm({
           threadId: BUDDY_THREAD_ID,
+          baseRevision: before.revision,
           changes: {
             set: [
               {
@@ -332,6 +333,7 @@ describe("Control Plane", () => {
 
         const removed = yield* controlPlane.updateForm({
           threadId: BUDDY_THREAD_ID,
+          baseRevision: updated.revision,
           changes: { remove: ["b1"] },
         });
         assert.deepStrictEqual(
@@ -344,6 +346,7 @@ describe("Control Plane", () => {
         const wrong = yield* controlPlane
           .updateForm({
             threadId: BUDDY_THREAD_ID,
+            baseRevision: removed.revision,
             changes: {
               remove: ["nic"],
               set: [{ item: { id: "c1", kind: "info", title: "Bez sekce" } }],
@@ -353,6 +356,37 @@ describe("Control Plane", () => {
         assert.include(wrong.detail, 'remove: "nic" is no item');
         assert.include(wrong.detail, 'set "c1": a new item needs section');
         assert.deepStrictEqual(yield* controlPlane.read(BUDDY_THREAD_ID), removed);
+
+        // A write made against an older revision is refused under the permit, in both orders:
+        // a stale update after a publish, and a stale publish after an update.
+        const republished = yield* controlPlane.publishForm({
+          threadId: BUDDY_THREAD_ID,
+          baseRevision: removed.revision,
+          form: { ...form, revision: "r3" },
+        });
+        const staleUpdate = yield* controlPlane
+          .updateForm({
+            threadId: BUDDY_THREAD_ID,
+            baseRevision: removed.revision,
+            changes: { remove: ["2026-11-28-a1"] },
+          })
+          .pipe(Effect.flip);
+        assert.strictEqual(staleUpdate.reason, "stale-revision");
+        const done = yield* controlPlane.updateForm({
+          threadId: BUDDY_THREAD_ID,
+          baseRevision: republished.revision,
+          changes: { set: [{ item: { ...form.sections[0].items[0], state: "done" } }] },
+        });
+        const stalePublish = yield* controlPlane
+          .publishForm({
+            threadId: BUDDY_THREAD_ID,
+            baseRevision: republished.revision,
+            form: { ...form, revision: "r4" },
+          })
+          .pipe(Effect.flip);
+        assert.strictEqual(stalePublish.reason, "stale-revision");
+        assert.include(stalePublish.detail, `at revision ${done.revision}`);
+        assert.deepStrictEqual(yield* controlPlane.read(BUDDY_THREAD_ID), done);
       }),
     ),
   );
@@ -362,9 +396,9 @@ describe("Control Plane", () => {
       Effect.gen(function* () {
         const controlPlane = yield* ControlPlane.ControlPlane;
         const none = yield* controlPlane
-          .updateForm({ threadId: BUDDY_THREAD_ID, changes: { remove: ["a"] } })
+          .updateForm({ threadId: BUDDY_THREAD_ID, baseRevision: "r0", changes: { remove: ["a"] } })
           .pipe(Effect.flip);
-        assert.include(none.detail, "there is no form to change yet");
+        assert.include(none.detail, "at revision none");
       }),
     ),
   );

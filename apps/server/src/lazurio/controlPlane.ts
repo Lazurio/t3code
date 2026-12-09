@@ -62,6 +62,7 @@ export class ControlPlaneError extends Schema.TaggedError<ControlPlaneError>()(
       "invalid-page",
       "invalid-thread",
       "store-failed",
+      "stale-revision",
     ]),
     detail: Schema.String,
     cause: Schema.optional(Schema.Defect()),
@@ -85,12 +86,16 @@ export class ControlPlane extends Context.Service<
     readonly publishForm: (input: {
       readonly threadId: ThreadId;
       readonly form: ControlPlaneForm;
+      /** When given, the publish is refused unless the Control Plane is still at this revision. */
+      readonly baseRevision?: string | undefined;
     }) => Effect.Effect<ControlPlaneSnapshot, ControlPlaneError>;
     /** Changes items of the thread's current form by id and publishes the result as a new
      * revision, checked whole as a published form is. */
     readonly updateForm: (input: {
       readonly threadId: ThreadId;
       readonly changes: ControlPlaneFormChanges;
+      /** The revision the changes were made against; refused when the form has moved on since. */
+      readonly baseRevision: string;
     }) => Effect.Effect<ControlPlaneSnapshot, ControlPlaneError>;
     /** The thread's page as last published, or null. */
     readonly read: (threadId: ThreadId) => Effect.Effect<ControlPlaneSnapshot | null>;
@@ -258,9 +263,11 @@ const make = Effect.gen(function* () {
     new ControlPlaneError({ reason: "invalid-page", detail: problems.join("; ") });
 
   /** The one way a form revision is stored: `formOf` builds it from the record it replaces, read
-   * under the same permit, so a publish and an update never lose each other's change. */
+   * under the same permit. With `baseRevision` a write made against an older revision is refused
+   * there, so it cannot undo a change it never saw. */
   const storeForm = Effect.fn("ControlPlane.storeForm")(function* (
     threadId: ThreadId,
+    baseRevision: string | undefined,
     formOf: (
       before: ControlPlaneRecord | null,
     ) => Effect.Effect<ControlPlaneForm, ControlPlaneError>,
@@ -279,6 +286,11 @@ const make = Effect.gen(function* () {
       });
     return yield* Effect.gen(function* () {
       const before = yield* readRecord(threadId);
+      if (baseRevision !== undefined && before?.revision !== baseRevision)
+        return yield* new ControlPlaneError({
+          reason: "stale-revision",
+          detail: `The Control Plane is at revision ${before?.revision ?? "none"}, not ${baseRevision}: it changed since. Make the change again against the current revision.`,
+        });
       const { problems, form } = normalizeControlPlaneForm(yield* formOf(before));
       if (form === null) return yield* invalid(problems);
       const revision = controlPlaneFormRevision(form);
@@ -330,18 +342,20 @@ const make = Effect.gen(function* () {
   const publishForm = Effect.fn("ControlPlane.publishForm")(function* (input: {
     readonly threadId: ThreadId;
     readonly form: ControlPlaneForm;
+    readonly baseRevision?: string | undefined;
   }) {
     // Checked before the permit too, so a wrong form never waits behind another publish.
     const { problems, form } = normalizeControlPlaneForm(input.form);
     if (form === null) return yield* invalid(problems);
-    return yield* storeForm(input.threadId, () => Effect.succeed(input.form));
+    return yield* storeForm(input.threadId, input.baseRevision, () => Effect.succeed(input.form));
   }, Effect.provideContext(services));
 
   const updateForm = Effect.fn("ControlPlane.updateForm")(function* (input: {
     readonly threadId: ThreadId;
     readonly changes: ControlPlaneFormChanges;
+    readonly baseRevision: string;
   }) {
-    return yield* storeForm(input.threadId, (before) => {
+    return yield* storeForm(input.threadId, input.baseRevision, (before) => {
       const current = before?.form as NormalizedForm | undefined;
       if (current === undefined)
         return Effect.fail(
