@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  buddyThreadDetailsItems,
   buddyThreadDetailsVisibility,
   chatThreadLinkUrl,
   isBuddyWindowOrigin,
@@ -116,5 +117,17 @@ describe("buddyThreadDetailsVisibility", () => {
 
   it("leaves Chat's thread details as the person set them", () => {
     expect(buddyThreadDetailsVisibility(visible, false)).toBe(visible);
+  });
+});
+
+describe("buddyThreadDetailsItems", () => {
+  const items = [{ id: "environment" }, { id: "openIn" }, { id: "scripts" }, { id: "branch" }];
+
+  it("offers no developer row in Buddy's window", () => {
+    expect(buddyThreadDetailsItems(items, true)).toEqual([{ id: "branch" }]);
+  });
+
+  it("offers every row in Chat", () => {
+    expect(buddyThreadDetailsItems(items, false)).toBe(items);
   });
 });

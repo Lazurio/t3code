@@ -5,6 +5,8 @@ import {
   useClientSettings,
 } from "../../hooks/useSettings";
 import { MenuCheckboxItem, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator } from "../ui/menu";
+import { useBuddySurfaceMode } from "../../lazurio/BuddySurface";
+import { buddyThreadDetailsItems } from "../../lazurio/buddySurfaceControls";
 import {
   isDefaultThreadDetailsOrder,
   isDefaultThreadDetailsVisibility,
@@ -18,6 +20,8 @@ import {
 /** Menu body that shows and hides thread details items. The card's context menu and Settings share it. */
 export function ThreadDetailsItemsMenuItems() {
   const visibility = useClientSettings(resolveThreadDetailsVisibility);
+  // Lazurio overlay: Buddy's window offers no row it never shows (buddySurfaceControls.ts).
+  const items = buddyThreadDetailsItems(THREAD_DETAILS_ITEMS, useBuddySurfaceMode() === true);
   const order = useClientSettings(resolveThreadDetailsOrder);
   const m = useMessages();
   return (
@@ -26,7 +30,7 @@ export function ThreadDetailsItemsMenuItems() {
         <MenuGroupLabel>
           <T>Show in thread details</T>
         </MenuGroupLabel>
-        {THREAD_DETAILS_ITEMS.map((item) => (
+        {items.map((item) => (
           <MenuCheckboxItem
             key={item.id}
             checked={visibility[item.id]}

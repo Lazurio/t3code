@@ -30,6 +30,18 @@ const NO_KEYBINDINGS: ResolvedKeybindingsConfig = [];
  */
 const DEVELOPER_DETAILS = ["environment", "openIn", "scripts"] as const;
 
+/**
+ * The rows the thread details' menu offers in Buddy's window: none of the developer rows, which
+ * his window never shows, so no choice there is a dead one. Chat offers them all.
+ */
+export function buddyThreadDetailsItems<I extends { readonly id: string }>(
+  items: readonly I[],
+  buddy: boolean,
+): readonly I[] {
+  if (!buddy) return items;
+  return items.filter((item) => !(DEVELOPER_DETAILS as readonly string[]).includes(item.id));
+}
+
 /** The thread details' visibility in Buddy's window: the developer rows off, the rest as set. */
 export function buddyThreadDetailsVisibility<V extends Readonly<Record<string, boolean>>>(
   visible: V,
