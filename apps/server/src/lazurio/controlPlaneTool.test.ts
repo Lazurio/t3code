@@ -63,20 +63,12 @@ describe("the Control Plane tools", () => {
     assert.include(message, "recommended");
     assert.include(message, "note");
     assert.include(
-      refusal(
-        decodeUpdate(
-          { baseRevision: "r1", set: [{ section: "ceka", item: { ...choice, steps: [] } }] },
-          strictly,
-        ),
-      ) ?? "",
+      refusal(decodeUpdate({ baseRevision: "r1", items: [{ ...choice, steps: [] }] }, strictly)) ??
+        "",
       "steps",
     );
     // The same update without the undeclared field goes through.
-    assert.isNull(
-      refusal(
-        decodeUpdate({ baseRevision: "r1", set: [{ section: "ceka", item: choice }] }, strictly),
-      ),
-    );
+    assert.isNull(refusal(decodeUpdate({ baseRevision: "r1", items: [choice] }, strictly)));
   });
 
   it("refuses an option without its sentence, which the answer would otherwise lack", () => {
