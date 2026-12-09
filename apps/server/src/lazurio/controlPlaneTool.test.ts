@@ -62,9 +62,19 @@ describe("the Control Plane tools", () => {
       refusal(decodePublish(form({ ...choice, recommended: "po", note: true }), strictly)) ?? "";
     assert.include(message, "recommended");
     assert.include(message, "note");
-    assert.isNotNull(
+    assert.include(
       refusal(
-        decodeUpdate({ set: [{ section: "ceka", item: { ...choice, steps: [] } }] }, strictly),
+        decodeUpdate(
+          { baseRevision: "r1", set: [{ section: "ceka", item: { ...choice, steps: [] } }] },
+          strictly,
+        ),
+      ) ?? "",
+      "steps",
+    );
+    // The same update without the undeclared field goes through.
+    assert.isNull(
+      refusal(
+        decodeUpdate({ baseRevision: "r1", set: [{ section: "ceka", item: choice }] }, strictly),
       ),
     );
   });
