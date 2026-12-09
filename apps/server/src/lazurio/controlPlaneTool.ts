@@ -60,7 +60,7 @@ const ControlPlanePublishTool = Tool.make(CONTROL_PLANE_TOOL_NAME, {
     ),
     baseRevision: Schema.optional(Schema.String).annotate({
       description:
-        "The revision your form starts from (the `revision` the last publish or update returned). When given, the publish is refused if the Control Plane changed since; leave it out to replace whatever is there.",
+        "The revision your form replaces: the `revision` the last publish or update returned. Needed once a form is published; the publish is refused if the Control Plane changed since. Leave it out only for the first form.",
     }),
     // Kept only to refuse it: the answer buttons are gone, and an unknown key would pass silently.
     answers: Schema.optional(Schema.Unknown).annotate({

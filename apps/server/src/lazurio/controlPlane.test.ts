@@ -286,8 +286,16 @@ describe("Control Plane", () => {
         const fileSystem = yield* FileSystem.FileSystem;
         const pageFile = `${config.attachmentsDir}/${page.attachmentId}.html`;
         assert.isTrue(yield* fileSystem.exists(pageFile));
+        // Over a published form, a publish names the revision it replaces.
+        const unnamed = yield* controlPlane
+          .publishForm({ threadId: BUDDY_THREAD_ID, form: { ...form, revision: "r2" } })
+          .pipe(Effect.flip);
+        assert.strictEqual(unnamed.reason, "stale-revision");
+        assert.include(unnamed.detail, `revision ${published.revision}: pass it as baseRevision`);
+        assert.isTrue(yield* fileSystem.exists(pageFile));
         yield* controlPlane.publishForm({
           threadId: BUDDY_THREAD_ID,
+          baseRevision: published.revision,
           form: { ...form, revision: "r2" },
         });
         assert.isFalse(yield* fileSystem.exists(pageFile));

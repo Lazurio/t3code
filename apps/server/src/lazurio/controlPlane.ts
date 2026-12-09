@@ -86,7 +86,7 @@ export class ControlPlane extends Context.Service<
     readonly publishForm: (input: {
       readonly threadId: ThreadId;
       readonly form: ControlPlaneForm;
-      /** When given, the publish is refused unless the Control Plane is still at this revision. */
+      /** The revision the form replaces; needed once a form is published, refused when stale. */
       readonly baseRevision?: string | undefined;
     }) => Effect.Effect<ControlPlaneSnapshot, ControlPlaneError>;
     /** Changes items of the thread's current form by id and publishes the result as a new
@@ -286,6 +286,12 @@ const make = Effect.gen(function* () {
       });
     return yield* Effect.gen(function* () {
       const before = yield* readRecord(threadId);
+      // Over a form that is there, a write names the revision it replaces; only the first may not.
+      if (baseRevision === undefined && before?.form !== undefined)
+        return yield* new ControlPlaneError({
+          reason: "stale-revision",
+          detail: `A form is already published at revision ${before.revision}: pass it as baseRevision, so a form made before a later change cannot undo it.`,
+        });
       if (baseRevision !== undefined && before?.revision !== baseRevision)
         return yield* new ControlPlaneError({
           reason: "stale-revision",
