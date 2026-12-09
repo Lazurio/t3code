@@ -91,6 +91,31 @@ const preferObjectMapOverItemArray = (branches: ReadonlyArray<Json>): JsonObject
   return objectMap && itemArray ? objectMap : undefined;
 };
 
+const flattenBranches = (schemas: ReadonlyArray<Json>): Array<Json> => {
+  const seen = new Set<string>();
+  return schemas
+    .flatMap((schema) => (isBareAnyOf(schema) ? schema.anyOf : [schema]))
+    .filter((schema) => {
+      const key = JSON.stringify(schema);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+};
+
+/**
+ * Gemini, and so Antigravity, rejects an array without `items` and does not know `prefixItems`.
+ * A tuple advertises one `items` schema that admits every position; its length bounds stay.
+ */
+const tupleAsItems = (schema: JsonObject): JsonObject => {
+  if (schema.type !== "array" || !Array.isArray(schema.prefixItems) || schema.items !== undefined)
+    return schema;
+  const { prefixItems, ...rest } = schema;
+  const branches = flattenBranches(prefixItems);
+  if (branches.length === 0) return rest;
+  return { ...rest, items: branches.length === 1 ? branches[0] : { anyOf: branches } };
+};
+
 const compact = (schema: Json, optional: boolean): Json => {
   if (Array.isArray(schema)) return schema.map((item) => compact(item, false));
   if (!Predicate.isObject(schema)) return schema;
@@ -121,7 +146,7 @@ const compact = (schema: Json, optional: boolean): Json => {
         : (mergeTaggedObjects(branches) ?? preferObjectMapOverItemArray(branches));
     result = Predicate.isObject(only) ? { ...only, ...rest } : { ...rest, anyOf: branches };
   }
-  return result;
+  return tupleAsItems(result);
 };
 
 /**
