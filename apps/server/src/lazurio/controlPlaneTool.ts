@@ -77,6 +77,8 @@ const ControlPlanePublishTool = Tool.make(CONTROL_PLANE_TOOL_NAME, {
   ],
 })
   .annotate(Tool.Title, "Publish Control Plane")
+  // A field its item kind does not declare is refused with its path, never dropped.
+  .annotate(Tool.Strict, true)
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -105,6 +107,7 @@ const ControlPlaneUpdateTool = Tool.make(CONTROL_PLANE_UPDATE_TOOL_NAME, {
   ],
 })
   .annotate(Tool.Title, "Update Control Plane items")
+  .annotate(Tool.Strict, true)
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)

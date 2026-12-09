@@ -40,7 +40,8 @@ const common = {
   state: Schema.optional(Schema.Literals(["waiting", "done"])),
 };
 
-const Option = Schema.Struct({ id: formId, label: text(120), sentence: optionalText(2048) });
+// The sentence is what the answer carries word for word; a label alone would send "title: label".
+const Option = Schema.Struct({ id: formId, label: text(120), sentence: text(2048) });
 
 export const DecisionItem = Schema.Struct({
   ...common,
