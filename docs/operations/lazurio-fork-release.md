@@ -1106,8 +1106,8 @@ takže okno má vlastní relaci a autentizace se nemění.
   Řádky Okno a Lazurio přibývají jen na stránce modulu nebo Aplikace (plán B1
   v LazurioPlatform#1554). Druh okna určuje origin rodiče, který ověřil prohlížeč
   (`buddyWindowOf` v `buddySurfaceProtocol.ts`), nikdy text stránky. Modul
-  a Aplikace jsou kandidáti podle adresy. Zda s nimi Buddy smí pracovat, rozhodnou
-  až kola B3 a B4.
+  a Aplikace jsou kandidáti podle adresy. Zda s nimi Buddy smí pracovat, rozhoduje
+  propojení s jejich Prostředím a odpověď jejich nástrojů, jak popisuje řádek Lazurio níž.
 
   Řádek Lazurio u STAGING modulu (plán B3) řídí podle druhu Prostředí, kde modul běží:
   - v Osobním Prostředí pracuje Buddy s modulem na místě, nástroji vývojové verze
