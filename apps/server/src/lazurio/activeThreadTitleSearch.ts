@@ -113,7 +113,7 @@ const readOnly = <A, E, R>(sql: SqlClient.SqlClient, effect: Effect.Effect<A, E,
  * threads at or after that cutoff so no gap exists next to `searchOlderSettled`) by title/metadata
  * only, returning at most `min(limit, ACTIVE_TITLE_SEARCH_MAX_ROWS)` thread ids.
  */
-export const searchActiveTitleIds = Effect.fn("Lazurio.searchActiveTitleIds")(function* (input: {
+const searchActiveTitleIds = Effect.fn("Lazurio.searchActiveTitleIds")(function* (input: {
   readonly sql: SqlClient.SqlClient;
   readonly query: string;
   readonly olderSettledBefore?: string | undefined;
