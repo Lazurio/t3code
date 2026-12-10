@@ -163,7 +163,7 @@ describe("Lazurio hosted live voice streaming", () => {
               JSON.stringify({
                 type: "update",
                 revision: 1,
-                text: { committed: "dobrý", partial: " den" },
+                text: { committed: "dobrý", tentative: " den" },
               }),
             );
           }
@@ -236,7 +236,7 @@ describe("Lazurio hosted live voice streaming", () => {
       );
 
       await controller.stop();
-      expect(commitDraft).toHaveBeenCalledWith(expect.objectContaining({ text: "dobrý den" }));
+      expect(commitDraft).toHaveBeenCalledWith("dobrý den", { start: 9, end: 9 });
       expect(onError).not.toHaveBeenCalled();
     } finally {
       if (previousHost === undefined) {

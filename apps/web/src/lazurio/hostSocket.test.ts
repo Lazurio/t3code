@@ -152,9 +152,9 @@ describe("LazurioHostWebSocket and layerHostSocketConstructor", () => {
     expect((sent[1] as Uint8Array).byteLength).toBe(16);
 
     callbacks?.onMessage(
-      JSON.stringify({ type: "update", revision: 1, text: { committed: "ahoj", partial: "" } }),
+      JSON.stringify({ type: "update", revision: 1, text: { committed: "ahoj", tentative: "" } }),
     );
-    expect(onText).toHaveBeenCalledWith({ committed: "ahoj", partial: "" });
+    expect(onText).toHaveBeenCalledWith({ committed: "ahoj", tentative: "" });
 
     const finalPromise = stream.finish();
     expect(JSON.parse(sent[2] as string)).toEqual({ type: "finish" });
