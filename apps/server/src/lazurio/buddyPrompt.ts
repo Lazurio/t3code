@@ -115,10 +115,7 @@ function chatAddressOf(environment: string): string | null {
 function windowNote(context: LazurioPageContext): string[] {
   const window = context.window;
   const never = "Jinou verzi ani identitu nepoužívej a kartu ani stránku člověka neovládáš.";
-  if (window?.kind === "production")
-    return [
-      `- Lazurio: nástroje této Aplikace odsud zatím nepoužiješ. Když o ně člověk požádá, řekni mu to. ${never}`,
-    ];
+  if (window?.kind === "production") return productionNote(window, never);
   if (window?.kind !== "staging") return [];
   const environment = neutral(window.environment, 128);
   const address = chatAddressOf(window.environment);
@@ -137,6 +134,26 @@ function windowNote(context: LazurioPageContext): string[] {
         ? ""
         : ` V \`t3_environment_links\` najdi propojení, jehož \`urls\` obsahují ${address}, a když tam je, založ nebo použij vlákno s jeho \`environmentId\`. To vlákno nejdřív zavolá \`get_app_context\` modulu a pokračuje, jen když odpoví \`environment\`; jinak nic nemění a vrátí ti, co odpověděl.`
     } Když propojení chybí, nedělej nic a řekni člověku, že Prostředí ${environment} zatím není s jeho Osobním Prostředím propojené.${chat} ${never}`,
+  ];
+}
+
+/**
+ * Where Buddy works with an Application (PROD): only in his person's Work Environment of that
+ * Organization, the one linked Environment under it, through the Application's Integration, first
+ * `get_app_context`. Ambiguous or missing anything, he does nothing and says what is missing.
+ */
+function productionNote(
+  window: { readonly application: string; readonly organization: string },
+  never: string,
+): string[] {
+  const application = neutral(window.application, 63);
+  const organization = neutral(window.organization, 63);
+  const valid = DNS_LABEL.test(window.application) && DNS_LABEL.test(window.organization);
+  const where = valid
+    ? ` V \`t3_environment_links\` najdi propojení, jehož \`urls\` obsahují adresu tvaru https://t3code.<stroj>.${window.organization}.lazurio.io. Když je právě jedno, založ nebo použij vlákno s jeho \`environmentId\`. To vlákno nejdřív zavolá \`get_app_context\` Integrace Aplikace a pokračuje, jen když odpoví \`production\` a Aplikaci ${application}.`
+    : "";
+  return [
+    `- Lazurio: Aplikace ${application} je PROD Organizace ${organization}. S ní pracuj jen v Pracovním Prostředí člověka v této Organizaci, ve vlákně toho Prostředí, přes Integraci Aplikace (v Apps toho Prostředí „Připojit k agentům“).${where} Když propojení chybí, je jich víc, nebo Integrace není připojená, nedělej nic a řekni člověku, co chybí. ${never}`,
   ];
 }
 

@@ -1123,8 +1123,18 @@ takže okno má vlastní relaci a autentizace se nemění.
   `t3_environment_links` proto vypisuje u každého propojení i `urls`, adresy, na kterých
   bylo navázané (šev v `PeerForwarding.ts` a člen schématu v `orchestratorMcp.ts`).
   Adresu složí jen z platného id Prostředí. Jinou verzi ani identitu nepoužije
-  a kartu ani stránku člověka neovládá (Matěj, r130). U Aplikace (PROD) zůstává
-  věta z B1, dokud nepřijde B4. Člen `window` payloadu je volitelný, takže starší server ho
+  a kartu ani stránku člověka neovládá (Matěj, r130).
+
+  U Aplikace (PROD, plán B4) pracuje Buddy jen v Pracovním Prostředí člověka v té
+  Organizaci, ve vlákně toho Prostředí, přes Integraci Aplikace („Připojit k agentům“):
+  - v `t3_environment_links` najde propojení, jehož `urls` obsahují adresu tvaru
+    `https://t3code.<stroj>.<Organizace>.lazurio.io`;
+  - jen když je právě jedno, pracuje ve vlákně s jeho `environmentId`;
+  - to vlákno nejdřív zavolá `get_app_context` Integrace a pokračuje, jen když
+    odpoví `production` a tou Aplikací.
+
+  Když propojení chybí, je jich víc, nebo Integrace není připojená, neudělá nic
+  a řekne, co chybí. Ze jmen, která nejsou platné DNS štítky, adresu neskládá. Člen `window` payloadu je volitelný, takže starší server ho
   ignoruje a nový přijme zprávu staršího povrchu. Aplikaci na `lazurio.app` dnes
   povrch za hostitele nepřijme; to přijde s kontextem bez Prostředí v B2.
 
