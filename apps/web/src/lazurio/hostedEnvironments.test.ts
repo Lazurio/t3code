@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PlatformConnectionSource } from "@t3tools/client-runtime/platform";
-import * as Chunk from "effect/Chunk";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -111,7 +110,7 @@ describe("Lazurio hosted environment URLs and registrations", () => {
     return Effect.gen(function* () {
       const source = yield* PlatformConnectionSource.PlatformConnectionSource;
       let pushedUpdate = false;
-      const collected = yield* source.registrations.pipe(
+      const emissions = yield* source.registrations.pipe(
         Stream.tap(() =>
           Effect.sync(() => {
             if (!pushedUpdate) {
@@ -123,7 +122,6 @@ describe("Lazurio hosted environment URLs and registrations", () => {
         Stream.take(2),
         Stream.runCollect,
       );
-      const emissions = Chunk.toReadonlyArray(collected);
       expect(emissions).toHaveLength(2);
       expect(emissions[0]?.map((entry) => entry.target.environmentId)).toEqual(["env-01"]);
       expect(emissions[1]?.map((entry) => entry.target.environmentId)).toEqual(["env-02"]);

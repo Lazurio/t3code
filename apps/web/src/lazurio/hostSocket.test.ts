@@ -13,7 +13,7 @@ describe("LazurioHostWebSocket and layerHostSocketConstructor", () => {
   it("routes lazurio-app://<envId>.env/ URLs through the host bridge with text and binary frames", async () => {
     const requests: LazurioHostSocketRequest[] = [];
     const sent: Array<string | Uint8Array> = [];
-    const closed: Array<{ code?: number; reason?: string }> = [];
+    const closed: Array<{ code: number | undefined; reason: string | undefined }> = [];
     let activeCallbacks: LazurioHostSocketCallbacks | undefined;
 
     const ctor = makeHostSocketConstructor(() => (request, callbacks) => {
