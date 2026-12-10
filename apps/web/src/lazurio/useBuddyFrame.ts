@@ -24,7 +24,7 @@ export const buddyOnAnotherEnvironment = (): boolean =>
   frame !== null && buddyHostElsewhere(frame.hostOrigin, window.location.origin);
 
 /** Why Buddy's window cannot show Nová karta on its page (`buddyNewTabRefused`); null outside it. */
-export const buddyNewTabRefusal = (): "environment" | "module" | null =>
+export const buddyNewTabRefusal = (): "environment" | "module" | "application" | null =>
   frame === null ? null : buddyNewTabRefused(frame.hostOrigin, window.location.origin);
 
 /** Outside Buddy's window the page never talks to a host, even when it is framed. */

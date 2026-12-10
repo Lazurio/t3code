@@ -1135,8 +1135,17 @@ takže okno má vlastní relaci a autentizace se nemění.
 
   Když propojení chybí, je jich víc, nebo Integrace není připojená, neudělá nic
   a řekne, co chybí. Ze jmen, která nejsou platné DNS štítky, adresu neskládá. Člen `window` payloadu je volitelný, takže starší server ho
-  ignoruje a nový přijme zprávu staršího povrchu. Aplikaci na `lazurio.app` dnes
-  povrch za hostitele nepřijme; to přijde s kontextem bez Prostředí v B2.
+  ignoruje a nový přijme zprávu staršího povrchu.
+
+  Aplikace Organizace (`https://<aplikace>.<organizace>.lazurio.app`, plán B2) je od B2
+  hostitelem bubliny, stejně jako v LazurioPlatform:
+  - kontext od ní povrch přijme jen bez Prostředí a s její vlastní Organizací;
+    `shown` a `layout` od ní přijme;
+  - záznam stránky i blok se bez Prostředí obejdou: řádek Prostředí chybí;
+  - pravý panel tam Novou kartu nerámuje a ukáže vysvětlení s důvodem
+    `application`.
+
+  Bublinu na `lazurio.app` zapne až B5 (Machines).
 
 - **Rám bubliny.** V bublině shellu (rám se sandboxem bubliny) mluví povrch s hostitelem protokolem
   `lazurio.buddy.*` verze 1 z LazurioPlatform: pošle `ready`, od rodiče přijme jen platný kontext

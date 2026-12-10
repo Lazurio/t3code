@@ -106,6 +106,18 @@ describe("the page-context block", () => {
     assert.notInclude(team, "t3_environment_links");
   });
 
+  it("names no Environment on an Application's page (plan B2)", () => {
+    const block = lazurioPageContextBlock({
+      ...workPage,
+      environment: null,
+      app: null,
+      window: { kind: "production", application: "deals", organization: "example" },
+    });
+    assert.notInclude(block, "- Prostředí:");
+    assert.include(block, "- Organizace: „Example Company“ (example)");
+    assert.include(block, "- Okno: PROD, Aplikace „deals“ Organizace example");
+  });
+
   it("composes no address for an Application or Organization that is no DNS label (plan B4)", () => {
     const block = lazurioPageContextBlock({
       ...workPage,

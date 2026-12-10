@@ -146,8 +146,33 @@ function buddyHostEnvironment(origin: unknown): string | null {
   return environmentOfAppOrigin(origin);
 }
 
+const APPLICATION_DOMAIN = ".lazurio.app";
+
+/**
+ * An Organization's Application that may host Buddy's bubble: exactly
+ * `https://<application>.<organization>.lazurio.app`, lower case, no port, path or slash. It is no
+ * Environment: its context names none, only its Organization.
+ */
+function buddyHostApplication(
+  origin: unknown,
+): { readonly application: string; readonly organization: string } | null {
+  if (typeof origin !== "string") return null;
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return null;
+  }
+  if (url.origin !== origin || url.protocol !== "https:" || url.port !== "") return null;
+  if (!url.hostname.endsWith(APPLICATION_DOMAIN)) return null;
+  const labels = url.hostname.slice(0, -APPLICATION_DOMAIN.length).split(".");
+  if (labels.length !== 2 || !labels.every((label) => DNS_LABEL.test(label))) return null;
+  const [application, organization] = labels as [string, string];
+  return { application, organization };
+}
+
 const isBuddyHostOrigin = (origin: unknown): origin is string =>
-  buddyHostEnvironment(origin) !== null;
+  buddyHostEnvironment(origin) !== null || buddyHostApplication(origin) !== null;
 
 /**
  * The origin of the page around the frame: `location.ancestorOrigins[0]`, else the origin of
@@ -174,9 +199,11 @@ export function buddyHostOriginOf(
  * his Environment's pages is refused, since their `frame-ancestors` name only his own apps.
  */
 export function buddyHostElsewhere(hostOrigin: string | null, ownOrigin: string): boolean {
-  const host = buddyHostEnvironment(hostOrigin);
   const own = environmentOfAppOrigin(ownOrigin);
-  return host !== null && own !== null && host !== own;
+  if (own === null) return false;
+  if (buddyHostApplication(hostOrigin) !== null) return true;
+  const host = buddyHostEnvironment(hostOrigin);
+  return host !== null && host !== own;
 }
 
 /**
@@ -187,7 +214,9 @@ export function buddyHostElsewhere(hostOrigin: string | null, ownOrigin: string)
 export function buddyNewTabRefused(
   hostOrigin: string | null,
   ownOrigin: string,
-): "environment" | "module" | null {
+): "environment" | "module" | "application" | null {
+  if (environmentOfAppOrigin(ownOrigin) !== null && buddyHostApplication(hostOrigin) !== null)
+    return "application";
   if (buddyHostElsewhere(hostOrigin, ownOrigin)) return "environment";
   if (hostOrigin === null || buddyHostEnvironment(hostOrigin) === null) return null;
   if (environmentOfAppOrigin(ownOrigin) === null) return null;
@@ -199,8 +228,6 @@ export type BuddyWindow =
   | { readonly kind: "lazurio" }
   | { readonly kind: "staging"; readonly module: string; readonly environment: string }
   | { readonly kind: "production"; readonly application: string; readonly organization: string };
-
-const APPLICATION_DOMAIN = ".lazurio.app";
 
 /**
  * The window Buddy is asked from, by the browser-checked origin (`buddyHostOriginOf`), never by what
@@ -219,12 +246,8 @@ export function buddyWindowOf(
     return null;
   }
   if (url.origin !== origin || url.protocol !== "https:" || url.port !== "") return null;
-  if (url.hostname.endsWith(APPLICATION_DOMAIN)) {
-    const labels = url.hostname.slice(0, -APPLICATION_DOMAIN.length).split(".");
-    if (labels.length !== 2 || !labels.every((label) => DNS_LABEL.test(label))) return null;
-    const [application, organization] = labels as [string, string];
-    return { kind: "production", application, organization };
-  }
+  const application = buddyHostApplication(origin);
+  if (application !== null) return { kind: "production", ...application };
   const base = buddyHostEnvironment(origin);
   if (base === null) return null;
   const label = url.hostname.split(".")[0] ?? "";
@@ -337,9 +360,19 @@ export function acceptBuddyContext(
   event: { readonly data: unknown; readonly origin: string; readonly fromParent: boolean },
   hostOrigin: string | null,
 ): BuddyContext | null {
-  if (event.fromParent !== true) return null;
+  if (event.fromParent !== true || event.origin !== hostOrigin) return null;
+  const application = buddyHostApplication(hostOrigin);
+  if (application !== null) {
+    // An Application names no Environment, and only its own Organization.
+    const context = parseBuddyContext(event.data);
+    return context !== null &&
+      context.environment === null &&
+      context.organization?.slug.toLowerCase() === application.organization
+      ? context
+      : null;
+  }
   const hostEnvironment = buddyHostEnvironment(hostOrigin);
-  if (hostEnvironment === null || event.origin !== hostOrigin) return null;
+  if (hostEnvironment === null) return null;
   const context = parseBuddyContext(event.data);
   if (context === null || context.environment === null) return null;
   const { id, kind } = context.environment;
@@ -356,7 +389,7 @@ export function acceptBuddyShown(
   hostOrigin: string | null,
 ): boolean | null {
   if (event.fromParent !== true) return null;
-  if (buddyHostEnvironment(hostOrigin) === null || event.origin !== hostOrigin) return null;
+  if (!isBuddyHostOrigin(hostOrigin) || event.origin !== hostOrigin) return null;
   const data = event.data;
   if (
     !isPlain(data) ||
@@ -378,7 +411,7 @@ export function acceptBuddyLayout(
   hostOrigin: string | null,
 ): BuddyLayout | null {
   if (event.fromParent !== true) return null;
-  if (buddyHostEnvironment(hostOrigin) === null || event.origin !== hostOrigin) return null;
+  if (!isBuddyHostOrigin(hostOrigin) || event.origin !== hostOrigin) return null;
   const data = event.data;
   if (
     !isPlain(data) ||

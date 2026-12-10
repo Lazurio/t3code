@@ -52,6 +52,14 @@ describe("the page Buddy is asked from", () => {
     );
     const production = { kind: "production", application: "deals", organization: "acme" } as const;
     expect(pageRecordOf(context({ app: null }), production)?.label).toBe("PROD deals /apps");
+    // An Application's page names no Environment and still gets its record.
+    const prod = pageRecordOf(
+      context({ environment: null, organization: { slug: "acme", name: "Acme" }, app: null }),
+      production,
+    );
+    expect(prod?.label).toBe("PROD deals /apps");
+    expect(prod?.payload).toMatchObject({ environment: null, window: production });
+    expect(pageRecordOf(context({ environment: null }))).toBeNull();
     // Lazurio's own app keeps its chip, and the payload says the window.
     expect(pageRecordOf(context(), { kind: "lazurio" })?.label).toBe("Apps /apps");
   });

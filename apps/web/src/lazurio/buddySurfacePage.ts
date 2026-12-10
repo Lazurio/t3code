@@ -49,11 +49,12 @@ export function pageRecordOf(
   window: BuddyWindow | null = null,
 ): UnknownContextRecord | null {
   const { environment, organization, app, page } = context;
-  if (environment === null) return null;
+  // An Application's page names no Environment; any other page always does.
+  if (environment === null && window?.kind !== "production") return null;
   const facts = [
-    environment.id,
-    environment.kind,
-    environment.name,
+    environment?.id ?? "",
+    environment?.kind ?? "",
+    environment?.name ?? "",
     organization?.slug ?? "",
     organization?.name ?? "",
     app ?? "",
@@ -61,7 +62,8 @@ export function pageRecordOf(
     ...(window === null ? [] : [JSON.stringify(window)]),
   ];
   const place =
-    windowPlace(window) ?? (app === null ? environment.name : APP_NAMES[context.lang][app]);
+    windowPlace(window) ??
+    (app !== null ? APP_NAMES[context.lang][app] : (environment?.name ?? ""));
   return {
     version: 1,
     kind: LAZURIO_PAGE_KIND,

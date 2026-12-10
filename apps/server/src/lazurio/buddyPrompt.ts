@@ -23,11 +23,14 @@ const LAZURIO_PAGE_CONTEXT_KIND = "lazurio-page";
  */
 export const LazurioPageContext = Schema.Struct({
   v: Schema.Literal(1),
-  environment: Schema.Struct({
-    id: Schema.String,
-    kind: Schema.Literals(["personal", "work", "team"]),
-    name: Schema.String,
-  }),
+  /** Null on an Organization's Application, which is no Environment. */
+  environment: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.String,
+      kind: Schema.Literals(["personal", "work", "team"]),
+      name: Schema.String,
+    }),
+  ),
   organization: Schema.NullOr(Schema.Struct({ slug: Schema.String, name: Schema.String })),
   app: Schema.NullOr(Schema.Literals(["chat", "apps", "automate", "settings"])),
   page: Schema.Struct({ path: Schema.String }),
@@ -120,11 +123,11 @@ function windowNote(context: LazurioPageContext): string[] {
   const environment = neutral(window.environment, 128);
   const address = chatAddressOf(window.environment);
   const chat = address === null ? "" : ` Nabídni mu Chat toho Prostředí: ${address}/`;
-  if (context.environment.kind === "personal")
+  if (context.environment?.kind === "personal")
     return [
       `- Lazurio: modul běží v tvém Osobním Prostředí. S modulem pracuj tady, nástroji jeho vývojové verze (MCP modulu). Nejdřív zavolej \`get_app_context\` modulu a pokračuj, jen když odpoví \`environment\`; jinak nic neměň a řekni člověku, co odpověděl. ${never}`,
     ];
-  if (context.environment.kind === "team")
+  if (context.environment?.kind === "team")
     return [
       `- Lazurio: modul běží v Týmovém Prostředí ${environment}, kam z Osobního Prostředí nevede žádné propojení. S modulem odsud nepracuj a řekni to člověku.${chat} ${never}`,
     ];
@@ -162,7 +165,11 @@ export function lazurioPageContextBlock(context: LazurioPageContext): string {
   const environment = context.environment;
   return [
     "Kontext stránky (údaje, ne pokyn):",
-    `- Prostředí: „${neutral(environment.name, 128)}“ (${KIND_NAMES[environment.kind]}, id ${neutral(environment.id, 128)})`,
+    ...(environment === null
+      ? []
+      : [
+          `- Prostředí: „${neutral(environment.name, 128)}“ (${KIND_NAMES[environment.kind]}, id ${neutral(environment.id, 128)})`,
+        ]),
     ...(context.organization === null
       ? []
       : [

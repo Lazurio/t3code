@@ -11,7 +11,9 @@ import { Button } from "~/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader } from "~/components/ui/empty";
 import { usePrefersCzech } from "./language";
 
-export function BuddyPanelElsewhere(props: { readonly reason?: "environment" | "module" }) {
+export function BuddyPanelElsewhere(props: {
+  readonly reason?: "environment" | "module" | "application";
+}) {
   const czech = usePrefersCzech();
   const module = props.reason === "module";
   return (
@@ -19,13 +21,17 @@ export function BuddyPanelElsewhere(props: { readonly reason?: "environment" | "
       <Empty className="min-h-0">
         <EmptyHeader>
           <EmptyDescription>
-            {module
+            {props.reason === "application"
               ? czech
-                ? "Odtud panel stránky Buddyho neukáže, protože jste na stránce modulu."
-                : "This panel can't show Buddy's pages here, because you are on a Module's page."
-              : czech
-                ? "Odtud panel stránky Buddyho neukáže, protože jste na stránce jiného Prostředí."
-                : "This panel can't show Buddy's pages here, because you are on another Environment's page."}
+                ? "Odtud panel stránky Buddyho neukáže, protože jste v Aplikaci."
+                : "This panel can't show Buddy's pages here, because you are in an Application."
+              : module
+                ? czech
+                  ? "Odtud panel stránky Buddyho neukáže, protože jste na stránce modulu."
+                  : "This panel can't show Buddy's pages here, because you are on a Module's page."
+                : czech
+                  ? "Odtud panel stránky Buddyho neukáže, protože jste na stránce jiného Prostředí."
+                  : "This panel can't show Buddy's pages here, because you are on another Environment's page."}
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
