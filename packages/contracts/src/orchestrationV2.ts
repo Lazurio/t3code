@@ -4488,6 +4488,11 @@ export const OrchestrationV2SearchThreadsInput = Schema.Struct({
   environmentLabel: Schema.optionalKey(Schema.String),
   /** Skips message search, for pickers that match titles only. */
   titlesOnly: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Also includes bounded shell rows (without message snippets) for active/unsettled threads
+   * matching by title, for clients whose shell snapshot was truncated.
+   */
+  includeActiveTitles: Schema.optionalKey(Schema.Boolean),
 });
 export type OrchestrationV2SearchThreadsInput = typeof OrchestrationV2SearchThreadsInput.Type;
 
