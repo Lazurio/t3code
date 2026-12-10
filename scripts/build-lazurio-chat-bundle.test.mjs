@@ -82,7 +82,7 @@ NodeTest.test(
   },
 );
 
-NodeTest.test("buildBundleManifest rejects a non-40-char commit SHA", async () => {
+NodeTest.test("buildBundleManifest rejects a non-40-char lowercase hex commit SHA", async () => {
   const dir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "lazurio-chat-bundle-sha-"));
   try {
     await NodeFSP.writeFile(
@@ -90,10 +90,20 @@ NodeTest.test("buildBundleManifest rejects a non-40-char commit SHA", async () =
       "<!doctype html><html><head><title>Lazurio Chat</title></head></html>",
       "utf8",
     );
-    await NodeAssert.rejects(
-      () => buildBundleManifest({ directory: dir, sourceCommit: "not-a-sha" }),
-      /40-character git commit SHA/,
-    );
+    for (const invalidSha of [
+      "not-a-sha",
+      SAMPLE_SHA.slice(0, 39),
+      `${SAMPLE_SHA}0`,
+      SAMPLE_SHA.toUpperCase(),
+      `x${SAMPLE_SHA}`,
+      `${SAMPLE_SHA}x`,
+      "g".repeat(40),
+    ]) {
+      await NodeAssert.rejects(
+        () => buildBundleManifest({ directory: dir, sourceCommit: invalidSha }),
+        /40-character git commit SHA/,
+      );
+    }
   } finally {
     await NodeFSP.rm(dir, { recursive: true, force: true });
   }

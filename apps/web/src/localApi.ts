@@ -59,11 +59,10 @@ export function createLocalApi(): LocalApi {
         }
         return showContextMenuFallback(items, position, source);
       },
-      // Unlike native menus, the DOM fallback needs dismissal when underlying state disappears.
+      // Unlike native menus, the DOM fallback needs dismissal when underlying state disappears,
+      // including remote-only desktop bridges that delegate showContextMenu to the web fallback.
       close: async () => {
-        if (!window.desktopBridge) {
-          dismissContextMenu();
-        }
+        dismissContextMenu();
       },
     },
     persistence: {

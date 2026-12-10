@@ -39,7 +39,20 @@ function makeRemoteHost(
 describe("Lazurio remote-only desktop bridge", () => {
   it("locks Local environment OFF and omits local setter and preview host", async () => {
     const openExternal = vi.fn(async (_url: string) => true);
-    const bridge = createLazurioRemoteDesktopBridge(makeRemoteHost({ openExternal }));
+    const showContextMenuSpy = vi.fn(async (..._args: unknown[]) => "rename");
+    const bridge = createLazurioRemoteDesktopBridge(
+      makeRemoteHost({
+        openExternal,
+        showContextMenu: async <T extends string>(
+          items: Parameters<NonNullable<LazurioRemoteDesktopHost["showContextMenu"]>>[0],
+          position?: Parameters<NonNullable<LazurioRemoteDesktopHost["showContextMenu"]>>[1],
+          source?: Parameters<NonNullable<LazurioRemoteDesktopHost["showContextMenu"]>>[2],
+        ) => {
+          await showContextMenuSpy(items, position, source);
+          return "rename" as T;
+        },
+      }),
+    );
 
     expect(Object.isFrozen(bridge)).toBe(true);
     expect(bridge.getLocalEnvironmentEnabled()).toBe(false);
@@ -70,6 +83,12 @@ describe("Lazurio remote-only desktop bridge", () => {
 
     expect(await bridge.openExternal("https://example.com")).toBe(true);
     expect(openExternal).toHaveBeenCalledWith("https://example.com");
+    expect(await bridge.showContextMenu([{ id: "rename", label: "Rename" }])).toBe("rename");
+    expect(showContextMenuSpy).toHaveBeenCalledWith(
+      [{ id: "rename", label: "Rename" }],
+      undefined,
+      undefined,
+    );
   });
 
   it("installs onto window.desktopBridge only when lazurioDesktopHost is present and desktopBridge is absent", () => {
@@ -90,7 +109,7 @@ describe("Lazurio remote-only desktop bridge", () => {
     expect(hostWindow.desktopBridge).toBe(installed);
   });
 
-  it("fails closed when the host contract version does not match", () => {
+  it("fails closed when the host contract version does not match or a required method is missing", () => {
     const badHost = {
       ...makeRemoteHost(),
       contractVersion: "lazurio.remote-desktop-bridge.v999",
@@ -99,5 +118,14 @@ describe("Lazurio remote-only desktop bridge", () => {
     expect(() => createLazurioRemoteDesktopBridge(badHost)).toThrow(
       LAZURIO_REMOTE_DESKTOP_BRIDGE_CONTRACT,
     );
+
+    const { openExternal: _omitted, ...hostWithoutOpenExternal } = makeRemoteHost();
+    const invalidWindow: LazurioRemoteDesktopWindow = {
+      lazurioDesktopHost: hostWithoutOpenExternal as unknown as LazurioRemoteDesktopHost,
+    };
+    expect(() => installLazurioRemoteDesktopBridge(invalidWindow)).toThrow(
+      LAZURIO_REMOTE_DESKTOP_BRIDGE_CONTRACT,
+    );
+    expect(invalidWindow.desktopBridge).toBeUndefined();
   });
 });

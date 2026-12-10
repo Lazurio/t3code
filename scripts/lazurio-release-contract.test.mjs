@@ -3754,25 +3754,29 @@ NodeTest.test("native-lease pairing binding stays within existing overlay seams"
 NodeTest.test(
   "remote-only DesktopBridge adapter and Chat web bundle builder stay within overlay seams",
   async () => {
-    const [bootstrap, viteConfig, remoteBridge, bundleScript] = await Promise.all(
+    const [bootstrap, localApi, viteConfig, remoteBridge, bundleScript] = await Promise.all(
       [
         "apps/web/src/bootstrap.ts",
+        "apps/web/src/localApi.ts",
         "apps/web/vite.config.ts",
         "apps/web/src/lazurio/remoteDesktopBridge.ts",
         "scripts/build-lazurio-chat-bundle.mjs",
       ].map(read),
     );
     NodeAssert.match(bootstrap, /installLazurioRemoteDesktopBridge\(\);/);
+    NodeAssert.match(bootstrap, /catch \(error: unknown\) \{\s*showBootError\(error\);/);
     NodeAssert.ok(
       bootstrap.indexOf("installLazurioRemoteDesktopBridge();") <
         bootstrap.indexOf('import("./main")'),
       "remote desktop bridge must install before main/env evaluate window.desktopBridge",
     );
+    NodeAssert.match(localApi, /close:\s*async \(\) => \{\s*dismissContextMenu\(\);\s*\}/);
     NodeAssert.match(viteConfig, /process\.env\.T3CODE_WEB_BASE/);
     NodeAssert.match(
       remoteBridge,
       /LAZURIO_REMOTE_DESKTOP_BRIDGE_CONTRACT = "lazurio\.remote-desktop-bridge\.v1"/,
     );
+    NodeAssert.match(remoteBridge, /showContextMenuFallback\(items, position, source\)/);
     NodeAssert.match(remoteBridge, /getLocalEnvironmentEnabled:\s*\(\)\s*=>\s*false/);
     NodeAssert.match(remoteBridge, /getLocalEnvironmentBootstraps:\s*\(\)\s*=>\s*\[\]/);
     NodeAssert.match(bundleScript, /T3CODE_WEB_BASE:\s*"\.\/"/);
@@ -3780,6 +3784,7 @@ NodeTest.test(
     NodeAssert.match(ci, /node --test scripts\/build-lazurio-chat-bundle\.test\.mjs/);
     for (const file of [
       "apps/web/src/bootstrap.ts",
+      "apps/web/src/localApi.ts",
       "apps/web/vite.config.ts",
       "scripts/build-lazurio-chat-bundle.mjs",
       "scripts/build-lazurio-chat-bundle.test.mjs",
