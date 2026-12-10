@@ -42,6 +42,20 @@ describe("the page Buddy is asked from", () => {
     expect(pageRecordOf(context({ environment: null }))).toBeNull();
   });
 
+  it("says a Module's or an Application's window on its chip and in its payload (plan B1)", () => {
+    const staging = { kind: "staging", module: "deals", environment: "example-person" } as const;
+    const record = pageRecordOf(context({ app: null, page: { path: "/deals" } }), staging);
+    expect(record?.label).toBe("STAGING deals /deals");
+    expect(record?.payload).toMatchObject({ window: staging });
+    expect(record?.contextId).not.toBe(
+      pageRecordOf(context({ app: null, page: { path: "/deals" } }))?.contextId,
+    );
+    const production = { kind: "production", application: "deals", organization: "acme" } as const;
+    expect(pageRecordOf(context({ app: null }), production)?.label).toBe("PROD deals /apps");
+    // Lazurio's own app keeps its chip, and the payload says the window.
+    expect(pageRecordOf(context(), { kind: "lazurio" })?.label).toBe("Apps /apps");
+  });
+
   it("travels with a message the person wrote, and is a valid message context", () => {
     const record = pageRecordOf(context());
     const text = withPageReference("Co tu vidím?", record);

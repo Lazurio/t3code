@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  buddyWindowOf,
   acceptBuddyContext,
   acceptBuddyShown,
   buddyHostElsewhere,
@@ -228,5 +229,47 @@ describe("what the frame sends", () => {
     expect(isBuddyPagePath("/settings/general")).toBe(true);
     for (const path of ["files", "//evil.example/x", "/a b", "/a\\b", "/a?b", "/a#b", ""])
       expect(isBuddyPagePath(path)).toBe(false);
+  });
+});
+
+describe("the window Buddy is asked from (plan B1, LazurioPlatform#1554)", () => {
+  it("is Lazurio's own app, a Module's development version or an Application, by the origin", () => {
+    expect(buddyWindowOf("https://launchpad.vm-01.acme.lazurio.io", "vm-01.acme")).toEqual({
+      kind: "lazurio",
+    });
+    expect(buddyWindowOf("https://t3code.example-person.lazurio.io", "example-person")).toEqual({
+      kind: "lazurio",
+    });
+    expect(buddyWindowOf("https://deals.vm-01.acme.lazurio.io", "vm-01.acme")).toEqual({
+      kind: "staging",
+      module: "deals",
+      environment: "vm-01.acme",
+    });
+    expect(buddyWindowOf("https://deals.acme.lazurio.app", null)).toEqual({
+      kind: "production",
+      application: "deals",
+      organization: "acme",
+    });
+  });
+
+  it("is nothing for a Module of another Environment than the context's, or any other origin", () => {
+    expect(buddyWindowOf("https://deals.vm-02.acme.lazurio.io", "vm-01.acme")).toBeNull();
+    expect(buddyWindowOf("https://deals.vm-01.acme.lazurio.io", null)).toBeNull();
+    for (const origin of [
+      null,
+      "https://buddy.vm-01.acme.lazurio.io",
+      "https://browser.vm-01.acme.lazurio.io",
+      "https://api.vm-01.acme.lazurio.io",
+      "http://deals.vm-01.acme.lazurio.io",
+      "https://deals.vm-01.acme.lazurio.io:8443",
+      "https://deals.vm-01.acme.lazurio.io/path",
+      "https://Deals.vm-01.acme.lazurio.io",
+      "https://deals.vm-01.acme.lazurio.io.evil.example",
+      "https://acme.lazurio.app",
+      "https://x.deals.acme.lazurio.app",
+      "http://deals.acme.lazurio.app",
+      "https://deals.acme.lazurio.app.evil.example",
+    ])
+      expect(buddyWindowOf(origin, "vm-01.acme")).toBeNull();
   });
 });

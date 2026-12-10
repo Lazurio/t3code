@@ -86,6 +86,7 @@ import {
   buddyPanelsOffered,
   buddyWindowInView,
 } from "./buddySurfaceFrame";
+import { buddyWindowOf } from "./buddySurfaceProtocol";
 import { buddyOpensPanel, useBuddyFrame } from "./useBuddyFrame";
 
 type BuddyConfig = { readonly lazurioBuddyOrigin?: string } | null;
@@ -261,7 +262,11 @@ export function useBuddyPage(environmentId: string) {
   const { context } = useBuddyFrame(buddy);
   const text = useCzech(buddy) ? TEXT.cs : TEXT.en;
   const [removed, setRemoved] = useState<ReadonlySet<string>>(NO_REMOVED_PAGES);
-  const page = context === null ? null : pageRecordOf(context);
+  // The window by the parent's origin, as the browser checked it.
+  const page =
+    context === null
+      ? null
+      : pageRecordOf(context, buddyWindowOf(buddyHostOfWindow(window), context.environment?.id));
   const record = page !== null && !removed.has(page.contextId) ? page : null;
   return {
     record,

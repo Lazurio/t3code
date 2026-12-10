@@ -194,6 +194,45 @@ export function buddyNewTabRefused(
   return NEW_TAB_FRAMERS.has(new URL(hostOrigin).hostname.split(".")[0] ?? "") ? null : "module";
 }
 
+/** What kind of window Buddy is asked from. */
+export type BuddyWindow =
+  | { readonly kind: "lazurio" }
+  | { readonly kind: "staging"; readonly module: string; readonly environment: string }
+  | { readonly kind: "production"; readonly application: string; readonly organization: string };
+
+const APPLICATION_DOMAIN = ".lazurio.app";
+
+/**
+ * The window Buddy is asked from, by the browser-checked origin (`buddyHostOriginOf`), never by what
+ * the page says: Lazurio's own app, a Module of the context's Environment (`staging`) or an
+ * Application on `lazurio.app` (`production`). Names are candidates, checked later against access.
+ */
+export function buddyWindowOf(
+  origin: string | null | undefined,
+  environment: string | null | undefined,
+): BuddyWindow | null {
+  if (typeof origin !== "string") return null;
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return null;
+  }
+  if (url.origin !== origin || url.protocol !== "https:" || url.port !== "") return null;
+  if (url.hostname.endsWith(APPLICATION_DOMAIN)) {
+    const labels = url.hostname.slice(0, -APPLICATION_DOMAIN.length).split(".");
+    if (labels.length !== 2 || !labels.every((label) => DNS_LABEL.test(label))) return null;
+    const [application, organization] = labels as [string, string];
+    return { kind: "production", application, organization };
+  }
+  const base = buddyHostEnvironment(origin);
+  if (base === null) return null;
+  const label = url.hostname.split(".")[0] ?? "";
+  if (NEW_TAB_FRAMERS.has(label)) return { kind: "lazurio" };
+  if (environment !== base) return null;
+  return { kind: "staging", module: label, environment: base };
+}
+
 /** A page's path as a context names it: absolute, no `//`, whitespace, backslash, `?` or `#`. */
 export const isBuddyPagePath = (value: unknown): value is string =>
   isText(value, BUDDY_CONTEXT_CAPS.path) && PAGE_PATH.test(value);
