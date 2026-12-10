@@ -1144,7 +1144,10 @@ takže okno má vlastní relaci a autentizace se nemění.
   - záznam stránky i blok se bez Prostředí obejdou: řádek Prostředí chybí;
   - směrování nestojí na kontextu stránky: když kontext nepřišel, byl odmítnut,
     nebo ho člověk odebral, nese zpráva záznam okna Aplikace z ověřeného originu
-    (`productionRecordOf`, „PROD <Aplikace>“). Jeho čip odebrat nejde;
+    (`productionRecordOf`, „PROD <Aplikace>“). Jeho čip odebrat nejde. Záznam Aplikace
+    se přidá ke každé zprávě i bez odkazu v textu: ke zprávě jen s přílohou i k vedlejšímu
+    chatu (`/side`, šev v `useComposerSend.ts`). Server ho promítne i bez odkazu, takže
+    zpráva ve frontě, které úprava odkaz odebrala, ho nese dál (záznamy úprava zachovává);
   - pravý panel ani terminál se tam nenabízí, ani na celé obrazovce
     (`buddyPanelsOffered`), takže tam není ani karta s odmítnutím.
 

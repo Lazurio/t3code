@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  isProductionPageRecord,
   pageRecordOf,
   productionRecordOf,
   withPageRecord,
@@ -98,5 +99,15 @@ describe("the page Buddy is asked from", () => {
     expect(withPageReference("Ahoj", null)).toBe("Ahoj");
     expect(withPageRecord(undefined, record, "Ahoj")).toBeUndefined();
     expect(withPageRecord(undefined, null, "Ahoj")).toBeUndefined();
+    // An Application's record joins every message, also one without text (attachments only).
+    const production = productionRecordOf({
+      kind: "production",
+      application: "deals",
+      organization: "acme",
+    });
+    expect(isProductionPageRecord(production)).toBe(true);
+    expect(isProductionPageRecord(record!)).toBe(false);
+    expect(withPageRecord(undefined, production, "")?.records).toEqual([production]);
+    expect(withPageRecord(undefined, production, "Ahoj")?.records).toEqual([production]);
   });
 });

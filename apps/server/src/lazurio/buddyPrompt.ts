@@ -185,6 +185,15 @@ export function lazurioPageContextBlock(context: LazurioPageContext): string {
 const isPageRecord = (record: ComposerContextRecord | undefined) =>
   record?.kind === LAZURIO_PAGE_CONTEXT_KIND;
 
+/** A page record of an Organization's Application, whose routing every message must carry. */
+const isProductionPageRecord = (record: ComposerContextRecord): boolean =>
+  isPageRecord(record) &&
+  "payload" in record &&
+  Option.match(decodePageContext(record.payload), {
+    onNone: () => false,
+    onSome: (page) => page.window?.kind === "production",
+  });
+
 /**
  * Buddy's projection of a message: the person's text and every other record as upstream projects
  * them, then the block of the first page context the text refers to. A page record that does not
@@ -195,15 +204,18 @@ export function buddyProviderText(input: {
   readonly records: ReadonlyArray<ComposerContextRecord>;
 }): string {
   const records = new Map(input.records.map((record) => [record.contextId, record]));
-  const pageIds = new Set<ComposerContextId>(
-    collectComposerContextReferences(input.text)
+  const pageIds = new Set<ComposerContextId>([
+    ...collectComposerContextReferences(input.text)
       .filter(
         (occurrence) =>
           occurrence.kind === LAZURIO_PAGE_CONTEXT_KIND ||
           isPageRecord(records.get(occurrence.contextId)),
       )
       .map((occurrence) => occurrence.contextId),
-  );
+    // An Application's window carries its routing whatever the text says: an attachment-only
+    // message, an edited queued one whose reference was removed.
+    ...input.records.filter(isProductionPageRecord).map((record) => record.contextId),
+  ]);
   if (pageIds.size === 0) return projectUpstream(input);
   const body = projectUpstream({
     text: replaceComposerContextReferences(input.text, (occurrence) =>

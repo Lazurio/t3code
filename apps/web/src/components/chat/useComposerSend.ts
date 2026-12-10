@@ -173,7 +173,11 @@ import type { useQueuedRunEdit } from "./useQueuedRunEdit";
 import type { useTimelineFollow } from "./useTimelineFollow";
 import type { useUsageLimitsPanel } from "./useUsageLimitsPanel";
 import type { useWorktreeSetup } from "./useWorktreeSetup";
-import { withPageRecord, withPageReference } from "../../lazurio/buddySurfacePage";
+import {
+  isProductionPageRecord,
+  withPageRecord,
+  withPageReference,
+} from "../../lazurio/buddySurfacePage";
 
 const ENVIRONMENT_UNAVAILABLE_SEND_TOAST_TRAIL_SIZE = 3;
 
@@ -723,13 +727,20 @@ export function useComposerSend(input: ComposerSendInput) {
           attachments,
           ...withMessageContext({
             text: snapshot.messageText || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
-            context: buildMessageContext({
-              ...snapshot,
-              attachments: snapshot.attachments.map((attachment, index) => ({
-                attachment,
-                attachmentId: attachmentIds[index]!,
-              })),
-            }),
+            // Lazurio overlay: a side chat from an Application carries its routing too.
+            context: withPageRecord(
+              buildMessageContext({
+                ...snapshot,
+                attachments: snapshot.attachments.map((attachment, index) => ({
+                  attachment,
+                  attachmentId: attachmentIds[index]!,
+                })),
+              }),
+              buddyPageRecord !== null && isProductionPageRecord(buddyPageRecord)
+                ? buddyPageRecord
+                : null,
+              snapshot.messageText,
+            ),
           }),
           titleSeed: deriveComposerSendTitle(snapshot),
         });

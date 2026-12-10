@@ -119,6 +119,19 @@ export function productionRecordOf(
   };
 }
 
+/** Whether a page record is an Organization's Application's, which every message carries. */
+export const isProductionPageRecord = (record: UnknownContextRecord): boolean => {
+  const payload: unknown = "payload" in record ? record.payload : null;
+  if (typeof payload !== "object" || payload === null) return false;
+  const window = (payload as { readonly window?: unknown }).window;
+  return (
+    record.kind === LAZURIO_PAGE_KIND &&
+    typeof window === "object" &&
+    window !== null &&
+    (window as { readonly kind?: unknown }).kind === "production"
+  );
+};
+
 /** The prompt with a reference to the page, unless the person wrote nothing to send it with. */
 export function withPageReference(prompt: string, record: UnknownContextRecord | null): string {
   if (record === null || prompt.trim() === "") return prompt;
@@ -134,9 +147,14 @@ export function withPageRecord(
   text: string,
 ): OrchestrationMessageContext | undefined {
   if (record === null) return context;
-  const referred = collectComposerContextReferences(text).some(
-    (occurrence) => occurrence.contextId === record.contextId,
-  );
+  // An Application's record joins every message, also one with no text to refer to it, so that a
+  // question from that Application is never answered elsewhere.
+  const mandatory = isProductionPageRecord(record);
+  const referred =
+    mandatory ||
+    collectComposerContextReferences(text).some(
+      (occurrence) => occurrence.contextId === record.contextId,
+    );
   const records = context?.records ?? [];
   if (!referred || records.some((existing) => existing.contextId === record.contextId))
     return context;

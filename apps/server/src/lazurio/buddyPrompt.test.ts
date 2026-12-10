@@ -248,6 +248,26 @@ describe("Buddy's projection of a message", () => {
     assert.strictEqual(text, `${upstream}\n\n${lazurioPageContextBlock(workPage)}`);
   });
 
+  it("projects an Application's page record even when the text does not refer to it", () => {
+    const production: LazurioPageContext = {
+      ...workPage,
+      environment: null,
+      app: null,
+      window: { kind: "production", application: "deals", organization: "example" },
+    };
+    // An attachment-only message, and a queued one whose reference the edit removed.
+    for (const text of ["", "Co je s touhle objednávkou?"])
+      assert.include(
+        buddyProviderText({ text, records: [pageRecord(production)] }),
+        lazurioPageContextBlock(production),
+      );
+    // Any other page record still needs the reference.
+    assert.strictEqual(
+      buddyProviderText({ text: "Ahoj", records: [pageRecord(workPage)] }),
+      "Ahoj",
+    );
+  });
+
   it("adds nothing for a page context that does not decode", () => {
     assert.strictEqual(
       buddyProviderText({
