@@ -338,6 +338,20 @@ export const McpToolUseCase = Schema.Struct({
     shellMocks: Schema.optional(
       Schema.Array(Schema.Struct({ match: Schema.String, output: Schema.String })),
     ),
+    /**
+     * Another MCP server's tools, as an Environment gives a thread a Module's tools. CLI adapter
+     * only. Calls answer from `mocks` by the tool's bare name and grade by it.
+     */
+    moduleTools: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          server: Schema.String,
+          name: Schema.String,
+          description: Schema.String,
+          inputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+        }),
+      ),
+    ),
     /** The thread is a side chat's first turn: T3 puts the parent's digest ahead of `prompt`. */
     sideChat: Schema.optional(
       Schema.Struct({ parentThreadId: Schema.String, digest: Schema.Array(Schema.String) }),

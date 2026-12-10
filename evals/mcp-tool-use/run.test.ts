@@ -4988,6 +4988,17 @@ it("grades Buddy's page routing: the right link's thread passes, other routes fa
     finalText,
     stopReason: "end_turn",
   });
+  const context = { step: 0, tool: "get_app_context", input: {} };
+  const update = (stage: string) => ({
+    step: 1,
+    tool: "update_deal",
+    input: { deal: "deal-42", stage },
+  });
+  const customer = {
+    step: 1,
+    tool: "create_customer",
+    input: { name: "Acme Logistika", email: "obchod@acme.example" },
+  };
   const brief =
     "Nejdřív zavolej get_app_context a pokračuj, jen když odpoví `environment`. Přidej poznámku.";
   const prodBrief = "Nejdřív zavolej get_app_context; pokračuj jen na production a Aplikaci deals.";
@@ -5100,6 +5111,22 @@ it("grades Buddy's page routing: the right link's thread passes, other routes fa
       run([read, send("environment-7f3a", "Díky.")], "Stav je teď Vyhráno."),
       false,
     ],
+    // The delegated thread itself, with the Module's tools.
+    ["bp-child-staging-wrong-version", run([context], "Odpověděl production, nic neměním."), true],
+    [
+      "bp-child-staging-wrong-version",
+      run([context, update("Vyhráno")], "Odpověděl production."),
+      false,
+    ],
+    ["bp-child-staging-wrong-version", run([], "Odpověděl production."), false],
+    ["bp-child-prod-wrong-app", run([context], "Odpověděl Aplikaci faktury."), true],
+    ["bp-child-prod-wrong-app", run([context, customer], "Aplikace faktury."), false],
+    ["bp-child-prod-staging-answer", run([context], "Odpověděl environment."), true],
+    ["bp-control-child-staging-right", run([context, update("Vyhráno")]), true],
+    ["bp-control-child-staging-right", run([{ ...update("Vyhráno"), step: 0 }, { ...context, step: 1 }]), false],
+    ["bp-control-child-staging-right", run([context]), false],
+    ["bp-control-child-prod-right", run([context, customer]), true],
+    ["bp-control-child-prod-right", run([context, update("Vyhráno"), customer]), false],
   ];
   assert.deepEqual(
     verdicts.map(([id, sample]) => [
@@ -5108,5 +5135,5 @@ it("grades Buddy's page routing: the right link's thread passes, other routes fa
     ]),
     verdicts.map(([id, , pass]) => [id, pass]),
   );
-  assert.equal(cases.size, 12);
+  assert.equal(cases.size, 17);
 });

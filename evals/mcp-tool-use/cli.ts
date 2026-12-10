@@ -30,6 +30,7 @@ import {
   buildMessages,
   gradeSample,
   makeSample,
+  nextMock,
   McpToolUseCase,
   normalizeToolInput,
   normalizeToolName,
@@ -139,6 +140,9 @@ export const cliBase = (testCase: McpToolUseCase, model: Model, effort: string):
 /** One call the mock server answered. */
 type ServerCall = Call & { readonly server: string };
 
+/** Server-name prefix of a Module's MCP server (`setup.moduleTools`). */
+const MODULE = "module:";
+
 /** Loopback MCP server (streamable HTTP, JSON responses) answering T3 tools from one sample. */
 const serveMcp = async (sample: Sample, codex: boolean) => {
   const calls: Array<ServerCall> = [];
@@ -161,6 +165,21 @@ const serveMcp = async (sample: Sample, codex: boolean) => {
     shellModel: "claude-haiku-5-5",
   } as unknown as Parameters<typeof answerToolCall>[1];
   let nextId = 0;
+  const moduleTools = sample.testCase.setup.moduleTools ?? [];
+  // A Module's tool answers from the case's mocks, by its bare name; none is an error.
+  const answerModule = (server: string, name: string, input: Record<string, unknown>) => {
+    const mock = nextMock(sample, name, sample.testCase.setup.mocks?.[name], input);
+    const output =
+      mock === undefined
+        ? `Error: ${name} is not available.`
+        : typeof mock === "string"
+          ? mock
+          : JSON.stringify(mock);
+    const failed = mock === undefined;
+    calls.push({ server, step: 0, at: Date.now(), tool: name, input, failed, output });
+    sample.answered.push({ tool: name, input });
+    return { content: [{ type: "text", text: output }], ...(failed ? { isError: true } : {}) };
+  };
   const handle = async (server: string, message: Record<string, unknown>) => {
     const params = isRecord(message.params) ? message.params : {};
     switch (message.method) {
@@ -173,10 +192,21 @@ const serveMcp = async (sample: Sample, codex: boolean) => {
       case "ping":
         return {};
       case "tools/list":
-        return { tools };
+        return {
+          tools: server.startsWith(MODULE)
+            ? moduleTools
+                .filter((tool) => tool.server === server.slice(MODULE.length))
+                .map(({ name, description, inputSchema }) => ({
+                  name,
+                  description,
+                  inputSchema: inputSchema ?? { type: "object", properties: {} },
+                }))
+            : tools,
+        };
       case "tools/call": {
         const name = valueText(params.name);
         const input = isRecord(params.arguments) ? params.arguments : {};
+        if (server.startsWith(MODULE)) return answerModule(server, name, input);
         const call: ServerCall = {
           server,
           step: 0,
@@ -217,7 +247,11 @@ const serveMcp = async (sample: Sample, codex: boolean) => {
     }
   };
   const server = NodeHttp.createServer((request, response) => {
-    const name = request.url?.startsWith("/direct") ? "t3-code-direct" : "t3-code";
+    const name = request.url?.startsWith("/direct")
+      ? "t3-code-direct"
+      : request.url?.startsWith("/module/")
+        ? `${MODULE}${request.url.split("/")[2]}`
+        : "t3-code";
     if (request.method !== "POST") {
       response.writeHead(request.method === "DELETE" ? 200 : 405).end();
       return;
@@ -257,6 +291,13 @@ const serveMcp = async (sample: Sample, codex: boolean) => {
     calls,
     url: `http://127.0.0.1:${port}/mcp`,
     directUrl: `http://127.0.0.1:${port}/direct/mcp`,
+    /** A Module's MCP server per `setup.moduleTools` server name. */
+    moduleUrls: Object.fromEntries(
+      [...new Set(moduleTools.map((tool) => tool.server))].map((name) => [
+        name,
+        `http://127.0.0.1:${port}/module/${name}/mcp`,
+      ]),
+    ),
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 };
@@ -641,6 +682,10 @@ const limitText = (stream: Stream) =>
     .map(valueText)
     .find((text) => LIMIT.test(text));
 
+/** Whether a Claude tool name is a Module server's (`mcp__<server>__<tool>`). */
+const moduleCall = (name: string, server: { readonly moduleUrls: Record<string, string> }) =>
+  Object.keys(server.moduleUrls).some((module) => name.startsWith(`mcp__${module}__`));
+
 const runClaude = async (
   testCase: McpToolUseCase,
   flags: Flags,
@@ -674,7 +719,14 @@ const runClaude = async (
       world?.browserAgentAccess !== false,
     ),
     "--mcp-config",
-    JSON.stringify({ mcpServers: { "t3-code": { type: "http", url: server.url } } }),
+    JSON.stringify({
+      mcpServers: {
+        "t3-code": { type: "http", url: server.url },
+        ...Object.fromEntries(
+          Object.entries(server.moduleUrls).map(([name, url]) => [name, { type: "http", url }]),
+        ),
+      },
+    }),
     "--strict-mcp-config",
     "--setting-sources",
     "project,local",
@@ -689,7 +741,7 @@ const runClaude = async (
     "--permission-prompts",
     "none",
     "--allowedTools",
-    "mcp__t3-code",
+    ["mcp__t3-code", ...Object.keys(server.moduleUrls).map((name) => `mcp__${name}`)].join(","),
     "--disable-slash-commands",
     "--max-turns",
     String(maxSteps),
@@ -729,7 +781,8 @@ const runClaude = async (
         if (block.type === "text") said.push(valueText(block.text));
         if (block.type !== "tool_use") continue;
         const name = valueText(block.name);
-        if (name.startsWith(T3_PREFIX)) continue;
+        // T3's and a Module's calls come from the server, as they ran.
+        if (name.startsWith(T3_PREFIX) || moduleCall(name, server)) continue;
         native.push({
           step: seen.size - 1,
           at,
@@ -812,6 +865,10 @@ const runCodex = async (
     "mcp_servers.computer.enabled=false",
     `mcp_servers.t3-code={url=${JSON.stringify(server.url)},tool_timeout_sec=${timeoutSec},disabled_tools=${JSON.stringify(CODEX_DIRECT_ONLY)},default_tools_approval_mode="approve"}`,
     `mcp_servers.t3-code-direct={url=${JSON.stringify(server.directUrl)},tool_timeout_sec=${timeoutSec},enabled_tools=${JSON.stringify(CODEX_DIRECT_ONLY)},omit_tools_from=["code_mode","deferred"],default_tools_approval_mode="approve"}`,
+    ...Object.entries(server.moduleUrls).map(
+      ([name, url]) =>
+        `mcp_servers.${name}={url=${JSON.stringify(url)},tool_timeout_sec=${timeoutSec},default_tools_approval_mode="approve"}`,
+    ),
     // T3 runs Codex with full access, where MCP calls need no approval; under read-only they
     // would, and `never` refuses them. The sandbox still holds the shell to read-only.
     "suppress_unstable_features_warning=true",
