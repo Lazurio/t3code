@@ -12,7 +12,7 @@ import {
 } from "@t3tools/shared/composerContextReferences";
 
 import { ensureInlineContextReferences } from "~/lib/composerContextReferences";
-import type { BuddyContext } from "./buddySurfaceProtocol";
+import type { BuddyContext, BuddyWindow } from "./buddySurfaceProtocol";
 
 export const LAZURIO_PAGE_KIND = "lazurio-page";
 
@@ -31,11 +31,23 @@ function fnv1a(text: string): string {
   return hash.toString(16).padStart(8, "0");
 }
 
+/** The chip's words for a Module's or an Application's window. */
+const windowPlace = (window: BuddyWindow | null): string | null =>
+  window?.kind === "staging"
+    ? `STAGING ${window.module}`
+    : window?.kind === "production"
+      ? `PROD ${window.application}`
+      : null;
+
 /**
- * The record of the page in `context`: the same page gives the same record, so a message refers to
- * it by a stable id. None without an Environment, which a valid context always names.
+ * The record of the page in `context`, in `window` (`buddyWindowOf`): the same page gives the same
+ * record, so a message refers to it by a stable id. None without an Environment, which a valid
+ * context always names. The chip says a Module's or an Application's window by its kind and name.
  */
-export function pageRecordOf(context: BuddyContext): UnknownContextRecord | null {
+export function pageRecordOf(
+  context: BuddyContext,
+  window: BuddyWindow | null = null,
+): UnknownContextRecord | null {
   const { environment, organization, app, page } = context;
   if (environment === null) return null;
   const facts = [
@@ -46,14 +58,23 @@ export function pageRecordOf(context: BuddyContext): UnknownContextRecord | null
     organization?.name ?? "",
     app ?? "",
     page.path,
+    ...(window === null ? [] : [JSON.stringify(window)]),
   ];
-  const place = app === null ? environment.name : APP_NAMES[context.lang][app];
+  const place =
+    windowPlace(window) ?? (app === null ? environment.name : APP_NAMES[context.lang][app]);
   return {
     version: 1,
     kind: LAZURIO_PAGE_KIND,
     contextId: toKindScopedComposerContextId(LAZURIO_PAGE_KIND, fnv1a(facts.join("\u0000"))),
     label: sanitizeComposerContextLabel(`${place} ${page.path}`, LAZURIO_PAGE_KIND),
-    payload: { v: 1, environment, organization, app, page },
+    payload: {
+      v: 1,
+      environment,
+      organization,
+      app,
+      page,
+      ...(window === null ? {} : { window }),
+    },
   };
 }
 

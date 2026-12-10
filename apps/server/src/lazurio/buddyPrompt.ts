@@ -31,6 +31,26 @@ export const LazurioPageContext = Schema.Struct({
   organization: Schema.NullOr(Schema.Struct({ slug: Schema.String, name: Schema.String })),
   app: Schema.NullOr(Schema.Literals(["chat", "apps", "automate", "settings"])),
   page: Schema.Struct({ path: Schema.String }),
+  /**
+   * The window by the parent page's origin, as the browser checked it: Lazurio's own app, a
+   * Module's development version or an Application.
+   * Absent from an older web surface.
+   */
+  window: Schema.optional(
+    Schema.Union([
+      Schema.Struct({ kind: Schema.Literal("lazurio") }),
+      Schema.Struct({
+        kind: Schema.Literal("staging"),
+        module: Schema.String,
+        environment: Schema.String,
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("production"),
+        application: Schema.String,
+        organization: Schema.String,
+      }),
+    ]),
+  ),
 });
 export type LazurioPageContext = typeof LazurioPageContext.Type;
 
@@ -64,6 +84,31 @@ function pagePath(path: string): string {
   return pathname.startsWith("/") ? pathname : "/";
 }
 
+/** The window's line in the block: a Module's development version or an Application. */
+function windowLines(window: LazurioPageContext["window"]): string[] {
+  if (window?.kind === "staging")
+    return [
+      `- Okno: STAGING, vývojová verze modulu „${neutral(window.module, 63)}“ v Prostředí ${neutral(window.environment, 128)}`,
+    ];
+  if (window?.kind === "production")
+    return [
+      `- Okno: PROD, Aplikace „${neutral(window.application, 63)}“ Organizace ${neutral(window.organization, 63)}`,
+    ];
+  return [];
+}
+
+/**
+ * Until Buddy works with a Module's or an Application's tools, the block says so, so that he tells
+ * the person instead of guessing. He never drives the person's tab or page (product owner, r130).
+ */
+function windowNote(window: LazurioPageContext["window"]): string[] {
+  if (window?.kind !== "staging" && window?.kind !== "production") return [];
+  const what = window.kind === "staging" ? "tohoto modulu" : "této Aplikace";
+  return [
+    `- Lazurio: nástroje ${what} odsud zatím nepoužiješ. Když o ně člověk požádá, řekni mu to. Jeho kartu ani stránku neovládáš.`,
+  ];
+}
+
 /** The labelled block Buddy gets for a page context. */
 export function lazurioPageContextBlock(context: LazurioPageContext): string {
   const environment = context.environment;
@@ -76,7 +121,9 @@ export function lazurioPageContextBlock(context: LazurioPageContext): string {
           `- Organizace: „${neutral(context.organization.name, 128)}“ (${neutral(context.organization.slug, 128)})`,
         ]),
     ...(context.app === null ? [] : [`- Aplikace: ${APP_NAMES[context.app]}`]),
+    ...windowLines(context.window),
     `- Stránka: ${pagePath(context.page.path)}`,
+    ...windowNote(context.window),
   ].join("\n");
 }
 

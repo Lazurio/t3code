@@ -1094,12 +1094,22 @@ takže okno má vlastní relaci a autentizace se nemění.
   - Prostředí: „<jméno>“ (<osobní/pracovní/týmové>, id <id>)
   - Organizace: „<jméno>“ (<slug>)
   - Aplikace: <Launchpad/Chat/Automate>
+  - Okno: <STAGING, vývojová verze modulu „<modul>“ v Prostředí <id> / PROD, Aplikace „<aplikace>“ Organizace <slug>>
   - Stránka: <cesta>
+  - Lazurio: nástroje <tohoto modulu/této Aplikace> odsud zatím nepoužiješ. Když o ně člověk požádá, řekni mu to. Jeho kartu ani stránku neovládáš.
   ```
 
   Řádky Organizace a Aplikace chybí, když je stránka nemá. Každá hodnota
   zůstane na svém řádku a uvozovky jména neukončí, cesta je bez query
   a fragmentu. Záznam přidává jen okno Buddyho.
+
+  Řádky Okno a Lazurio přibývají jen na stránce modulu nebo Aplikace (plán B1
+  v LazurioPlatform#1554). Druh okna určuje origin rodiče, který ověřil prohlížeč
+  (`buddyWindowOf` v `buddySurfaceProtocol.ts`), nikdy text stránky. Modul
+  a Aplikace jsou kandidáti podle adresy. Zda s nimi Buddy smí pracovat, rozhodnou
+  až kola B3 a B4. Člen `window` payloadu je volitelný, takže starší server ho
+  ignoruje a nový přijme zprávu staršího povrchu. Aplikaci na `lazurio.app` dnes
+  povrch za hostitele nepřijme; to přijde s kontextem bez Prostředí v B2.
 
 - **Rám bubliny.** V bublině shellu (rám se sandboxem bubliny) mluví povrch s hostitelem protokolem
   `lazurio.buddy.*` verze 1 z LazurioPlatform: pošle `ready`, od rodiče přijme jen platný kontext
@@ -1120,7 +1130,7 @@ takže okno má vlastní relaci a autentizace se nemění.
   čtou předvolbu (bloky kódu, terminál), tam zůstanou ve vzhledu T3. Mimo rám platí vzhled, který
   si člověk v T3 nastavil.
 - **Stránka u zprávy (řádek 26).** Poslední platný kontext stránky ukáže povrch nad composerem jako
-  čip (například „Apps /apps“) s tlačítkem, které ho odebere. Dokud tam čip je, nese zpráva, kterou
+  čip (například „Apps /apps“, na stránce modulu „STAGING deals /“) s tlačítkem, které ho odebere. Dokud tam čip je, nese zpráva, kterou
   člověk napíše, stránku jako záznam composeru `lazurio-page` s odkazem v textu a poskytovatel ji
   dostane jako český blok (`projectComposerContextForProvider`, řádek 23). Prázdná zpráva ho
   nenese. Odebraný čip platí pro tu stránku; jiná stránka hostitele ukáže čip znovu. V odeslané zprávě stojí stejný čip, ne upstreamový „nedostupný
