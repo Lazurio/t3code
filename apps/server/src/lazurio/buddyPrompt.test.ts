@@ -207,7 +207,7 @@ describe("the page-context block", () => {
   it("caps names and keeps a path absolute", () => {
     const block = lazurioPageContextBlock({
       ...workPage,
-      environment: { ...workPage.environment, name: "N".repeat(300) },
+      environment: { id: "vm-01.example", kind: "work", name: "N".repeat(300) },
       page: { path: "files" },
     });
     assert.include(block, `„${"N".repeat(128)}“`);
