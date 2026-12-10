@@ -63,6 +63,10 @@ describe("the page-context block", () => {
       note,
       "V `t3_environment_links` najdi propojení, jehož `urls` obsahují https://t3code.vm-01.example.lazurio.io",
     );
+    assert.include(
+      note,
+      "To vlákno nejdřív zavolá `get_app_context` modulu a pokračuje, jen když odpoví `environment`; jinak nic nemění a vrátí ti, co odpověděl.",
+    );
     assert.include(note, "Když propojení chybí, nedělej nic a řekni člověku");
     assert.include(
       note,
@@ -83,6 +87,10 @@ describe("the page-context block", () => {
       window: { kind: "staging", module: "notes", environment: "example-person" },
     });
     assert.include(own, "modul běží v tvém Osobním Prostředí. S modulem pracuj tady");
+    assert.include(
+      own,
+      "Nejdřív zavolej `get_app_context` modulu a pokračuj, jen když odpoví `environment`; jinak nic neměň",
+    );
     assert.notInclude(own, "t3_environment_links");
     const team = lazurioPageContextBlock({
       ...workPage,

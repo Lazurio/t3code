@@ -1111,11 +1111,13 @@ takže okno má vlastní relaci a autentizace se nemění.
 
   Řádek Lazurio u STAGING modulu (plán B3) řídí podle druhu Prostředí, kde modul běží:
   - v Osobním Prostředí pracuje Buddy s modulem na místě, nástroji vývojové verze
-    (MCP modulu);
+    (MCP modulu), a nejdřív ověří, že `get_app_context` odpoví `environment`;
+    jinak nic nemění;
   - v Pracovním Prostředí jen ve vlákně toho Prostředí: v `t3_environment_links` najde
     propojení, jehož `urls` obsahují `https://t3code.<Prostředí>.lazurio.io`, a založí nebo použije
-    vlákno s jeho `environmentId`. Když propojení chybí, neudělá nic, řekne to
-    a nabídne Chat toho Prostředí;
+    vlákno s jeho `environmentId`. To vlákno nejdřív zavolá `get_app_context`
+    modulu a pokračuje, jen když odpoví `environment`; jinak nic nemění. Když propojení
+    chybí, neudělá nic, řekne to a nabídne Chat toho Prostředí;
   - Týmové Prostředí z Osobního propojit nejde (0157), proto nabídne jeho Chat.
 
   `t3_environment_links` proto vypisuje u každého propojení i `urls`, adresy, na kterých

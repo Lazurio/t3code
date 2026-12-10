@@ -125,7 +125,7 @@ function windowNote(context: LazurioPageContext): string[] {
   const chat = address === null ? "" : ` Nabídni mu Chat toho Prostředí: ${address}/`;
   if (context.environment.kind === "personal")
     return [
-      `- Lazurio: modul běží v tvém Osobním Prostředí. S modulem pracuj tady, nástroji jeho vývojové verze (MCP modulu). ${never}`,
+      `- Lazurio: modul běží v tvém Osobním Prostředí. S modulem pracuj tady, nástroji jeho vývojové verze (MCP modulu). Nejdřív zavolej \`get_app_context\` modulu a pokračuj, jen když odpoví \`environment\`; jinak nic neměň a řekni člověku, co odpověděl. ${never}`,
     ];
   if (context.environment.kind === "team")
     return [
@@ -135,7 +135,7 @@ function windowNote(context: LazurioPageContext): string[] {
     `- Lazurio: modul běží v Prostředí ${environment}. S modulem pracuj jen tam, ve vlákně toho Prostředí, nástroji jeho vývojové verze (MCP modulu).${
       address === null
         ? ""
-        : ` V \`t3_environment_links\` najdi propojení, jehož \`urls\` obsahují ${address}, a když tam je, založ nebo použij vlákno s jeho \`environmentId\`.`
+        : ` V \`t3_environment_links\` najdi propojení, jehož \`urls\` obsahují ${address}, a když tam je, založ nebo použij vlákno s jeho \`environmentId\`. To vlákno nejdřív zavolá \`get_app_context\` modulu a pokračuje, jen když odpoví \`environment\`; jinak nic nemění a vrátí ti, co odpověděl.`
     } Když propojení chybí, nedělej nic a řekni člověku, že Prostředí ${environment} zatím není s jeho Osobním Prostředím propojené.${chat} ${never}`,
   ];
 }
