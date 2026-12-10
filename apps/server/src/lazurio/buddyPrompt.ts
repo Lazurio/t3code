@@ -135,7 +135,7 @@ function windowNote(context: LazurioPageContext): string[] {
     `- Lazurio: modul běží v Prostředí ${environment}. S modulem pracuj jen tam, ve vlákně toho Prostředí, nástroji jeho vývojové verze (MCP modulu).${
       address === null
         ? ""
-        : ` V \`t3_environment_links\` najdi propojení s adresou ${address}, a když tam je, založ nebo použij vlákno s jeho \`environmentId\`.`
+        : ` V \`t3_environment_links\` najdi propojení, jehož \`urls\` obsahují ${address}, a když tam je, založ nebo použij vlákno s jeho \`environmentId\`.`
     } Když propojení chybí, nedělej nic a řekni člověku, že Prostředí ${environment} zatím není s jeho Osobním Prostředím propojené.${chat} ${never}`,
   ];
 }

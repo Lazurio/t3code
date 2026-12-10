@@ -61,7 +61,7 @@ describe("the page-context block", () => {
     assert.include(note, "S modulem pracuj jen tam, ve vlákně toho Prostředí");
     assert.include(
       note,
-      "V `t3_environment_links` najdi propojení s adresou https://t3code.vm-01.example.lazurio.io",
+      "V `t3_environment_links` najdi propojení, jehož `urls` obsahují https://t3code.vm-01.example.lazurio.io",
     );
     assert.include(note, "Když propojení chybí, nedělej nic a řekni člověku");
     assert.include(

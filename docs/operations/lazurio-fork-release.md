@@ -1113,11 +1113,13 @@ takže okno má vlastní relaci a autentizace se nemění.
   - v Osobním Prostředí pracuje Buddy s modulem na místě, nástroji vývojové verze
     (MCP modulu);
   - v Pracovním Prostředí jen ve vlákně toho Prostředí: v `t3_environment_links` najde
-    propojení s adresou `https://t3code.<Prostředí>.lazurio.io` a založí nebo použije
+    propojení, jehož `urls` obsahují `https://t3code.<Prostředí>.lazurio.io`, a založí nebo použije
     vlákno s jeho `environmentId`. Když propojení chybí, neudělá nic, řekne to
     a nabídne Chat toho Prostředí;
   - Týmové Prostředí z Osobního propojit nejde (0157), proto nabídne jeho Chat.
 
+  `t3_environment_links` proto vypisuje u každého propojení i `urls`, adresy, na kterých
+  bylo navázané (šev v `PeerForwarding.ts` a člen schématu v `orchestratorMcp.ts`).
   Adresu složí jen z platného id Prostředí. Jinou verzi ani identitu nepoužije
   a kartu ani stránku člověka neovládá (Matěj, r130). U Aplikace (PROD) zůstává
   věta z B1, dokud nepřijde B4. Člen `window` payloadu je volitelný, takže starší server ho
