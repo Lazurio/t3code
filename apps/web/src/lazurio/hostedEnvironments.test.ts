@@ -88,11 +88,11 @@ describe("Lazurio hosted environment URLs and registrations", () => {
   it.effect("emits initial environments, live updates, and unsubscribes on scope close", () => {
     let listener: ((envs: readonly LazurioHostedEnvironment[]) => void) | undefined;
     const unsubscribe = vi.fn();
+    const initial: readonly LazurioHostedEnvironment[] = [
+      { environmentId: "env-01", label: "Work" },
+    ];
     const host = {
-      getHostedEnvironments: vi.fn(
-        async () =>
-          [{ environmentId: "env-01", label: "Work" }] satisfies readonly LazurioHostedEnvironment[],
-      ),
+      getHostedEnvironments: vi.fn(async () => initial),
       onHostedEnvironmentsChange: vi.fn(
         (cb: (envs: readonly LazurioHostedEnvironment[]) => void) => {
           listener = cb;
