@@ -451,7 +451,6 @@ jobs:
             # t3_environment_links also lists each link's addresses (orchestratorMcp.ts, above), so
             # Buddy finds the link to a Lazurio Environment by its T3 Code address.
             apps/server/src/peer/PeerForwarding.ts
-            apps/server/src/peer/PeerForwarding.test.ts
             apps/server/src/peer/RemoteDelegation.ts
             apps/server/src/peer/RemoteDelegation.test.ts
             # Where a message came from, for a linked environment's thread too (row 40): the
