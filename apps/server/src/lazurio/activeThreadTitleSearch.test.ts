@@ -209,9 +209,12 @@ it.layer(layerTest)("Lazurio.searchThreadsWithActiveTitles", (it) => {
         const activeExact = ThreadId.make("thread:active-exact");
         const activeDiacritics = ThreadId.make("thread:active-diacritics");
         const activeExplicit = ThreadId.make("thread:active-explicit");
+        const activeMessageOnly = ThreadId.make("thread:active-message-only");
+        const boundarySettled = ThreadId.make("thread:boundary-settled");
         const recentSettled = ThreadId.make("thread:recent-settled");
         const olderSettled = ThreadId.make("thread:older-settled");
         const secretSnippet = "CONFIDENTIAL_SECRET_SNIPPET_DO_NOT_LEAK";
+        const matchingMessageSecret = "MATCHING_MESSAGE_prehled_SECRET_SNIPPET";
 
         yield* Effect.forEach(
           [
@@ -229,6 +232,16 @@ it.layer(layerTest)("Lazurio.searchThreadsWithActiveTitles", (it) => {
               title: "Přehled skladu",
               settledOverride: "active",
               createdMinute: 7,
+            }),
+            thread(activeMessageOnly, project, {
+              title: "Interní poznámky",
+              createdMinute: 8,
+            }),
+            message(activeMessageOnly, "m-matching-body", "user", matchingMessageSecret, 9),
+            thread(boundarySettled, project, {
+              title: "Přehled přesně na hranici",
+              settledAt: at(30),
+              createdMinute: 2,
             }),
             thread(recentSettled, project, {
               title: "Přehled po uzávěrce",
@@ -258,7 +271,7 @@ it.layer(layerTest)("Lazurio.searchThreadsWithActiveTitles", (it) => {
           });
 
         // 1. Active title-only search without olderSettledBefore returns active threads only,
-        //    zero message matches, and zero message snippets on shell rows.
+        //    zero message matches even when a message matches the query, and zero snippets.
         const activeOnly = yield* run({
           query: "prehled",
           includeActiveTitles: true,
@@ -268,16 +281,31 @@ it.layer(layerTest)("Lazurio.searchThreadsWithActiveTitles", (it) => {
         assert.equal(activeOnly.snapshotSequence, 42);
         const activeOnlyIds = activeOnly.threads?.map((row) => row.id) ?? [];
         assert.sameMembers(activeOnlyIds, [activeExact, activeDiacritics, activeExplicit]);
+        assert.notInclude(activeOnlyIds, activeMessageOnly);
+        assert.notInclude(activeOnlyIds, boundarySettled);
         assert.notInclude(activeOnlyIds, recentSettled);
         assert.notInclude(activeOnlyIds, olderSettled);
         for (const row of activeOnly.threads ?? []) {
           assert.isNull(row.latestVisibleMessage);
         }
         assert.notInclude(JSON.stringify(activeOnly), secretSnippet);
+        assert.notInclude(JSON.stringify(activeOnly), matchingMessageSecret);
 
-        // 2. With olderSettledBefore + includeActiveTitles, active threads, recently settled
-        //    threads (>= before), and older settled threads (< before) are all returned without
-        //    duplicates, and active threads come before older settled threads.
+        // Sanity check: without titlesOnly, the same query does match the message body,
+        // proving titlesOnly: true actively skipped message search above.
+        const withMessageHits = yield* run({
+          query: "prehled",
+          includeActiveTitles: true,
+        });
+        assert.include(
+          withMessageHits.matches.map((match) => match.threadId),
+          activeMessageOnly,
+        );
+
+        // 2. With olderSettledBefore + includeActiveTitles, active threads, threads settled
+        //    strictly at the exact cutoff (settledAt === olderSettledBefore), recently settled
+        //    threads (> before), and older settled threads (< before) are all returned without
+        //    gaps or duplicates, and active threads come before older settled threads.
         const withCutoff = yield* run({
           query: "prehled",
           olderSettledBefore: DateTime.formatIso(at(30)),
@@ -290,6 +318,7 @@ it.layer(layerTest)("Lazurio.searchThreadsWithActiveTitles", (it) => {
           activeExact,
           activeDiacritics,
           activeExplicit,
+          boundarySettled,
           recentSettled,
           olderSettled,
         ]);
@@ -299,6 +328,7 @@ it.layer(layerTest)("Lazurio.searchThreadsWithActiveTitles", (it) => {
           assert.isNull(row.latestVisibleMessage);
         }
         assert.notInclude(JSON.stringify(withCutoff), secretSnippet);
+        assert.notInclude(JSON.stringify(withCutoff), matchingMessageSecret);
         assert.notInclude(JSON.stringify(withCutoff), "OLD_SECRET_SNIPPET");
 
         // 3. Default (includeActiveTitles omitted) stays identical to upstream behavior:
