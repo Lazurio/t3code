@@ -15,8 +15,6 @@ import type {
   DesktopWslState,
 } from "@t3tools/contracts";
 
-import { showContextMenuFallback } from "../contextMenuFallback";
-
 export const LAZURIO_REMOTE_DESKTOP_BRIDGE_CONTRACT = "lazurio.remote-desktop-bridge.v1" as const;
 
 export interface LazurioRemoteDesktopHost {
@@ -217,7 +215,9 @@ export function createLazurioRemoteDesktopBridge(host: LazurioRemoteDesktopHost)
     showContextMenu: (items, position, source) =>
       host.showContextMenu
         ? host.showContextMenu(items, position, source)
-        : showContextMenuFallback(items, position, source),
+        : import("../contextMenuFallback").then(({ showContextMenuFallback }) =>
+            showContextMenuFallback(items, position, source),
+          ),
     receiveProviderAuthCallback: () => disabledError("Desktop provider auth callback"),
     cancelProviderAuthCallback: () => Promise.resolve(),
     startFileDrag: () => Promise.resolve(false),

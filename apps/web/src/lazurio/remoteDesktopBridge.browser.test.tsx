@@ -122,7 +122,7 @@ describe("Lazurio remote-only desktop bridge in browser", () => {
 
       const localApi = createLocalApi();
       const menuResult = localApi.contextMenu.show([{ id: "rename", label: "Rename" }]);
-      expect(isContextMenuOpen()).toBe(true);
+      await expect.poll(() => isContextMenuOpen()).toBe(true);
       expect(document.activeElement?.getAttribute("role")).toBe("menu");
       document.activeElement?.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
@@ -137,7 +137,7 @@ describe("Lazurio remote-only desktop bridge in browser", () => {
 
       // localApi.contextMenu.close() must also dismiss the DOM fallback while desktopBridge is set.
       const dismissedResult = localApi.contextMenu.show([{ id: "archive", label: "Archive" }]);
-      expect(isContextMenuOpen()).toBe(true);
+      await expect.poll(() => isContextMenuOpen()).toBe(true);
       await localApi.contextMenu.close();
       expect(isContextMenuOpen()).toBe(false);
       expect(await dismissedResult).toBeNull();
