@@ -73,7 +73,7 @@ import {
   withoutUnusedShortcuts,
 } from "./buddySurfaceControls";
 import { isPlainPrimaryClick } from "./environmentBrowser";
-import { pageRecordOf } from "./buddySurfacePage";
+import { pageRecordOf, productionRecordOf } from "./buddySurfacePage";
 import { useLinkedUnlistedProjectIds } from "./unlistedRows";
 import { usePrefersCzech } from "./language";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../rightPanelLayout";
@@ -127,7 +127,8 @@ export function useBuddyPanels() {
   const narrow = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
   const { mode, layout } = useBuddyFrame(framed);
   const czech = useCzech(framed);
-  const offered = buddyPanelsOffered(framed, buddyKnownLayout(mode, layout), narrow);
+  const onApplication = buddyWindowOf(buddyHostOfWindow(window), null)?.kind === "production";
+  const offered = buddyPanelsOffered(framed, buddyKnownLayout(mode, layout), narrow, onApplication);
   return {
     framed,
     offered,
@@ -263,16 +264,21 @@ export function useBuddyPage(environmentId: string) {
   const text = useCzech(buddy) ? TEXT.cs : TEXT.en;
   const [removed, setRemoved] = useState<ReadonlySet<string>>(NO_REMOVED_PAGES);
   // The window by the parent's origin, as the browser checked it.
-  const page =
-    context === null
-      ? null
-      : pageRecordOf(context, buddyWindowOf(buddyHostOfWindow(window), context.environment?.id));
-  const record = page !== null && !removed.has(page.contextId) ? page : null;
+  const hostWindow = buddyWindowOf(buddyHostOfWindow(window), context?.environment?.id);
+  // On an Application the routing record never depends on the page's context, which may come late,
+  // be refused or be removed: a question from there must never be answered here by mistake.
+  const production = hostWindow?.kind === "production" ? hostWindow : null;
+  const fromContext = context === null ? null : pageRecordOf(context, hostWindow);
+  const page = fromContext ?? (production === null ? null : productionRecordOf(production));
+  const record =
+    page !== null && (production !== null || !removed.has(page.contextId)) ? page : null;
   return {
     record,
-    removeLabel: text.removePage,
+    // An Application's chip stays: it carries where Buddy may work.
+    removeLabel: production === null ? text.removePage : null,
     remove: () => {
-      if (page !== null) setRemoved((current) => new Set([...current, page.contextId]));
+      if (page !== null && production === null)
+        setRemoved((current) => new Set([...current, page.contextId]));
     },
   };
 }

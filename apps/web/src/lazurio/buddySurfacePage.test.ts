@@ -2,7 +2,13 @@ import { OrchestrationMessageContext } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { pageRecordOf, withPageRecord, withPageReference } from "./buddySurfacePage";
+import {
+  isProductionPageRecord,
+  pageRecordOf,
+  productionRecordOf,
+  withPageRecord,
+  withPageReference,
+} from "./buddySurfacePage";
 import type { BuddyContext } from "./buddySurfaceProtocol";
 
 const context = (overrides: Partial<BuddyContext> = {}): BuddyContext => ({
@@ -52,6 +58,25 @@ describe("the page Buddy is asked from", () => {
     );
     const production = { kind: "production", application: "deals", organization: "acme" } as const;
     expect(pageRecordOf(context({ app: null }), production)?.label).toBe("PROD deals /apps");
+    // An Application's page names no Environment and still gets its record.
+    const prod = pageRecordOf(
+      context({ environment: null, organization: { slug: "acme", name: "Acme" }, app: null }),
+      production,
+    );
+    expect(prod?.label).toBe("PROD deals /apps");
+    expect(prod?.payload).toMatchObject({ environment: null, window: production });
+    expect(pageRecordOf(context({ environment: null }))).toBeNull();
+    // Without the page's context (none yet, refused or removed), the Application's window still
+    // gives a record that carries its routing.
+    const routing = productionRecordOf(production);
+    expect(routing.label).toBe("PROD deals");
+    expect(routing.payload).toMatchObject({
+      environment: null,
+      organization: { slug: "acme" },
+      page: { path: "/" },
+      window: production,
+    });
+    expect(productionRecordOf(production).contextId).toBe(routing.contextId);
     // Lazurio's own app keeps its chip, and the payload says the window.
     expect(pageRecordOf(context(), { kind: "lazurio" })?.label).toBe("Apps /apps");
   });
@@ -74,5 +99,15 @@ describe("the page Buddy is asked from", () => {
     expect(withPageReference("Ahoj", null)).toBe("Ahoj");
     expect(withPageRecord(undefined, record, "Ahoj")).toBeUndefined();
     expect(withPageRecord(undefined, null, "Ahoj")).toBeUndefined();
+    // An Application's record joins every message, also one without text (attachments only).
+    const production = productionRecordOf({
+      kind: "production",
+      application: "deals",
+      organization: "acme",
+    });
+    expect(isProductionPageRecord(production)).toBe(true);
+    expect(isProductionPageRecord(record!)).toBe(false);
+    expect(withPageRecord(undefined, production, "")?.records).toEqual([production]);
+    expect(withPageRecord(undefined, production, "Ahoj")?.records).toEqual([production]);
   });
 });

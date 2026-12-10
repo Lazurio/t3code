@@ -62,7 +62,7 @@ describe("the host Buddy's surface listens to", () => {
     }
   });
 
-  it("is no one for Buddy's window, the Environment browser, the gateway's names or an Application", () => {
+  it("is no one for Buddy's window, the Environment browser, the gateway's names or a lookalike", () => {
     for (const origin of [
       "https://buddy.vm-01.example.lazurio.io",
       "https://browser.vm-01.example.lazurio.io",
@@ -70,7 +70,9 @@ describe("the host Buddy's surface listens to", () => {
       "https://oauth2.vm-01.example.lazurio.io",
       "https://api.vm-01.example.lazurio.io",
       "https://well-known.vm-01.example.lazurio.io",
-      "https://deals.example.lazurio.app",
+      "https://deals.example.lazurio.app.evil.example",
+      "https://x.deals.example.lazurio.app",
+      "https://deals.example.lazurio.app:8443",
       "https://deals.a.b.c.lazurio.io",
       "https://example.lazurio.io",
       "https://Deals.vm-01.example.lazurio.io",
@@ -271,5 +273,56 @@ describe("the window Buddy is asked from (plan B1, LazurioPlatform#1554)", () =>
       "https://deals.acme.lazurio.app.evil.example",
     ])
       expect(buddyWindowOf(origin, "vm-01.acme")).toBeNull();
+  });
+});
+
+describe("an Organization's Application as a host (plan B2)", () => {
+  const app = "https://deals.example.lazurio.app";
+  const buddy = "https://buddy.example-person.lazurio.io";
+  const context = (environment: unknown, organization: unknown) => ({
+    type: "lazurio.buddy.context",
+    v: 1,
+    lang: "cs",
+    theme: "light",
+    environment,
+    organization,
+    app: null,
+    page: { path: "/deals" },
+    guide: null,
+  });
+
+  it("is a host and elsewhere for Buddy's pages", () => {
+    expect(buddyHostOriginOf(app, "")).toBe(app);
+    expect(buddyHostElsewhere(app, buddy)).toBe(true);
+    expect(buddyNewTabRefused(app, buddy)).toBe("environment");
+  });
+
+  it("gives a context with no Environment and its own Organization, and nothing else", () => {
+    const own = context(null, { slug: "example", name: "Example" });
+    expect(acceptBuddyContext({ data: own, origin: app, fromParent: true }, app)).toMatchObject({
+      environment: null,
+      organization: { slug: "example" },
+    });
+    for (const data of [
+      context(
+        { id: "vm-01.example", kind: "work", name: "Pracovní" },
+        { slug: "example", name: "E" },
+      ),
+      context(null, { slug: "other", name: "Other" }),
+      context(null, null),
+    ])
+      expect(acceptBuddyContext({ data, origin: app, fromParent: true }, app)).toBeNull();
+    expect(
+      acceptBuddyContext(
+        { data: own, origin: "https://x.example.lazurio.app", fromParent: true },
+        app,
+      ),
+    ).toBeNull();
+    expect(acceptBuddyContext({ data: own, origin: app, fromParent: false }, app)).toBeNull();
+  });
+
+  it("hears shown and layout from it", () => {
+    const shown = { type: "lazurio.buddy.shown", v: 1, shown: true };
+    expect(acceptBuddyShown({ data: shown, origin: app, fromParent: true }, app)).toBe(true);
   });
 });

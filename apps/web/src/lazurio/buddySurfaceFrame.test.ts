@@ -218,6 +218,15 @@ describe("Buddy's frame", () => {
     expect(buddyPanelsOffered(framed, "closed", false)).toBe(false);
     // An older host never says: a frame too narrow for the panels reads as the small window.
     expect(buddyPanelsOffered(framed, null, true)).toBe(false);
+    // Never on an Organization's Application (option A of LazurioPlatform#1554): not in full
+    // screen, not narrow, not before the host says its size.
+    for (const [mode, narrow] of [
+      ["fullscreen", false],
+      ["fullscreen", true],
+      [null, false],
+      ["panel", false],
+    ] as const)
+      expect(buddyPanelsOffered(framed, mode, narrow, true)).toBe(false);
     expect(buddyPanelsOffered(framed, null, false)).toBe(true);
     // Chat on its own page, also a narrow one, keeps T3's own layout.
     expect(buddyPanelsOffered(false, null, true)).toBe(true);
