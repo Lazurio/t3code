@@ -80,6 +80,45 @@ export function pageRecordOf(
   };
 }
 
+/**
+ * The record of an Application's window without the page's context (none yet, refused or removed):
+ * no Environment, the Organization and the Application by the origin, the root path. It carries the
+ * routing a question from that Application needs.
+ */
+export function productionRecordOf(
+  window: Extract<BuddyWindow, { kind: "production" }>,
+): UnknownContextRecord {
+  const organization = { slug: window.organization, name: window.organization };
+  return {
+    version: 1,
+    kind: LAZURIO_PAGE_KIND,
+    contextId: toKindScopedComposerContextId(
+      LAZURIO_PAGE_KIND,
+      fnv1a(
+        [
+          "",
+          "",
+          "",
+          window.organization,
+          window.organization,
+          "",
+          "/",
+          JSON.stringify(window),
+        ].join("\u0000"),
+      ),
+    ),
+    label: sanitizeComposerContextLabel(`PROD ${window.application}`, LAZURIO_PAGE_KIND),
+    payload: {
+      v: 1,
+      environment: null,
+      organization,
+      app: null,
+      page: { path: "/" },
+      window,
+    },
+  };
+}
+
 /** The prompt with a reference to the page, unless the person wrote nothing to send it with. */
 export function withPageReference(prompt: string, record: UnknownContextRecord | null): string {
   if (record === null || prompt.trim() === "") return prompt;

@@ -2,7 +2,12 @@ import { OrchestrationMessageContext } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { pageRecordOf, withPageRecord, withPageReference } from "./buddySurfacePage";
+import {
+  pageRecordOf,
+  productionRecordOf,
+  withPageRecord,
+  withPageReference,
+} from "./buddySurfacePage";
 import type { BuddyContext } from "./buddySurfaceProtocol";
 
 const context = (overrides: Partial<BuddyContext> = {}): BuddyContext => ({
@@ -60,6 +65,17 @@ describe("the page Buddy is asked from", () => {
     expect(prod?.label).toBe("PROD deals /apps");
     expect(prod?.payload).toMatchObject({ environment: null, window: production });
     expect(pageRecordOf(context({ environment: null }))).toBeNull();
+    // Without the page's context (none yet, refused or removed), the Application's window still
+    // gives a record that carries its routing.
+    const routing = productionRecordOf(production);
+    expect(routing.label).toBe("PROD deals");
+    expect(routing.payload).toMatchObject({
+      environment: null,
+      organization: { slug: "acme" },
+      page: { path: "/" },
+      window: production,
+    });
+    expect(productionRecordOf(production).contextId).toBe(routing.contextId);
     // Lazurio's own app keeps its chip, and the payload says the window.
     expect(pageRecordOf(context(), { kind: "lazurio" })?.label).toBe("Apps /apps");
   });

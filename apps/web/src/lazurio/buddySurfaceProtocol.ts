@@ -214,9 +214,7 @@ export function buddyHostElsewhere(hostOrigin: string | null, ownOrigin: string)
 export function buddyNewTabRefused(
   hostOrigin: string | null,
   ownOrigin: string,
-): "environment" | "module" | "application" | null {
-  if (environmentOfAppOrigin(ownOrigin) !== null && buddyHostApplication(hostOrigin) !== null)
-    return "application";
+): "environment" | "module" | null {
   if (buddyHostElsewhere(hostOrigin, ownOrigin)) return "environment";
   if (hostOrigin === null || buddyHostEnvironment(hostOrigin) === null) return null;
   if (environmentOfAppOrigin(ownOrigin) === null) return null;

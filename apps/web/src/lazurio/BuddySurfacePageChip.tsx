@@ -26,7 +26,8 @@ export function buddyPageReferenceChip(
 
 export function BuddyPageChip(props: {
   readonly label: string;
-  readonly removeLabel: string;
+  /** Null for a chip the person cannot remove: an Application's, which carries its routing. */
+  readonly removeLabel: string | null;
   readonly onRemove: () => void;
 }) {
   return (
@@ -34,9 +35,11 @@ export function BuddyPageChip(props: {
       <ContextChip>
         <MapPinIcon aria-hidden />
         <ContextChipLabel>{props.label}</ContextChipLabel>
-        <ContextChipAction aria-label={props.removeLabel} onClick={props.onRemove}>
-          <XIcon />
-        </ContextChipAction>
+        {props.removeLabel === null ? null : (
+          <ContextChipAction aria-label={props.removeLabel} onClick={props.onRemove}>
+            <XIcon />
+          </ContextChipAction>
+        )}
       </ContextChip>
     </div>
   );

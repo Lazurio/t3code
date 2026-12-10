@@ -1142,8 +1142,11 @@ takže okno má vlastní relaci a autentizace se nemění.
   - kontext od ní povrch přijme jen bez Prostředí a s její vlastní Organizací;
     `shown` a `layout` od ní přijme;
   - záznam stránky i blok se bez Prostředí obejdou: řádek Prostředí chybí;
-  - pravý panel tam Novou kartu nerámuje a ukáže vysvětlení s důvodem
-    `application`.
+  - směrování nestojí na kontextu stránky: když kontext nepřišel, byl odmítnut,
+    nebo ho člověk odebral, nese zpráva záznam okna Aplikace z ověřeného originu
+    (`productionRecordOf`, „PROD <Aplikace>“). Jeho čip odebrat nejde;
+  - pravý panel ani terminál se tam nenabízí, ani na celé obrazovce
+    (`buddyPanelsOffered`), takže tam není ani karta s odmítnutím.
 
   Bublinu na `lazurio.app` zapne až B5 (Machines).
 

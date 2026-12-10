@@ -43,14 +43,16 @@ export const buddyWindowInView = (
 
 /**
  * Whether Buddy's window offers the right panel and the terminal: in his full-screen window, never in
- * the small one (LazurioPlatform F47, addendum of 2026-11-20). Before the host says its size (an older
- * Lazurio), a frame too narrow for the panels reads as the small window.
+ * the small one (LazurioPlatform F47, addendum of 2026-11-20), and never on an Organization's
+ * Application, where option A of LazurioPlatform#1554 offers no panel at all. Before the host says
+ * its size (an older Lazurio), a frame too narrow for the panels reads as the small window.
  */
 export const buddyPanelsOffered = (
   framed: boolean,
   mode: BuddyLayout | null,
   narrow: boolean,
-): boolean => !framed || (mode === null ? !narrow : mode === "fullscreen");
+  onApplication = false,
+): boolean => !framed || (!onApplication && (mode === null ? !narrow : mode === "fullscreen"));
 
 /**
  * The window's size as far as the frame knows it: what the host says, or else the full screen the

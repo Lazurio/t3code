@@ -291,10 +291,10 @@ describe("an Organization's Application as a host (plan B2)", () => {
     guide: null,
   });
 
-  it("is a host, elsewhere for Buddy's pages, and refuses Nová karta with its own reason", () => {
+  it("is a host and elsewhere for Buddy's pages", () => {
     expect(buddyHostOriginOf(app, "")).toBe(app);
     expect(buddyHostElsewhere(app, buddy)).toBe(true);
-    expect(buddyNewTabRefused(app, buddy)).toBe("application");
+    expect(buddyNewTabRefused(app, buddy)).toBe("environment");
   });
 
   it("gives a context with no Environment and its own Organization, and nothing else", () => {
