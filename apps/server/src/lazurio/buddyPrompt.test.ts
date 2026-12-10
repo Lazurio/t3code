@@ -106,6 +106,15 @@ describe("the page-context block", () => {
     assert.notInclude(team, "t3_environment_links");
   });
 
+  it("composes no address for an Application or Organization that is no DNS label (plan B4)", () => {
+    const block = lazurioPageContextBlock({
+      ...workPage,
+      window: { kind: "production", application: "deals", organization: "evil/x" },
+    });
+    assert.notInclude(block, "t3_environment_links");
+    assert.include(block, "nedělej nic a řekni člověku, co chybí");
+  });
+
   it("composes no address from an Environment id that is no DNS name", () => {
     const block = lazurioPageContextBlock({
       ...workPage,
@@ -122,7 +131,19 @@ describe("the page-context block", () => {
       window: { kind: "production", application: "deals", organization: "example" },
     });
     assert.include(block, "- Okno: PROD, Aplikace „deals“ Organizace example");
-    assert.include(block, "nástroje této Aplikace odsud zatím nepoužiješ");
+    assert.include(block, "Aplikace deals je PROD Organizace example");
+    assert.include(block, "S ní pracuj jen v Pracovním Prostředí člověka v této Organizaci");
+    assert.include(
+      block,
+      "najdi propojení, jehož `urls` obsahují adresu tvaru https://t3code.<stroj>.example.lazurio.io",
+    );
+    assert.include(block, "Když je právě jedno, založ nebo použij vlákno");
+    assert.include(block, "nejdřív zavolá `get_app_context`");
+    assert.include(block, "jen když odpoví `production` a Aplikaci deals");
+    assert.include(
+      block,
+      "Když propojení chybí, je jich víc, nebo Integrace není připojená, nedělej nic",
+    );
     assert.include(block, "kartu ani stránku člověka neovládáš");
     assert.strictEqual(
       lazurioPageContextBlock({ ...workPage, window: { kind: "lazurio" } }),
