@@ -12,14 +12,17 @@ import {
   type VoiceTranscriptionOptions,
 } from "@t3tools/client-runtime/voice-input";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
-import type {
-  SpeechTranscriptionOptions,
-  SpeechStreamText,
-  EnvironmentSpeechStatus,
+import {
+  SPEECH_STREAM_PATH,
+  type SpeechTranscriptionOptions,
+  type SpeechStreamText,
+  type EnvironmentSpeechStatus,
 } from "@t3tools/contracts";
 import type { CloudSpeechModelId, CloudSpeechProvider } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
+import { isLazurioHostedEnvironmentUrl } from "../lazurio/hostedEnvironments";
+import { openLazurioHostSocket } from "../lazurio/hostSocket";
 import { readAppleSpeechLocales, resolveAppleSpeechLocale } from "./appleSpeech";
 import { createBrowserPcmCapture } from "./browserPcmCapture";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
@@ -130,13 +133,17 @@ export function createBrowserVoiceInputPlatform(input: {
     ) {
       return batch;
     }
-    const url = await runEnvironmentSpeech(getEnvironmentSpeechStreamUrl(input.prepared), options);
+    const hostedVoice = isLazurioHostedEnvironmentUrl(input.prepared.httpBaseUrl);
+    const url = hostedVoice
+      ? new URL(SPEECH_STREAM_PATH, input.prepared.httpBaseUrl).toString()
+      : await runEnvironmentSpeech(getEnvironmentSpeechStreamUrl(input.prepared), options);
     if (!canStream()) return batch;
     return {
       locale: nativeStreaming ? language : batchLocale,
       transcribe: transcribeRecording,
       streaming: openSpeechStream({
         url,
+        ...(hostedVoice ? { createSocket: openLazurioHostSocket } : {}),
         canSend: input.hasAudioConsent,
         options: recordingOptions,
         signal: options.signal,

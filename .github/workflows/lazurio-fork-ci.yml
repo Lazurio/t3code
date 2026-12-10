@@ -482,14 +482,22 @@ jobs:
             packages/client-runtime/src/locales.ts
             packages/contracts/src/settings.ts
             # Portable Lazurio Chat web bundle and narrow remote-only DesktopBridge adapter for
-            # the unified Lazurio desktop host (without a local environment): bootstrap.ts installs
-            # the adapter from window.lazurioDesktopHost before main/env evaluate isElectron and
-            # surfaces contract errors via showBootError, localApi.ts dismisses the DOM context
-            # menu fallback even when a remote-only desktopBridge is installed, vite.config.ts
-            # (above) accepts T3CODE_WEB_BASE for relative asset URLs, and the build script
-            # produces a branded static bundle + SHA-256 manifest from a pinned commit.
+            # the unified Lazurio desktop host (without a local environment; token-free transport
+            # for Lazurio/t3code#357): bootstrap.ts installs the adapter from
+            # window.lazurioDesktopHost before main/env evaluate isElectron and surfaces contract
+            # errors via showBootError, localApi.ts dismisses the DOM context menu fallback even
+            # when a remote-only desktopBridge is installed, lib/runtime.ts routes lazurio-app://
+            # environment sockets through the host bridge, connection/runtime.ts layers host-managed
+            # environments with directWebSocketHeaders when present, speech/browserVoiceInput.ts
+            # routes hosted live voice sockets directly to /ws/voice via createSocket without
+            # minting media tickets in the renderer, vite.config.ts (above) accepts T3CODE_WEB_BASE
+            # for relative asset URLs, and the build script produces a branded static bundle +
+            # SHA-256 manifest from a pinned commit.
             apps/web/src/bootstrap.ts
+            apps/web/src/connection/runtime.ts
+            apps/web/src/lib/runtime.ts
             apps/web/src/localApi.ts
+            apps/web/src/speech/browserVoiceInput.ts
             scripts/build-lazurio-chat-bundle.mjs
             scripts/build-lazurio-chat-bundle.test.mjs
           )

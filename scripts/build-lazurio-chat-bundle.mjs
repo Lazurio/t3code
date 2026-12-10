@@ -11,7 +11,7 @@ import * as NodeURL from "node:url";
 // 0241, 0248). Emits `lazurio-chat-bundle.json` with deterministic sorted SHA-256 digests.
 
 export const BUNDLE_SCHEMA = "lazurio.chat-bundle.v1";
-export const BRIDGE_CONTRACT = "lazurio.remote-desktop-bridge.v1";
+export const BRIDGE_CONTRACT = "lazurio.remote-desktop-bridge.v2";
 export const MANIFEST_FILENAME = "lazurio-chat-bundle.json";
 
 const ROOT_ASSET_ATTR_PATTERN = /\b(?:src|href)=["']\/(?:assets|src)\//i;
