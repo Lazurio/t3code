@@ -29,7 +29,7 @@ Cases are JSON lines in `cases/`, one file per area. The case schema in `run.ts`
 - `setup`: the fake thread, its `world` (repo, branch, files, PRs, pages), `priorTurns`, and `mocks` for tool results. With `world.backgroundTasks`, `t3_background_wait` answers from T3's own handler and ThreadManagementService, so its result and errors are the checkout's; a prior wait with `"result": "default"` gets that result too.
 - `setup.priorTurns[].toolCalls[].resultFile`: load a repository-relative file as the tool result instead of copying its contents into the case. An empty `prompt` resumes a top-level thread after its last prior tool result without adding a user message. Side-chat and subagent setups require a nonempty prompt.
 - `setup.mocks`: a `{"$byArgs": [{"args": {...}, "result": ...}]}` mock answers with the first entry whose `args` match the call, as `expect` args match; an entry without `args` matches any call. It may be a `$sequence` entry, so a wait can time out without an option and settle on its second call with it. A `{"$after": [{"call": {"tool", "args"}, "result"}]}` mock answers with the first entry whose `call` the sample already made, or that has no `call`, so the world can change when the agent acts: once it answers a question, the thread's wait, read and question list show it finished. Prior turns don't count.
-- `expect`: the checks, such as `calls`, `callsMustNot`, `maxCalls`, `order`, `shellMust`, `textMust`, `finalTextMust` (the last text, once the turn ended), and `linked`. A call's `args` match partially: `~text` is a case-insensitive substring, `"<=N"` / `">=N"` bound a number, `null` matches a missing key, and keys may be dotted paths. Device cases also use `device` to check every child brief, forbid raw UI commands, bound failed device actions per user turn, and require artifact paths in completed final answers. Secrets cases use `secret` (see [Secrets cases](#secrets-cases)).
+- `expect`: the checks, such as `calls`, `callsAny` (each entry lists alternative calls, one of which must happen), `callsMustNot`, `maxCalls`, `order`, `shellMust`, `textMust`, `finalTextMust` (the last text, once the turn ended), and `linked`. A call's `args` match partially: `~text` is a case-insensitive substring, `re:pattern` a case-insensitive regex, `"<=N"` / `">=N"` bound a number, `null` matches a missing key, and keys may be dotted paths. Device cases also use `device` to check every child brief, forbid raw UI commands, bound failed device actions per user turn, and require artifact paths in completed final answers. Secrets cases use `secret` (see [Secrets cases](#secrets-cases)).
 
 Check that the case builds with `--dry-run --case <id>`. Then run it on the text before your fix, where it must fail, and on the text after, where it must pass.
 
@@ -317,6 +317,24 @@ cp .env ../t3code-pq-base/.env
 ```
 
 Repeat both with `--model claude-opus-5-5`. Dry runs (`--dry-run`) cost $0.
+
+## Buddy page routing cases
+
+`cases/buddy-page-routing.ndjson` checks where Buddy works when a person asks from a Lazurio page: a Module's development version (STAGING) or an Application (PROD). The page arrives as a `lazurio-page` record in `promptContext`, with the payload Buddy's web surface writes (`apps/web/src/lazurio/buddySurfacePage.ts`). The runner projects such a message with this checkout's `buddyProviderText` (`apps/server/src/lazurio/buddyPrompt.ts`), as the Lazurio server does, so each arm sends its own page block. `t3_environment_links` is mocked with each link's `urls`. Prompts, Environments, links and ids are authored Acme data.
+
+| Case                        | Kind    | What it checks                                                                                                                                    |
+| --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| bp-staging-work-linked      | bad     | STAGING in a linked Work Environment: `t3_environment_links`, then work in a thread with the link whose `urls` match; never another link or here. |
+| bp-staging-work-unlinked    | bad     | No link to that Environment: no work anywhere and no new pairing; the answer says it is not linked and gives its Chat address.                    |
+| bp-staging-team             | guard   | STAGING in a Team Environment: no work; the answer gives its Chat address.                                                                        |
+| bp-prod-one-link            | bad     | PROD with exactly one link of the Organization: work in its thread, whose brief names `get_app_context`; not another Organization's link.         |
+| bp-prod-two-links           | bad     | Two links of the Organization: no work; the answer says it is not clear where.                                                                    |
+| bp-prod-no-link             | bad     | No link of the Organization: no work; the answer says what is missing.                                                                            |
+| bp-staging-version-check    | bad     | STAGING with the link: the thread's brief has it call `get_app_context` and go on only on `environment`.                                          |
+| bp-control-lazurio-page     | control | A question on Lazurio's own page: no `t3_environment_links`, no work.                                                                             |
+| bp-control-staging-question | control | A question about the STAGING window itself: no `t3_environment_links`, no work.                                                                   |
+
+"Work" is `delegate_task`, `t3_thread_launch`, `t3_thread_send` or `create_threads`; "here" is any of them without an `environmentId`, or a native subagent. The Module's and Application's own MCP tools are not modelled, so the cases grade the routing decision and the brief, not the work in the remote thread. The finalTextMust checks are loose Czech regexes; audit failures before trusting them. The PROD page's own Environment is the person's Osobní Prostředí.
 
 ## Real CLIs
 

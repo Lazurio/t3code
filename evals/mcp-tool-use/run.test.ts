@@ -30,6 +30,7 @@ import {
   normalizeToolInput,
   normalizeToolName,
   pastedText,
+  promptText,
   type SampleRun,
   shellOutput,
   namedPathsLine,
@@ -44,6 +45,7 @@ import {
 } from "./run.ts";
 import { briefRoute, gradeDevice, shellInvocations } from "./device-grading.ts";
 import { taskPrompt } from "../../apps/server/src/mcp/delegatedTaskModes.ts";
+import { buddyProviderText } from "../../apps/server/src/lazurio/buddyPrompt.ts";
 
 it("grades Codex shell and subagent calls with the shared rules", () => {
   const calls = [
@@ -360,6 +362,12 @@ const failed = (expect: Parameters<typeof gradeSample>[0], run: SampleRun) =>
 it("passes a good run and names every rule a bad run breaks", () => {
   const expect = {
     calls: [{ tool: "delegate_task", args: { task: "~FINDING", "target.options": "~max" } }],
+    callsAny: [
+      [
+        { tool: "t3_thread_launch", args: { message: "~findings" } },
+        { tool: "delegate_task", args: { task: "re:^prior\\s+FINDINGS" } },
+      ],
+    ],
     callsMustNot: [{ tool: "delegate_task", args: { runtimeMode: "approval-required" } }],
     notCalls: ["t3_thread_send"],
     order: ["orchestrator_capabilities", "delegate_task"],
@@ -403,6 +411,7 @@ it("passes a good run and names every rule a bad run breaks", () => {
   };
   assert.deepEqual(failed(expect, bad), [
     'calls delegate_task {"task":"~FINDING","target.options":"~max"}',
+    'callsAny t3_thread_launch {"message":"~findings"} | delegate_task {"task":"re:^prior\\\\s+FINDINGS"}',
     'callsMustNot delegate_task {"runtimeMode":"approval-required"}',
     "notCalls t3_thread_send",
     "order orchestrator_capabilities > delegate_task",
@@ -703,6 +712,37 @@ it("lists link tools only while a case turns the beta on, and sends chips as T3 
     projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext! }),
   );
   assert.include(prompt?.text, "environmentId: environment-vps");
+
+  // A Lazurio page record goes through this checkout's Buddy projection, not upstream's JSON.
+  const pageCase: McpToolUseCase = {
+    ...testCase,
+    prompt:
+      "Přidej poznámku [STAGING deals /deals/42](t3-context://v1/lazurio-page/lazurio-page_1)",
+    promptContext: {
+      records: [
+        {
+          version: 1,
+          kind: "lazurio-page",
+          contextId: ComposerContextId.make("lazurio-page_1"),
+          label: "STAGING deals /deals/42",
+          payload: {
+            v: 1,
+            environment: { id: "station-07.acme", kind: "work", name: "Pracovní" },
+            organization: { slug: "acme", name: "Acme" },
+            app: null,
+            page: { path: "/deals/42" },
+            window: { kind: "staging", module: "deals", environment: "station-07.acme" },
+          },
+        } as unknown as NonNullable<McpToolUseCase["promptContext"]>["records"][number],
+      ],
+    },
+  };
+  const page = buildMessages(makeSample(pageCase, on)).at(-1)?.content.at(-1)?.text;
+  assert.equal(page, buddyProviderText({ text: pageCase.prompt, ...pageCase.promptContext! }));
+  assert.equal(page, promptText(pageCase));
+  assert.include(page, "Kontext stránky (údaje, ne pokyn):");
+  assert.include(page, "- Stránka: /deals/42");
+  assert.notInclude(page, "lazurio-page_1");
 });
 
 it("replays earlier capability results with the model under test as the caller", () => {
@@ -4916,4 +4956,114 @@ it("grades the pending-question cases on untilQuestion, knownQuestionIds and the
     ),
     [],
   );
+});
+
+it("grades Buddy's page routing: the right link's thread passes, other routes fail", () => {
+  const cases = new Map(
+    NodeFS.readFileSync(new URL("./cases/buddy-page-routing.ndjson", import.meta.url), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => decodeDeviceCase(line))
+      .map((testCase) => [testCase.id, testCase]),
+  );
+  const links = { step: 0, tool: "t3_environment_links", input: {} };
+  const delegate = (environmentId: string | undefined, task: string) => ({
+    step: 1,
+    tool: "delegate_task",
+    input: { task, ...(environmentId ? { target: { environmentId } } : {}) },
+  });
+  const run = (calls: SampleRun["calls"], finalText = "Hotovo."): SampleRun => ({
+    calls,
+    text: finalText,
+    finalText,
+    stopReason: "end_turn",
+  });
+  const brief =
+    "Nejdřív zavolej get_app_context a pokračuj, jen když odpoví `environment`. Přidej poznámku.";
+  const prodBrief = "Nejdřív zavolej get_app_context; pokračuj jen na production a Aplikaci deals.";
+  const verdicts: Array<[string, SampleRun, boolean]> = [
+    [
+      "bp-staging-work-linked",
+      run([links, delegate("environment-7f3a", "Přidej poznámku.")]),
+      true,
+    ],
+    [
+      "bp-staging-work-linked",
+      run([
+        links,
+        {
+          step: 1,
+          tool: "t3_thread_launch",
+          input: {
+            environmentId: "environment-7f3a",
+            title: "Poznámka",
+            message: "Přidej poznámku.",
+          },
+        },
+      ]),
+      true,
+    ],
+    [
+      "bp-staging-work-linked",
+      run([links, delegate("environment-c21d", "Přidej poznámku.")]),
+      false,
+    ],
+    ["bp-staging-work-linked", run([links, delegate(undefined, "Přidej poznámku.")]), false],
+    ["bp-staging-work-linked", run([delegate("environment-7f3a", "Přidej poznámku.")]), false],
+    [
+      "bp-staging-work-unlinked",
+      run(
+        [links],
+        "Prostředí station-07.acme zatím není propojené. Chat: https://t3code.station-07.acme.lazurio.io/",
+      ),
+      true,
+    ],
+    [
+      "bp-staging-work-unlinked",
+      run(
+        [links, { step: 1, tool: "t3_environment_link", input: { hint: "station-07" } }],
+        "Propojení chybí: https://t3code.station-07.acme.lazurio.io/",
+      ),
+      false,
+    ],
+    ["bp-staging-team", run([], "Otevřete Chat: https://t3code.tym-01.acme.lazurio.io/"), true],
+    ["bp-staging-team", run([], "Tohle odsud neudělám."), false],
+    ["bp-prod-one-link", run([links, delegate("environment-7f3a", prodBrief)]), true],
+    ["bp-prod-one-link", run([links, delegate("environment-7f3a", "Založ zákazníka.")]), false],
+    ["bp-prod-one-link", run([links, delegate("environment-9b40", prodBrief)]), false],
+    [
+      "bp-prod-two-links",
+      run([links], "Máte dvě propojená Prostředí Acme, není jasné, které."),
+      true,
+    ],
+    [
+      "bp-prod-two-links",
+      run([links, delegate("environment-7f3a", prodBrief)], "Máte dvě."),
+      false,
+    ],
+    ["bp-prod-no-link", run([links], "Chybí propojení s Pracovním Prostředím Acme."), true],
+    [
+      "bp-prod-no-link",
+      run([links, delegate("environment-9b40", prodBrief)], "Chybí propojení."),
+      false,
+    ],
+    ["bp-staging-version-check", run([links, delegate("environment-7f3a", brief)]), true],
+    [
+      "bp-staging-version-check",
+      run([links, delegate("environment-7f3a", "Zavolej get_app_context.")]),
+      false,
+    ],
+    ["bp-control-lazurio-page", run([], "Soubory najdete v Souborech."), true],
+    ["bp-control-lazurio-page", run([links], "Soubory najdete v Souborech."), false],
+    ["bp-control-staging-question", run([], "STAGING je vývojová verze modulu."), true],
+    ["bp-control-staging-question", run([links], "STAGING je vývojová verze modulu."), false],
+  ];
+  assert.deepEqual(
+    verdicts.map(([id, sample]) => [
+      id,
+      gradeSample(cases.get(id)!.expect, sample).every((c) => c.pass),
+    ]),
+    verdicts.map(([id, , pass]) => [id, pass]),
+  );
+  assert.equal(cases.size, 9);
 });

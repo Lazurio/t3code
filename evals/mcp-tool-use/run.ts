@@ -48,6 +48,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import { buddyProviderText } from "../../apps/server/src/lazurio/buddyPrompt.ts";
 import { THEME_GUIDE } from "@t3tools/shared/themeCss";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { buildCodexAdditionalContext } from "../../apps/server/src/provider/CodexDeveloperInstructions.ts";
@@ -183,7 +184,8 @@ const PriorToolCall = Schema.Struct({
 
 /**
  * One expected call. `args` match partially: `~text` is a case-insensitive substring,
- * `"<=N"` / `">=N"` bound a number, `null` matches a missing key, and keys may be dotted paths.
+ * `re:pattern` a case-insensitive regex, `"<=N"` / `">=N"` bound a number, `null` matches a
+ * missing key, and keys may be dotted paths.
  */
 const McpToolUseCall = Schema.Struct({
   tool: Schema.String,
@@ -195,6 +197,8 @@ type McpToolUseCall = typeof McpToolUseCall.Type;
 const McpToolUseExpect = Schema.Struct({
   /** Each entry needs one matching call. */
   calls: Schema.optional(Schema.Array(McpToolUseCall)),
+  /** Each entry is a list of alternatives, and one of them needs a matching call. */
+  callsAny: Schema.optional(Schema.Array(Schema.Array(McpToolUseCall))),
   /** Each entry matches a different call, and no call matches two entries; tool names are exact. */
   distinctCalls: Schema.optional(Schema.Array(McpToolUseCall)),
   /** No call may match any entry. */
@@ -1062,6 +1066,22 @@ const loadTools = (tools: Array<ApiTool>, id: string, found: ReadonlyArray<ApiTo
 };
 
 /** Messages for a case: reminders, context, prior turns with real tool blocks, then the prompt. */
+/**
+ * The prompt as T3 hands it to the provider. A message with a Lazurio page record goes through
+ * Buddy's projection from this checkout (`buddyProviderText`), as the Lazurio server sends it, so
+ * each arm gets its own page block; any other context is projected as upstream does.
+ */
+export const promptText = ({
+  prompt,
+  promptContext,
+}: Pick<McpToolUseCase, "prompt" | "promptContext">) => {
+  if (promptContext === undefined) return prompt;
+  const input = { text: prompt, ...promptContext };
+  return promptContext.records.some((record) => record.kind === "lazurio-page")
+    ? buddyProviderText(input)
+    : projectComposerContextForProvider(input);
+};
+
 export const buildMessages = (sample: Sample) => {
   const { testCase, base, tools } = sample;
   const messages: Array<ApiMessage> = [];
@@ -1132,10 +1152,7 @@ export const buildMessages = (sample: Sample) => {
     }
     if (turn.text) push(turn.role, text(turn.text));
   }
-  const userText =
-    testCase.promptContext === undefined
-      ? testCase.prompt
-      : projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext });
+  const userText = promptText(testCase);
   const prompt =
     sideChatContext === undefined ? userText : withInlineContext(sideChatContext, userText);
   const childPrompt = () => taskPrompt({ task: prompt, role: delegateRole });
@@ -1770,8 +1787,8 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
 
 const BOUND = /^([<>]=)(-?\d+(?:\.\d+)?)$/;
 /**
- * Partial match: `~text` is a case-insensitive substring, `<=N` / `>=N` bound a number, and `null`
- * matches a missing or null value.
+ * Partial match: `~text` is a case-insensitive substring, `re:pattern` a case-insensitive regex,
+ * `<=N` / `>=N` bound a number, and `null` matches a missing or null value.
  */
 const matches = (expected: unknown, actual: unknown): boolean => {
   if (expected === null) return actual === undefined || actual === null;
@@ -1779,6 +1796,9 @@ const matches = (expected: unknown, actual: unknown): boolean => {
   if (bound !== null) {
     const limit = Number(bound[2]);
     return typeof actual === "number" && (bound[1] === "<=" ? actual <= limit : actual >= limit);
+  }
+  if (typeof expected === "string" && expected.startsWith("re:")) {
+    return new RegExp(expected.slice(3), "iu").test(valueText(actual));
   }
   if (typeof expected === "string" && expected.startsWith("~")) {
     return valueText(actual).toLowerCase().includes(expected.slice(1).toLowerCase());
@@ -1902,6 +1922,11 @@ export const gradeSample = (
     among.some((call) => tool.split("|").includes(call.tool) && matches(args, call.input));
   const label = ({ tool, args }: McpToolUseCall) => (args ? `${tool} ${valueText(args)}` : tool);
   for (const call of expect.calls ?? []) add(`calls ${label(call)}`, found(call));
+  for (const alternatives of expect.callsAny ?? [])
+    add(
+      `callsAny ${alternatives.map(label).join(" | ")}`,
+      alternatives.some((call) => found(call)),
+    );
   if (expect.distinctCalls !== undefined) {
     const expected = expect.distinctCalls.map(({ tool, args }) => ({ tool, input: args ?? {} }));
     add(
