@@ -69,7 +69,7 @@ describe("bootstrap with Lazurio remote desktop host", () => {
   it("shows boot error and skips loading main when host contract version does not match", async () => {
     const { desktopBridge, showBootError, mainLoaded } = await runBootstrapWithHost({
       ...createValidHost(),
-      contractVersion: "lazurio.remote-desktop-bridge.v2",
+      contractVersion: "lazurio.remote-desktop-bridge.v99",
     });
 
     expect(desktopBridge).toBeUndefined();
@@ -84,6 +84,17 @@ describe("bootstrap with Lazurio remote desktop host", () => {
     const { openExternal: _omitted, ...hostWithoutOpenExternal } = createValidHost();
     const { desktopBridge, showBootError, mainLoaded } =
       await runBootstrapWithHost(hostWithoutOpenExternal);
+
+    expect(desktopBridge).toBeUndefined();
+    expect(mainLoaded).not.toHaveBeenCalled();
+    expect(showBootError).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows boot error and skips loading main when host provides only part of the hosted transport", async () => {
+    const { desktopBridge, showBootError, mainLoaded } = await runBootstrapWithHost({
+      ...createValidHost(),
+      getHostedEnvironments: async () => [],
+    });
 
     expect(desktopBridge).toBeUndefined();
     expect(mainLoaded).not.toHaveBeenCalled();

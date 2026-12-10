@@ -15,7 +15,34 @@ import type {
   DesktopWslState,
 } from "@t3tools/contracts";
 
-export const LAZURIO_REMOTE_DESKTOP_BRIDGE_CONTRACT = "lazurio.remote-desktop-bridge.v1" as const;
+export const LAZURIO_REMOTE_DESKTOP_BRIDGE_CONTRACT = "lazurio.remote-desktop-bridge.v2" as const;
+
+export interface LazurioHostedEnvironment {
+  readonly environmentId: string;
+  readonly label: string;
+  readonly organization?: string;
+}
+
+export interface LazurioHostSocketRequest {
+  readonly environmentId: string;
+  readonly pathAndQuery: string;
+}
+
+export interface LazurioHostSocketCallbacks {
+  readonly onOpen: () => void;
+  readonly onMessage: (data: string | ArrayBuffer) => void;
+  readonly onError: (message: string) => void;
+  readonly onClose: (event: {
+    readonly code: number;
+    readonly reason: string;
+    readonly wasClean: boolean;
+  }) => void;
+}
+
+export interface LazurioHostSocketHandle {
+  readonly send: (data: string | Uint8Array) => void;
+  readonly close: (code?: number, reason?: string) => void;
+}
 
 export interface LazurioRemoteDesktopHost {
   readonly contractVersion: typeof LAZURIO_REMOTE_DESKTOP_BRIDGE_CONTRACT;
@@ -45,7 +72,24 @@ export interface LazurioRemoteDesktopHost {
   readonly onMenuAction?: (listener: (action: string) => void) => () => void;
   readonly readMedia?: (url: string) => Promise<DesktopMediaRead | null>;
   readonly getPathForFile?: (file: File) => string;
+  // Token-free hosted transport hooks (all three together or none; credentials stay in main).
+  readonly getHostedEnvironments?: () => Promise<readonly LazurioHostedEnvironment[]>;
+  readonly onHostedEnvironmentsChange?: (
+    listener: (environments: readonly LazurioHostedEnvironment[]) => void,
+  ) => () => void;
+  readonly openEnvironmentSocket?: (
+    request: LazurioHostSocketRequest,
+    callbacks: LazurioHostSocketCallbacks,
+  ) => LazurioHostSocketHandle;
 }
+
+export type LazurioHostedTransportHost = LazurioRemoteDesktopHost &
+  Required<
+    Pick<
+      LazurioRemoteDesktopHost,
+      "getHostedEnvironments" | "onHostedEnvironmentsChange" | "openEnvironmentSocket"
+    >
+  >;
 
 declare global {
   interface Window {
@@ -114,6 +158,22 @@ const DISABLED_UPDATE_STATE: DesktopUpdateState = Object.freeze({
   canRetry: false,
 });
 
+function hasValidHostedTransportShape(candidate: Partial<LazurioRemoteDesktopHost>): boolean {
+  const present = [
+    candidate.getHostedEnvironments !== undefined,
+    candidate.onHostedEnvironmentsChange !== undefined,
+    candidate.openEnvironmentSocket !== undefined,
+  ];
+  if (present.every((value) => !value)) {
+    return true;
+  }
+  return (
+    typeof candidate.getHostedEnvironments === "function" &&
+    typeof candidate.onHostedEnvironmentsChange === "function" &&
+    typeof candidate.openEnvironmentSocket === "function"
+  );
+}
+
 function isValidRemoteDesktopHost(value: unknown): value is LazurioRemoteDesktopHost {
   if (typeof value !== "object" || value === null) {
     return false;
@@ -135,7 +195,30 @@ function isValidRemoteDesktopHost(value: unknown): value is LazurioRemoteDesktop
     typeof candidate.onNotificationBadgeClear === "function" &&
     typeof candidate.getWindowFullscreenState === "function" &&
     typeof candidate.onWindowFullscreenStateChange === "function" &&
-    typeof candidate.getWindowZoomFactor === "function"
+    typeof candidate.getWindowZoomFactor === "function" &&
+    hasValidHostedTransportShape(candidate)
+  );
+}
+
+export function getLazurioRemoteDesktopHost(
+  target: LazurioRemoteDesktopWindow | undefined = typeof window === "undefined"
+    ? undefined
+    : window,
+): LazurioRemoteDesktopHost | undefined {
+  if (!target || !isValidRemoteDesktopHost(target.lazurioDesktopHost)) {
+    return undefined;
+  }
+  return target.lazurioDesktopHost;
+}
+
+export function hasLazurioHostedTransport(
+  host: LazurioRemoteDesktopHost | undefined,
+): host is LazurioHostedTransportHost {
+  return (
+    host !== undefined &&
+    typeof host.getHostedEnvironments === "function" &&
+    typeof host.onHostedEnvironmentsChange === "function" &&
+    typeof host.openEnvironmentSocket === "function"
   );
 }
 

@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   createLazurioRemoteDesktopBridge,
+  getLazurioRemoteDesktopHost,
+  hasLazurioHostedTransport,
   installLazurioRemoteDesktopBridge,
   LAZURIO_REMOTE_DESKTOP_BRIDGE_CONTRACT,
   type LazurioRemoteDesktopHost,
@@ -127,5 +129,29 @@ describe("Lazurio remote-only desktop bridge", () => {
       LAZURIO_REMOTE_DESKTOP_BRIDGE_CONTRACT,
     );
     expect(invalidWindow.desktopBridge).toBeUndefined();
+
+    // Partial hosted transport hooks (1 or 2 of the 3) fail closed.
+    const partialHosted = makeRemoteHost({
+      getHostedEnvironments: async () => [],
+    });
+    expect(() => createLazurioRemoteDesktopBridge(partialHosted)).toThrow(
+      LAZURIO_REMOTE_DESKTOP_BRIDGE_CONTRACT,
+    );
+    expect(getLazurioRemoteDesktopHost({ lazurioDesktopHost: partialHosted })).toBeUndefined();
+
+    // Complete hosted transport hooks validate and are detected by hasLazurioHostedTransport.
+    const fullHosted = makeRemoteHost({
+      getHostedEnvironments: async () => [],
+      onHostedEnvironmentsChange: () => () => {},
+      openEnvironmentSocket: () => ({ send: () => {}, close: () => {} }),
+    });
+    expect(
+      hasLazurioHostedTransport(getLazurioRemoteDesktopHost({ lazurioDesktopHost: fullHosted })),
+    ).toBe(true);
+    expect(
+      hasLazurioHostedTransport(
+        getLazurioRemoteDesktopHost({ lazurioDesktopHost: makeRemoteHost() }),
+      ),
+    ).toBe(false);
   });
 });

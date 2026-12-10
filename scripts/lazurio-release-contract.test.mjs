@@ -3754,12 +3754,28 @@ NodeTest.test("native-lease pairing binding stays within existing overlay seams"
 NodeTest.test(
   "remote-only DesktopBridge adapter and Chat web bundle builder stay within overlay seams",
   async () => {
-    const [bootstrap, localApi, viteConfig, remoteBridge, bundleScript] = await Promise.all(
+    const [
+      bootstrap,
+      localApi,
+      viteConfig,
+      libRuntime,
+      connectionRuntime,
+      browserVoiceInput,
+      remoteBridge,
+      hostedEnvironments,
+      hostSocket,
+      bundleScript,
+    ] = await Promise.all(
       [
         "apps/web/src/bootstrap.ts",
         "apps/web/src/localApi.ts",
         "apps/web/vite.config.ts",
+        "apps/web/src/lib/runtime.ts",
+        "apps/web/src/connection/runtime.ts",
+        "apps/web/src/speech/browserVoiceInput.ts",
         "apps/web/src/lazurio/remoteDesktopBridge.ts",
+        "apps/web/src/lazurio/hostedEnvironments.ts",
+        "apps/web/src/lazurio/hostSocket.ts",
         "scripts/build-lazurio-chat-bundle.mjs",
       ].map(read),
     );
@@ -3772,20 +3788,30 @@ NodeTest.test(
     );
     NodeAssert.match(localApi, /close:\s*async \(\) => \{\s*dismissContextMenu\(\);\s*\}/);
     NodeAssert.match(viteConfig, /process\.env\.T3CODE_WEB_BASE/);
+    NodeAssert.match(libRuntime, /layerHostSocketConstructor/);
+    NodeAssert.match(connectionRuntime, /layerHostedPlatformConnectionSource/);
+    NodeAssert.match(connectionRuntime, /directWebSocketHeaders:\s*true/);
+    NodeAssert.match(browserVoiceInput, /isLazurioHostedEnvironmentUrl/);
+    NodeAssert.match(browserVoiceInput, /openLazurioHostSocket/);
     NodeAssert.match(
       remoteBridge,
-      /LAZURIO_REMOTE_DESKTOP_BRIDGE_CONTRACT = "lazurio\.remote-desktop-bridge\.v1"/,
+      /LAZURIO_REMOTE_DESKTOP_BRIDGE_CONTRACT = "lazurio\.remote-desktop-bridge\.v2"/,
     );
     NodeAssert.match(remoteBridge, /showContextMenuFallback\(items, position, source\)/);
     NodeAssert.match(remoteBridge, /getLocalEnvironmentEnabled:\s*\(\)\s*=>\s*false/);
     NodeAssert.match(remoteBridge, /getLocalEnvironmentBootstraps:\s*\(\)\s*=>\s*\[\]/);
+    NodeAssert.match(hostedEnvironments, /LAZURIO_HOSTED_PLACEHOLDER_TOKEN = "lazurio-host"/);
+    NodeAssert.match(hostSocket, /parseLazurioHostedEnvironmentUrl/);
     NodeAssert.match(bundleScript, /T3CODE_WEB_BASE:\s*"\.\/"/);
+    NodeAssert.match(bundleScript, /BRIDGE_CONTRACT = "lazurio\.remote-desktop-bridge\.v2"/);
     NodeAssert.match(bundleScript, /scripts\/apply-lazurio-brand-assets\.mjs/);
     NodeAssert.match(ci, /node --test scripts\/build-lazurio-chat-bundle\.test\.mjs/);
     for (const file of [
       "apps/web/src/bootstrap.ts",
+      "apps/web/src/connection/runtime.ts",
+      "apps/web/src/lib/runtime.ts",
       "apps/web/src/localApi.ts",
-      "apps/web/vite.config.ts",
+      "apps/web/src/speech/browserVoiceInput.ts",
       "scripts/build-lazurio-chat-bundle.mjs",
       "scripts/build-lazurio-chat-bundle.test.mjs",
     ]) {

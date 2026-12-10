@@ -10,12 +10,27 @@ import * as Layer from "effect/Layer";
 import { Atom } from "effect/reactivity";
 
 import { isGuestPage } from "../guestPage";
+import { layerHostedPlatformConnectionSource } from "../lazurio/hostedEnvironments";
+import {
+  getLazurioRemoteDesktopHost,
+  hasLazurioHostedTransport,
+} from "../lazurio/remoteDesktopBridge";
 
 import * as Runtime from "../lib/runtime";
 import * as BackgroundActivityReporter from "../lib/backgroundActivityReporter";
 import * as ConnectionPlatform from "./platform";
 
-const layerProvidedConnectionPlatform = ConnectionPlatform.layer.pipe(Layer.provide(Runtime.layer));
+const lazurioHost = getLazurioRemoteDesktopHost();
+const lazurioHostedTransport = hasLazurioHostedTransport(lazurioHost) ? lazurioHost : undefined;
+
+const layerProvidedConnectionPlatform = (
+  lazurioHostedTransport === undefined
+    ? ConnectionPlatform.layer
+    : Layer.merge(
+        ConnectionPlatform.layer,
+        layerHostedPlatformConnectionSource(lazurioHostedTransport),
+      )
+).pipe(Layer.provide(Runtime.layer));
 
 const layerSnapshotLoader = Layer.mergeAll(
   BoundedThreadSnapshotLoader.layer,
@@ -40,6 +55,7 @@ const layerProvidedClientConnection = layerSnapshotLoader.pipe(
       hostPressure: true,
       usageLimitsCommand: true,
       modelCapabilityProfiles: true,
+      ...(lazurioHostedTransport === undefined ? {} : { directWebSocketHeaders: true }),
     }),
   ),
   Layer.provideMerge(
