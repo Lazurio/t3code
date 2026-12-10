@@ -481,6 +481,14 @@ jobs:
             packages/client-runtime/src/locales.test.ts
             packages/client-runtime/src/locales.ts
             packages/contracts/src/settings.ts
+            # Portable Lazurio Chat web bundle and narrow remote-only DesktopBridge adapter for
+            # the unified Lazurio desktop host (without a local environment): bootstrap.ts installs
+            # the adapter from window.lazurioDesktopHost before main/env evaluate isElectron,
+            # vite.config.ts (above) accepts T3CODE_WEB_BASE for relative asset URLs, and the build
+            # script produces a branded static bundle + SHA-256 manifest from a pinned commit.
+            apps/web/src/bootstrap.ts
+            scripts/build-lazurio-chat-bundle.mjs
+            scripts/build-lazurio-chat-bundle.test.mjs
           )
           unexpected="$(git diff --name-only "$UPSTREAM_SHA..HEAD" |
             grep -E '^(apps|packages|scripts)/' |
@@ -608,6 +616,9 @@ jobs:
 
       - name: Validate Lazurio release contract
         run: node --test scripts/lazurio-release-contract.test.mjs
+
+      - name: Test Lazurio Chat web bundle script
+        run: node --test scripts/build-lazurio-chat-bundle.test.mjs
 
       - name: Build the release image without publishing
         run: |

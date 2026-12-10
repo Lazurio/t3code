@@ -67,6 +67,7 @@ const configuredHostedAppUrl = (() => {
   return undefined;
 })();
 const sourcemapEnv = process.env.T3CODE_WEB_SOURCEMAP?.trim().toLowerCase();
+const configuredWebBase = process.env.T3CODE_WEB_BASE?.trim() || undefined;
 
 // `vp run dev --share --built` rebuilds on every change. The license manifest
 // is about 2 s of each build, and nothing in that mode reads it.
@@ -402,6 +403,7 @@ export default defineConfig(({ command, mode }) => {
       ? resolveTaggedSourceVersion(`${import.meta.dirname}/../..`, pkg.version)
       : pkg.version);
   return {
+    ...(configuredWebBase ? { base: configuredWebBase } : {}),
     run: {
       tasks: {
         // A local tsbuildinfo is leftover build state, not a typecheck input.

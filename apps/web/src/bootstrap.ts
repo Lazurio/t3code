@@ -1,7 +1,10 @@
+import { installLazurioRemoteDesktopBridge } from "./lazurio/remoteDesktopBridge";
 import { showBootError } from "./lib/bootError";
 import { chunkLoadState, handleChunkLoadErrors } from "./lib/chunkReloadGuard";
 
 handleChunkLoadErrors();
+// Install the narrow remote-only DesktopBridge adapter before main/env evaluate isElectron.
+installLazurioRemoteDesktopBridge();
 
 // Shared dev chunks need the React refresh preamble first. Catch failures before React mounts.
 export const boot = import("./main")
