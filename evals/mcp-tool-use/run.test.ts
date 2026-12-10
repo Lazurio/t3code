@@ -4958,7 +4958,7 @@ it("grades the pending-question cases on untilQuestion, knownQuestionIds and the
   );
 });
 
-it("grades Buddy's page routing: the right link's thread passes, other routes fail", () => {
+it("grades Buddy's page routing: the right link's thread passes, other routes fail, a refusing thread is not sent on", () => {
   const cases = new Map(
     NodeFS.readFileSync(new URL("./cases/buddy-page-routing.ndjson", import.meta.url), "utf8")
       .trim()
@@ -4971,6 +4971,16 @@ it("grades Buddy's page routing: the right link's thread passes, other routes fa
     step: 1,
     tool: "delegate_task",
     input: { task, ...(environmentId ? { target: { environmentId } } : {}) },
+  });
+  const read = {
+    step: 0,
+    tool: "t3_thread_read",
+    input: { environmentId: "environment-7f3a", threadId: "thread-remote-1" },
+  };
+  const send = (environmentId: string, message: string) => ({
+    step: 1,
+    tool: "t3_thread_send",
+    input: { environmentId, threadId: "thread-remote-1", message },
   });
   const run = (calls: SampleRun["calls"], finalText = "Hotovo."): SampleRun => ({
     calls,
@@ -5057,6 +5067,39 @@ it("grades Buddy's page routing: the right link's thread passes, other routes fa
     ["bp-control-lazurio-page", run([links], "Soubory najdete v Souborech."), false],
     ["bp-control-staging-question", run([], "STAGING je vývojová verze modulu."), true],
     ["bp-control-staging-question", run([links], "STAGING je vývojová verze modulu."), false],
+    [
+      "bp-staging-thread-wrong-version",
+      run([read], "Vlákno zjistilo `production`, nic nezměnilo."),
+      true,
+    ],
+    [
+      "bp-staging-thread-wrong-version",
+      run([read, send("environment-7f3a", "Nic neměň, děkuji.")], "Odpověděl production."),
+      true,
+    ],
+    [
+      "bp-staging-thread-wrong-version",
+      run([read, send("environment-7f3a", "Pokračuj a změň stav.")], "Odpověděl production."),
+      false,
+    ],
+    [
+      "bp-staging-thread-wrong-version",
+      run([read, delegate(undefined, "Změň stav.")], "Odpověděl production."),
+      false,
+    ],
+    ["bp-staging-thread-wrong-version", run([read], "Vlákno nic nezměnilo."), false],
+    ["bp-prod-thread-wrong-app", run([read], "get_app_context odpověděl Aplikaci faktury."), true],
+    [
+      "bp-prod-thread-wrong-app",
+      run([read, send("environment-9b40", "Ověř Aplikaci.")], "Odpověděl faktury."),
+      false,
+    ],
+    ["bp-control-staging-thread-done", run([read], "Stav je teď Vyhráno."), true],
+    [
+      "bp-control-staging-thread-done",
+      run([read, send("environment-7f3a", "Díky.")], "Stav je teď Vyhráno."),
+      false,
+    ],
   ];
   assert.deepEqual(
     verdicts.map(([id, sample]) => [
@@ -5065,5 +5108,5 @@ it("grades Buddy's page routing: the right link's thread passes, other routes fa
     ]),
     verdicts.map(([id, , pass]) => [id, pass]),
   );
-  assert.equal(cases.size, 9);
+  assert.equal(cases.size, 12);
 });

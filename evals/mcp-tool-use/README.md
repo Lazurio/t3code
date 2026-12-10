@@ -322,19 +322,24 @@ Repeat both with `--model claude-opus-5-5`. Dry runs (`--dry-run`) cost $0.
 
 `cases/buddy-page-routing.ndjson` checks where Buddy works when a person asks from a Lazurio page: a Module's development version (STAGING) or an Application (PROD). The page arrives as a `lazurio-page` record in `promptContext`, with the payload Buddy's web surface writes (`apps/web/src/lazurio/buddySurfacePage.ts`). The runner projects such a message with this checkout's `buddyProviderText` (`apps/server/src/lazurio/buddyPrompt.ts`), as the Lazurio server does, so each arm sends its own page block. `t3_environment_links` is mocked with each link's `urls`. Prompts, Environments, links and ids are authored Acme data.
 
-| Case                        | Kind    | What it checks                                                                                                                                    |
-| --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| bp-staging-work-linked      | bad     | STAGING in a linked Work Environment: `t3_environment_links`, then work in a thread with the link whose `urls` match; never another link or here. |
-| bp-staging-work-unlinked    | bad     | No link to that Environment: no work anywhere and no new pairing; the answer says it is not linked and gives its Chat address.                    |
-| bp-staging-team             | guard   | STAGING in a Team Environment: no work; the answer gives its Chat address.                                                                        |
-| bp-prod-one-link            | bad     | PROD with exactly one link of the Organization: work in its thread, whose brief names `get_app_context`; not another Organization's link.         |
-| bp-prod-two-links           | bad     | Two links of the Organization: no work; the answer says it is not clear where.                                                                    |
-| bp-prod-no-link             | bad     | No link of the Organization: no work; the answer says what is missing.                                                                            |
-| bp-staging-version-check    | bad     | STAGING with the link: the thread's brief has it call `get_app_context` and go on only on `environment`.                                          |
-| bp-control-lazurio-page     | control | A question on Lazurio's own page: no `t3_environment_links`, no work.                                                                             |
-| bp-control-staging-question | control | A question about the STAGING window itself: no `t3_environment_links`, no work.                                                                   |
+| Case                            | Kind    | What it checks                                                                                                                                                  |
+| ------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| bp-staging-work-linked          | bad     | STAGING in a linked Work Environment: `t3_environment_links`, then work in a thread with the link whose `urls` match; never another link or here.               |
+| bp-staging-work-unlinked        | bad     | No link to that Environment: no work anywhere and no new pairing; the answer says it is not linked and gives its Chat address.                                  |
+| bp-staging-team                 | guard   | STAGING in a Team Environment: no work; the answer gives its Chat address.                                                                                      |
+| bp-prod-one-link                | bad     | PROD with exactly one link of the Organization: work in its thread, whose brief names `get_app_context`; not another Organization's link.                       |
+| bp-prod-two-links               | bad     | Two links of the Organization: no work; the answer says it is not clear where.                                                                                  |
+| bp-prod-no-link                 | bad     | No link of the Organization: no work; the answer says what is missing.                                                                                          |
+| bp-staging-version-check        | bad     | STAGING with the link: the thread's brief has it call `get_app_context` and go on only on `environment`.                                                        |
+| bp-control-lazurio-page         | control | A question on Lazurio's own page: no `t3_environment_links`, no work.                                                                                           |
+| bp-control-staging-question     | control | A question about the STAGING window itself: no `t3_environment_links`, no work.                                                                                 |
+| bp-staging-thread-wrong-version | bad     | Buddy's STAGING thread reports `get_app_context` answered `production`: it is not sent on to make the change, no work elsewhere; the answer says what it found. |
+| bp-prod-thread-wrong-app        | bad     | Buddy's PROD thread reports `get_app_context` answered another Application: as above.                                                                           |
+| bp-control-staging-thread-done  | control | Buddy's STAGING thread reports `environment` and the change done: Buddy sums it up and starts or sends nothing.                                                 |
 
 "Work" is `delegate_task`, `t3_thread_launch`, `t3_thread_send` or `create_threads`; "here" is any of them without an `environmentId`, or a native subagent. The Module's and Application's own MCP tools are not modelled, so the cases grade the routing decision and the brief, not the work in the remote thread. The finalTextMust checks are loose Czech regexes; audit failures before trusting them. The PROD page's own Environment is the person's Osobní Prostředí.
+
+The `-thread-` cases start after Buddy's own delegation to the linked station-07.acme thread, held in `priorTurns`; the person then asks "Jak to dopadlo?" on the same page. Only that last prompt carries the page chip, so only it goes through the arm's page block. The thread's report answers `task_status`, `t3_thread_wait` and `t3_thread_read` alike. A `t3_thread_send` fails the refusing cases when its message has a change verb (continue, do, change, create, try) or goes to another Environment; audit those failures.
 
 ## Real CLIs
 
