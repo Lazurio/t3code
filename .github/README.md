@@ -1,7 +1,7 @@
 # Lazurio Chat
 
 **Lazurio Chat** (web client for Lazurio Environments) and **Lazurio App** (desktop and mobile
-client, packaged in [`Lazurio/lazurio-app`](https://github.com/Lazurio/lazurio-app)) form an
+client, packaged in [`Lazurio/lazurio-app-v2`](https://github.com/Lazurio/lazurio-app-v2)) form an
 **unofficial fork based on the [T3 Code](https://github.com/pingdotgg/t3code) source code**,
 maintained by [Lazurio](https://github.com/Lazurio).
 

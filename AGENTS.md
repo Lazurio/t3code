@@ -4,6 +4,8 @@
 
 > **Lazurio fork exception to [Evals](#evals):** a change to the description, schema or results of the Control Plane tools (`control_plane_publish`, `control_plane_update`) is checked by a run on the test person Bob through the Environment's subscription instead of a paid eval run. Previews are built from `main`, so the run happens on the first preview that carries the change and before it goes to stable; the pull request records the run. Matěj, 2026-12-09 ~11:25Z, in the Control Plane (r122), word for word: „Control Plane: místo placené evaluace zkouška na zkušební osobě přes předplatné, zapsaná jako výjimka, ano.“
 
+> **Lazurio App repository boundary (decisions 0200, 0241, 0248):** This repository (`Lazurio/t3code`, renaming to `Lazurio/lazurio-chat`) is the single thin fork of T3 Code for **Lazurio Chat** (Environment web/server) and the Chat renderer, narrow client-runtime bridge, and mobile app (`apps/mobile-nitro`) consumed by unified **Lazurio App** in **[`Lazurio/lazurio-app-v2`](https://github.com/Lazurio/lazurio-app-v2)** (which owns the Electron shell with hard `Local environment: OFF`, `helpers/tailnet`, `helpers/device`, packaging, and signing). **`Lazurio/lazurio-app`** is the frozen legacy **Lazurio App (Alpha)** web-wrapper for critical pilot maintenance only, and **`GEN5`** is reserved strictly for system architecture.
+
 T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx) and serves web, desktop, and mobile clients.
 
 You can think of T3 Code as an open source "bring-your-own-subscription" alternative to apps like Claude Desktop, Codex App, Cursor Glass and Conductor.

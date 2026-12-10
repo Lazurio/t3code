@@ -9,7 +9,7 @@
 </p>
 
 > **Unofficial fork notice:** Lazurio Chat (web client) and Lazurio App (desktop and mobile client,
-> packaged in [`Lazurio/lazurio-app`](https://github.com/Lazurio/lazurio-app)) are **unofficial**
+> packaged in [`Lazurio/lazurio-app-v2`](https://github.com/Lazurio/lazurio-app-v2)) are **unofficial**
 > distributions built on the MIT-licensed T3 Code source code. They are **not** affiliated with,
 > endorsed by, or maintained by T3 Tools, Inc. See [`.github/README.md`](./.github/README.md) for
 > the full distribution overview and [Reporting issues](./.github/README.md#reporting-issues).
