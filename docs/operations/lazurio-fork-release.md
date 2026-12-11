@@ -1096,7 +1096,7 @@ takže okno má vlastní relaci a autentizace se nemění.
   - Aplikace: <Launchpad/Chat/Automate>
   - Okno: <STAGING, vývojová verze modulu „<modul>“ v Prostředí <id> / PROD, Aplikace „<aplikace>“ Organizace <slug>>
   - Stránka: <cesta>
-  - Lazurio: nástroje <tohoto modulu/této Aplikace> odsud zatím nepoužiješ. Když o ně člověk požádá, řekni mu to. Jeho kartu ani stránku neovládáš.
+  - Lazurio: <kde a jak s modulem pracovat; u Aplikace, že její nástroje odsud zatím nepoužiješ>
   ```
 
   Řádky Organizace a Aplikace chybí, když je stránka nemá. Každá hodnota
@@ -1106,8 +1106,25 @@ takže okno má vlastní relaci a autentizace se nemění.
   Řádky Okno a Lazurio přibývají jen na stránce modulu nebo Aplikace (plán B1
   v LazurioPlatform#1554). Druh okna určuje origin rodiče, který ověřil prohlížeč
   (`buddyWindowOf` v `buddySurfaceProtocol.ts`), nikdy text stránky. Modul
-  a Aplikace jsou kandidáti podle adresy. Zda s nimi Buddy smí pracovat, rozhodnou
-  až kola B3 a B4. Člen `window` payloadu je volitelný, takže starší server ho
+  a Aplikace jsou kandidáti podle adresy. Zda s nimi Buddy smí pracovat, rozhoduje
+  propojení s jejich Prostředím a odpověď jejich nástrojů, jak popisuje řádek Lazurio níž.
+
+  Řádek Lazurio u STAGING modulu (plán B3) řídí podle druhu Prostředí, kde modul běží:
+  - v Osobním Prostředí pracuje Buddy s modulem na místě, nástroji vývojové verze
+    (MCP modulu), a nejdřív ověří, že `get_app_context` odpoví `environment`;
+    jinak nic nemění;
+  - v Pracovním Prostředí jen ve vlákně toho Prostředí: v `t3_environment_links` najde
+    propojení, jehož `urls` obsahují `https://t3code.<Prostředí>.lazurio.io`, a založí nebo použije
+    vlákno s jeho `environmentId`. To vlákno nejdřív zavolá `get_app_context`
+    modulu a pokračuje, jen když odpoví `environment`; jinak nic nemění. Když propojení
+    chybí, neudělá nic, řekne to a nabídne Chat toho Prostředí;
+  - Týmové Prostředí z Osobního propojit nejde (0157), proto nabídne jeho Chat.
+
+  `t3_environment_links` proto vypisuje u každého propojení i `urls`, adresy, na kterých
+  bylo navázané (šev v `PeerForwarding.ts` a člen schématu v `orchestratorMcp.ts`).
+  Adresu složí jen z platného id Prostředí. Jinou verzi ani identitu nepoužije
+  a kartu ani stránku člověka neovládá (Matěj, r130). U Aplikace (PROD) zůstává
+  věta z B1, dokud nepřijde B4. Člen `window` payloadu je volitelný, takže starší server ho
   ignoruje a nový přijme zprávu staršího povrchu. Aplikaci na `lazurio.app` dnes
   povrch za hostitele nepřijme; to přijde s kontextem bez Prostředí v B2.
 

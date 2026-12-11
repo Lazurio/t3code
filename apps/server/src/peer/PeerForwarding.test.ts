@@ -435,6 +435,9 @@ it.effect("an agent here works on a linked environment's threads within its own 
           { environmentId: box.environmentId, label: "Box", status: "reachable", access: "auto" },
         ],
       });
+      // Lazurio overlay: the addresses it was linked at.
+      const [first] = (listed.structuredContent as { links: Array<{ urls?: unknown }> }).links;
+      expect(Array.isArray(first?.urls) && first.urls.length > 0).toBe(true);
 
       const threads = yield* a.call("thread:laptop-full", "t3_thread_list", {
         environmentId: box.environmentId,
