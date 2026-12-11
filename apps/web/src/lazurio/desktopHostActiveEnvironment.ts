@@ -75,7 +75,13 @@ export function connectActiveEnvironmentHost(
       active = environmentId;
       flush();
     },
+    // The Chat's view goes (the pairing page, a reload): the app stops framing a thread's
+    // Environment the person no longer sees.
     dispose: () => {
+      if (!disposed && reported !== undefined && reported !== null) {
+        reported = null;
+        host.reportActiveEnvironment?.(null);
+      }
       disposed = true;
       unsubscribeList();
       unsubscribeOpen?.();

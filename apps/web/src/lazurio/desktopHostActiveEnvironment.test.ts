@@ -112,6 +112,24 @@ describe("Lazurio active Environment host link", () => {
     expect(reportActiveEnvironment.mock.calls).toEqual([[TEAM], [null], [TEAM]]);
   });
 
+  it("reports null once when the link goes away while it framed an Environment", async () => {
+    const framed = makeHost();
+    const link = connectActiveEnvironmentHost(framed.host, () => {});
+    link?.report(WORK);
+    await framed.hostListed();
+    expect(framed.reportActiveEnvironment.mock.calls).toEqual([[WORK]]);
+    link?.dispose();
+    link?.dispose();
+    expect(framed.reportActiveEnvironment.mock.calls).toEqual([[WORK], [null]]);
+
+    // Nothing framed yet: going away says nothing.
+    const unframed = makeHost();
+    const quiet = connectActiveEnvironmentHost(unframed.host, () => {});
+    await unframed.hostListed();
+    quiet?.dispose();
+    expect(unframed.reportActiveEnvironment.mock.calls).toEqual([[null]]);
+  });
+
   it("opens only a listed Environment and unsubscribes both listeners on dispose", async () => {
     const { host, requestOpen, unsubscribeList, unsubscribeOpen, hostListed } = makeHost();
     const openEnvironment = vi.fn((_environmentId: string) => {});
