@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Lazurio overlay mirrors exact Czech/English copy from Lazurio App messages.ts */
 import { parseLazurioHostedEnvironmentUrl } from "./hostedEnvironments";
 
 // Tracks host-relay clock-skew refusals (`Lazurio/t3code#359`) for Lazurio hosted environments

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { render } from "../../test/render";
@@ -12,12 +12,14 @@ import { makeHostSocketConstructor } from "./hostSocket";
 import { LazurioClockSkewCard } from "./LazurioClockSkewCard";
 import type { LazurioHostSocketCallbacks } from "./remoteDesktopBridge";
 
-afterEach(() => {
+function scopedClockSkew(): Disposable {
   clearAllClockSkewRefusals();
-});
+  return { [Symbol.dispose]: () => clearAllClockSkewRefusals() };
+}
 
 describe("LazurioClockSkewCard (browser)", () => {
   it("renders nothing initially or on non-clock-skew errors", async () => {
+    using _cleanup = scopedClockSkew();
     const onRetry = vi.fn();
     await using screen = await render(
       <div data-testid="slot">
@@ -35,6 +37,7 @@ describe("LazurioClockSkewCard (browser)", () => {
   });
 
   it("shows Czech card on HTTP 401 clock-skew and clicking Zkusit znovu reopens the connection", async () => {
+    using _cleanup = scopedClockSkew();
     const onRetry = vi.fn();
     await using screen = await render(
       <LazurioClockSkewCard hostLocale="cs-CZ" onRetry={onRetry} />,
@@ -76,6 +79,7 @@ describe("LazurioClockSkewCard (browser)", () => {
   });
 
   it("shows English card on WS 4401 clock-skew with Try again fallback and clears on socket open", async () => {
+    using _cleanup = scopedClockSkew();
     let callbacks: LazurioHostSocketCallbacks | undefined;
     const ctor = makeHostSocketConstructor(() => (_request, cb) => {
       callbacks = cb;

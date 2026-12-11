@@ -1,4 +1,3 @@
-/* oxlint-disable t3code/no-untranslated-copy -- Lazurio overlay maintains its own Czech/English copy */
 import { EnvironmentId } from "@t3tools/contracts";
 import { ClockIcon } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
@@ -80,7 +79,6 @@ export function LazurioClockSkewCard(props: LazurioClockSkewCardProps) {
               size="sm"
               data-action="clock-skew-retry"
               disabled={isRetrying}
-              className="touch-manipulation transition-[transform,background-color] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
               onClick={handleRetry}
             >
               {retryLabel}
