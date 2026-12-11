@@ -1,6 +1,7 @@
 import * as Layer from "effect/Layer";
 import * as Socket from "effect/socket/Socket";
 
+import { clearClockSkewRefusal, observeHostedSocketClose } from "./clockSkew";
 import {
   parseLazurioHostedEnvironmentUrl,
   type ParsedLazurioHostedUrl,
@@ -71,7 +72,9 @@ export class LazurioHostWebSocket implements Socket.WebSocketLike {
 
   readonly #listeners = new Map<SocketEventType, Array<SocketListenerEntry>>();
   readonly #pendingMessages: Array<string | ArrayBuffer> = [];
+  readonly #environmentId: string;
   #handle: LazurioHostSocketHandle | undefined;
+  #lastErrorMessage: string | undefined;
   #constructed = false;
   #failed = false;
 
@@ -81,6 +84,7 @@ export class LazurioHostWebSocket implements Socket.WebSocketLike {
     openSocket: OpenLazurioEnvironmentSocket | undefined,
   ) {
     this.url = url;
+    this.#environmentId = request.environmentId;
     if (openSocket === undefined) {
       this.#constructed = true;
       queueMicrotask(() => {
@@ -195,6 +199,8 @@ export class LazurioHostWebSocket implements Socket.WebSocketLike {
       return;
     }
     this.readyState = OPEN;
+    this.#lastErrorMessage = undefined;
+    clearClockSkewRefusal(this.#environmentId);
     this.#dispatch("open", { type: "open" });
     if (this.#pendingMessages.length > 0 && this.readyState === OPEN) {
       const queued = this.#pendingMessages.splice(0);
@@ -223,6 +229,7 @@ export class LazurioHostWebSocket implements Socket.WebSocketLike {
       return;
     }
     this.#failed = true;
+    this.#lastErrorMessage = message;
     this.#dispatch("error", { type: "error", message });
   }
 
@@ -233,6 +240,7 @@ export class LazurioHostWebSocket implements Socket.WebSocketLike {
     this.readyState = CLOSED;
     this.#pendingMessages.length = 0;
     this.#handle = undefined;
+    observeHostedSocketClose(this.#environmentId, code, reason, this.#lastErrorMessage);
     this.#dispatch("close", { type: "close", code, reason, wasClean: wasClean && !this.#failed });
   }
 

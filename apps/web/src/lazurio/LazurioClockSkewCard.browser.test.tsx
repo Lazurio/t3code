@@ -1,0 +1,106 @@
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
+
+import { render } from "../../test/render";
+
+import {
+  clearAllClockSkewRefusals,
+  LAZURIO_CLOCK_SKEW_COPY,
+  makeLazurioHostedFetch,
+} from "./clockSkew";
+import { makeHostSocketConstructor } from "./hostSocket";
+import { LazurioClockSkewCard } from "./LazurioClockSkewCard";
+import type { LazurioHostSocketCallbacks } from "./remoteDesktopBridge";
+
+afterEach(() => {
+  clearAllClockSkewRefusals();
+});
+
+describe("LazurioClockSkewCard (browser)", () => {
+  it("renders nothing initially or on non-clock-skew errors", async () => {
+    const onRetry = vi.fn();
+    await using screen = await render(
+      <div data-testid="slot">
+        <LazurioClockSkewCard hostLocale="cs-CZ" onRetry={onRetry} />
+      </div>,
+    );
+
+    await expect.element(screen.getByTestId("slot")).toBeEmptyDOMElement();
+
+    const hostedFetch = makeLazurioHostedFetch(
+      async () => new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),
+    );
+    await hostedFetch("lazurio-app://env-01.env/.well-known/t3/environment");
+    await expect.element(screen.getByTestId("slot")).toBeEmptyDOMElement();
+  });
+
+  it("shows Czech card on HTTP 401 clock-skew and clicking Zkusit znovu reopens the connection", async () => {
+    const onRetry = vi.fn();
+    await using screen = await render(
+      <LazurioClockSkewCard hostLocale="cs-CZ" onRetry={onRetry} />,
+    );
+
+    const hostedFetch = makeLazurioHostedFetch(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: "clock-skew",
+            message: LAZURIO_CLOCK_SKEW_COPY.cs.message,
+            retryLabel: LAZURIO_CLOCK_SKEW_COPY.cs.retryLabel,
+          }),
+          { status: 401, headers: { "content-type": "application/json" } },
+        ),
+    );
+    await hostedFetch("lazurio-app://env-cz.env/.well-known/t3/environment");
+
+    const card = screen.getByRole("alert");
+    await expect.element(card).toBeVisible();
+    await expect.element(card).toHaveTextContent(LAZURIO_CLOCK_SKEW_COPY.cs.message);
+
+    const retryButton = screen.getByRole("button", { name: LAZURIO_CLOCK_SKEW_COPY.cs.retryLabel });
+    await expect.element(retryButton).toBeVisible();
+
+    // Verify clean layout without horizontal overflow at 390 px (narrow) and 1280 px (desktop).
+    for (const width of [390, 1280]) {
+      await page.viewport(width, 720);
+      const rect = card.element().getBoundingClientRect();
+      expect(rect.left).toBeGreaterThanOrEqual(0);
+      expect(rect.right).toBeLessThanOrEqual(width);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+    }
+
+    await retryButton.click();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onRetry).toHaveBeenCalledWith("env-cz");
+    await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows English card on WS 4401 clock-skew with Try again fallback and clears on socket open", async () => {
+    let callbacks: LazurioHostSocketCallbacks | undefined;
+    const ctor = makeHostSocketConstructor(() => (_request, cb) => {
+      callbacks = cb;
+      return { send: () => {}, close: () => {} };
+    });
+
+    const onRetry = vi.fn();
+    await using screen = await render(
+      <LazurioClockSkewCard hostLocale="en-US" onRetry={onRetry} />,
+    );
+
+    ctor("lazurio-app://env-en.env/ws");
+    callbacks?.onError(LAZURIO_CLOCK_SKEW_COPY.en.message);
+    callbacks?.onClose({ code: 4401, reason: "clock-skew", wasClean: false });
+
+    const card = screen.getByRole("alert");
+    await expect.element(card).toBeVisible();
+    await expect.element(card).toHaveTextContent(LAZURIO_CLOCK_SKEW_COPY.en.message);
+    await expect
+      .element(screen.getByRole("button", { name: LAZURIO_CLOCK_SKEW_COPY.en.retryLabel }))
+      .toBeVisible();
+
+    // Once a subsequent socket opens cleanly, the card disappears without requiring another click.
+    ctor("lazurio-app://env-en.env/ws");
+    callbacks?.onOpen();
+    await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
+  });
+});
