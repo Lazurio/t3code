@@ -6,6 +6,7 @@ import { layerRemoteHttpClient } from "@t3tools/client-runtime/rpc";
 import * as RelayTracing from "@t3tools/shared/relayTracing";
 import * as PrimaryEnvironmentHttpClient from "../environments/primary/httpClient";
 import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer";
+import { makeLazurioHostedFetch } from "../lazurio/clockSkew";
 import { layerHostSocketConstructor } from "../lazurio/hostSocket";
 
 import * as Dpop from "../cloud/dpop";
@@ -21,7 +22,7 @@ function configuredRelayUrl(): string {
   return resolveCloudPublicConfig().relayUrl ?? "http://relay.invalid";
 }
 
-const layerHttpClient = layerRemoteHttpClient((input, init) => globalThis.fetch(input, init));
+const layerHttpClient = layerRemoteHttpClient(makeLazurioHostedFetch());
 const layerRelayTracing = RelayTracing.layer(
   resolveRelayTracingConfig(),
   {

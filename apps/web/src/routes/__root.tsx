@@ -17,6 +17,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { APP_DISPLAY_NAME, APP_VERSION } from "../branding";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
 import { BuddySurfaceLayout, useBuddySurfaceMode } from "../lazurio/BuddySurface";
+import { LazurioClockSkewHost } from "../lazurio/LazurioClockSkewCard";
 import { CommandPalette } from "../components/CommandPalette";
 import { CustomSnoozeDialogHost } from "../components/CustomSnoozeDialog";
 import { GuestShareDialogHost } from "../components/chat/GuestShareControls";
@@ -219,6 +220,7 @@ function RootRouteBranch() {
       <ProjectCloneToastCoordinator />
       <ConnectDeviceApprovalCoordinator />
       <AddProjectToMachineDialogHost />
+      <LazurioClockSkewHost />
       {/* Lazurio overlay: Buddy's window is no workspace to hand to another app. */}
       {buddySurface ? null : <UseInAnotherAppDialogHost />}
       {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}
