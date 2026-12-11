@@ -1,5 +1,11 @@
+import { RegistryContext } from "@effect/atom-react";
+import { EnvironmentId } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import { AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
+
+import { environmentCatalog } from "~/connection/catalog";
 
 import { render } from "../../test/render";
 
@@ -9,7 +15,7 @@ import {
   makeLazurioHostedFetch,
 } from "./clockSkew";
 import { makeHostSocketConstructor } from "./hostSocket";
-import { LazurioClockSkewCard } from "./LazurioClockSkewCard";
+import { LazurioClockSkewCard, LazurioClockSkewHost } from "./LazurioClockSkewCard";
 import type { LazurioHostSocketCallbacks } from "./remoteDesktopBridge";
 
 function scopedClockSkew(): Disposable {
@@ -106,5 +112,46 @@ describe("LazurioClockSkewCard (browser)", () => {
     ctor("lazurio-app://env-en.env/ws");
     callbacks?.onOpen();
     await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("wires LazurioClockSkewHost Retry button directly to environmentCatalog.retryNow", async () => {
+    using _cleanup = scopedClockSkew();
+    const registry = AtomRegistry.make();
+    const retrySpy = vi.spyOn(environmentCatalog.retryNow, "run").mockReturnValue(Effect.void);
+    using _hostResources: Disposable = {
+      [Symbol.dispose]() {
+        retrySpy.mockRestore();
+        registry.dispose();
+      },
+    };
+
+    await using screen = await render(
+      <RegistryContext.Provider value={registry}>
+        <LazurioClockSkewHost />
+      </RegistryContext.Provider>,
+    );
+
+    const hostedFetch = makeLazurioHostedFetch(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: "clock-skew",
+            message: LAZURIO_CLOCK_SKEW_COPY.cs.message,
+            retryLabel: LAZURIO_CLOCK_SKEW_COPY.cs.retryLabel,
+          }),
+          { status: 401, headers: { "content-type": "application/json" } },
+        ),
+    );
+    await hostedFetch("lazurio-app://env-host.env/.well-known/t3/environment");
+
+    const retryButton = screen.getByRole("button", { name: LAZURIO_CLOCK_SKEW_COPY.cs.retryLabel });
+    await expect.element(retryButton).toBeVisible();
+
+    await retryButton.click();
+    await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(retrySpy).toHaveBeenCalledTimes(1);
+      expect(retrySpy).toHaveBeenCalledWith(registry, EnvironmentId.make("env-host"));
+    });
   });
 });
