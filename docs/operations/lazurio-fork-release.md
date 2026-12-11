@@ -595,7 +595,7 @@ Jméno a vzhled webového klienta **Lazurio Chat** na Environmentu popisuje
 railu je 0, hlavička sloupce má výšku 0 a klient používá výchozí paletu bez
 shellu. Server na neznámou cestu vrátí `index.html`, takže prohlížeč jen
 zaloguje neúspěšné načtení skriptu. Desktopový a mobilní klient je **Lazurio App**
-(`Lazurio/lazurio-app`) a webový shell nemá.
+(`Lazurio/lazurio-app-v2`; starší zmrazený web-wrapper **Lazurio App (Alpha)** zůstává v `Lazurio/lazurio-app`) a webový shell nemá.
 
 ### Jméno a vzhled
 
@@ -608,7 +608,7 @@ klienta, dokumentace i release artefaktů a nese pouze pravdivou textovou atribu
 neoficiálního forku a MIT licenci.
 
 - **Distribuce (dodatek rozhodnutí 0200 z 2026-12-06).** Distribuce se jmenuje
-  **Lazurio Chat** (webový klient) a **Lazurio App** (desktop a mobil v `Lazurio/lazurio-app`)
+  **Lazurio Chat** (webový klient) a **Lazurio App** (desktop a mobil v `Lazurio/lazurio-app-v2`; zmrazený web-wrapper **Lazurio App (Alpha)** v `Lazurio/lazurio-app`)
   a je neoficiálním forkem ze zdrojového kódu T3 Code podle `TRADEMARK.md` (bez značky,
   wordmarku a ikon T3 Code, s prostou neoficiální atribucí a MIT licencí). Vydání se jmenují
   `Lazurio Chat v<verze>`, stable i preview. Image nese OCI štítky `title` (`Lazurio Chat`),
