@@ -58,7 +58,7 @@ describe("LazurioClockSkewCard (browser)", () => {
 
     const card = screen.getByRole("alert");
     await expect.element(card).toBeVisible();
-    await expect.element(card).toHaveTextContent(LAZURIO_CLOCK_SKEW_COPY.cs.message);
+    await expect.element(screen.getByText(LAZURIO_CLOCK_SKEW_COPY.cs.message)).toBeVisible();
 
     const retryButton = screen.getByRole("button", { name: LAZURIO_CLOCK_SKEW_COPY.cs.retryLabel });
     await expect.element(retryButton).toBeVisible();
@@ -97,7 +97,7 @@ describe("LazurioClockSkewCard (browser)", () => {
 
     const card = screen.getByRole("alert");
     await expect.element(card).toBeVisible();
-    await expect.element(card).toHaveTextContent(LAZURIO_CLOCK_SKEW_COPY.en.message);
+    await expect.element(screen.getByText(LAZURIO_CLOCK_SKEW_COPY.en.message)).toBeVisible();
     await expect
       .element(screen.getByRole("button", { name: LAZURIO_CLOCK_SKEW_COPY.en.retryLabel }))
       .toBeVisible();
