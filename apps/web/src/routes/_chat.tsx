@@ -8,6 +8,7 @@ import { resolveThreadRouteTarget } from "../threadRoutes";
 import { retainThreadFindForRoute } from "../components/chat/threadFindStore";
 import { ThreadLinkPrompt } from "../components/promptLinks/ThreadLinkPrompt";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
+import { LazurioDesktopHostActiveEnvironment } from "~/lazurio/LazurioDesktopHostActiveEnvironment";
 import { LazurioPromptDraft } from "~/lazurio/LazurioPromptDraft";
 import {
   BuddySurfaceIndex,
@@ -27,6 +28,7 @@ function ChatRouteLayout() {
   return (
     <>
       {buddySurface ? null : <LazurioPromptDraft />}
+      {buddySurface ? null : <LazurioDesktopHostActiveEnvironment target={shownTarget} />}
       {shownTarget?.kind === "server" && !modalOpen && !toBuddysThread ? (
         <ThreadLinkPrompt threadRef={shownTarget.threadRef} />
       ) : null}

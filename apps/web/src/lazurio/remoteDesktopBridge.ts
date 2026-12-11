@@ -81,6 +81,10 @@ export interface LazurioRemoteDesktopHost {
     request: LazurioHostSocketRequest,
     callbacks: LazurioHostSocketCallbacks,
   ) => LazurioHostSocketHandle;
+  // Active Environment hooks, each optional on its own: the app frames the window by the Environment
+  // of the thread open here and asks this Chat to open one of its hosted Environments.
+  readonly reportActiveEnvironment?: (environmentId: string | null) => void;
+  readonly onOpenEnvironmentRequest?: (listener: (environmentId: string) => void) => () => void;
 }
 
 export type LazurioHostedTransportHost = LazurioRemoteDesktopHost &
@@ -174,6 +178,15 @@ function hasValidHostedTransportShape(candidate: Partial<LazurioRemoteDesktopHos
   );
 }
 
+function hasValidActiveEnvironmentShape(candidate: Partial<LazurioRemoteDesktopHost>): boolean {
+  return (
+    (candidate.reportActiveEnvironment === undefined ||
+      typeof candidate.reportActiveEnvironment === "function") &&
+    (candidate.onOpenEnvironmentRequest === undefined ||
+      typeof candidate.onOpenEnvironmentRequest === "function")
+  );
+}
+
 function isValidRemoteDesktopHost(value: unknown): value is LazurioRemoteDesktopHost {
   if (typeof value !== "object" || value === null) {
     return false;
@@ -196,7 +209,8 @@ function isValidRemoteDesktopHost(value: unknown): value is LazurioRemoteDesktop
     typeof candidate.getWindowFullscreenState === "function" &&
     typeof candidate.onWindowFullscreenStateChange === "function" &&
     typeof candidate.getWindowZoomFactor === "function" &&
-    hasValidHostedTransportShape(candidate)
+    hasValidHostedTransportShape(candidate) &&
+    hasValidActiveEnvironmentShape(candidate)
   );
 }
 
