@@ -6,8 +6,8 @@ import { parseLazurioHostedEnvironmentUrl } from "./hostedEnvironments";
 // WebSocket close `4401` with exact reason `"clock-skew"` trigger the card; every other error
 // leaves this store untouched.
 
-export const LAZURIO_CLOCK_SKEW_ERROR_CODE = "clock-skew" as const;
-export const LAZURIO_CLOCK_SKEW_WS_CLOSE_CODE = 4401 as const;
+const LAZURIO_CLOCK_SKEW_ERROR_CODE = "clock-skew" as const;
+const LAZURIO_CLOCK_SKEW_WS_CLOSE_CODE = 4401 as const;
 
 // Exact localized copy mirrored from Lazurio App (`apps/desktop/src/ui/messages.ts`).
 export const LAZURIO_CLOCK_SKEW_COPY = {
@@ -48,7 +48,7 @@ function normalizeText(value: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-export function reportClockSkewRefusal(refusal: ClockSkewRefusal): void {
+function reportClockSkewRefusal(refusal: ClockSkewRefusal): void {
   const existing = refusalsByEnvironment.get(refusal.environmentId);
   const message = normalizeText(refusal.message) ?? existing?.message;
   const retryLabel = normalizeText(refusal.retryLabel) ?? existing?.retryLabel;

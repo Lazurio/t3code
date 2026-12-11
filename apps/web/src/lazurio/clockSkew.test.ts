@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+// Preload the runtime module graph once at collection, outside the per-test timeout.
+import "../lib/runtime";
 
 import {
   clearAllClockSkewRefusals,
@@ -13,9 +15,11 @@ import type { LazurioHostSocketCallbacks } from "./remoteDesktopBridge";
 
 afterEach(() => {
   clearAllClockSkewRefusals();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
-describe("Lazurio clock-skew refusal detection", () => {
+describe("Lazurio clock-skew refusal detection", { concurrent: false }, () => {
   it("records HTTP 401 clock-skew JSON from hosted environments and clears on 2xx", async () => {
     const url = "lazurio-app://env-01.env/.well-known/t3/environment";
     const hostedFetch = makeLazurioHostedFetch(async () => {
@@ -109,5 +113,59 @@ describe("Lazurio clock-skew refusal detection", () => {
     ctor("lazurio-app://env-01.env/ws");
     callbacks?.onOpen();
     expect(getClockSkewRefusals()).toEqual([]);
+  });
+
+  it("routes hosted HTTP 401 clock-skew responses through web runtime layerHttpClient into the refusal store", async () => {
+    const url = "lazurio-app://env-01.env/.well-known/t3/environment";
+    const fetchFn = vi.fn<typeof fetch>(async (input) => {
+      const requestUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (requestUrl === url) {
+        return new Response(
+          JSON.stringify({
+            error: "clock-skew",
+            message: LAZURIO_CLOCK_SKEW_COPY.cs.message,
+            retryLabel: LAZURIO_CLOCK_SKEW_COPY.cs.retryLabel,
+          }),
+          { status: 401, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(null, { status: 204 });
+    });
+
+    vi.resetModules();
+    vi.stubEnv("T3CODE_TELEMETRY_ENABLED", "false");
+    vi.stubEnv("T3CODE_OTEL_SDK_DISABLED", "true");
+    vi.stubEnv("OTEL_SDK_DISABLED", "true");
+    vi.stubGlobal("window", { desktopBridge: undefined, location: undefined });
+    vi.stubGlobal("fetch", fetchFn);
+
+    const [{ HttpClient }, freshRuntimeModule, freshClockSkew] = await Promise.all([
+      import("effect/http"),
+      import("../lib/runtime"),
+      import("./clockSkew"),
+    ]);
+
+    try {
+      freshClockSkew.clearAllClockSkewRefusals();
+      const response = await freshRuntimeModule.runtime.runPromise(HttpClient.get(url));
+      expect(response.status).toBe(401);
+      expect(freshClockSkew.getClockSkewRefusals()).toEqual([
+        {
+          environmentId: "env-01",
+          message: LAZURIO_CLOCK_SKEW_COPY.cs.message,
+          retryLabel: LAZURIO_CLOCK_SKEW_COPY.cs.retryLabel,
+        },
+      ]);
+
+      // A subsequent 2xx through the same runtime HttpClient clears the refusal.
+      fetchFn.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+      const okResponse = await freshRuntimeModule.runtime.runPromise(HttpClient.get(url));
+      expect(okResponse.status).toBe(200);
+      expect(freshClockSkew.getClockSkewRefusals()).toEqual([]);
+    } finally {
+      freshClockSkew.clearAllClockSkewRefusals();
+      await freshRuntimeModule.runtime.dispose();
+    }
   });
 });
