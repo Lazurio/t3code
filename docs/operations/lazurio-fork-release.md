@@ -17,8 +17,9 @@ Co přesně a ve kterých souborech, říká [Overlay](#overlay); podrobnou spec
 Environmentu a párování drží [specifikace overlaye](./lazurio-overlay.md). Služba běží
 v kořeni vlastního hostname (`https://t3code.<vm>.<org>.lazurio.io/`) za TLS reverse proxy
 (interní hostname, jednotky a cesty konfigurace si do samostatné migrace ponechávají své
-identifikátory). Sjednocená desktopová a mobilní aplikace je **Lazurio App**
-(`Lazurio/lazurio-app`). Do UI webového klienta zasahuje slot pro shell Lazuria (viz
+identifikátory). Sjednocená desktopová aplikace je **Lazurio App**
+(`Lazurio/lazurio-app-v2`); její mobilní klient se plánuje v `apps/mobile-nitro` tohoto
+repozitáře a starší zmrazená **Lazurio App (Alpha)** zůstává v `Lazurio/lazurio-app`. Do UI webového klienta zasahuje slot pro shell Lazuria (viz
 [Lazurio shell](#lazurio-shell)), prohlížeč Environmentu v pravém panelu, spravovaná složka
 Lazuria, značka **Lazurio Chat** (vlastní wordmark a schválené ikony Lazuria) a na
 Environmentu světlý vzhled design systému Lazuria (viz [Jméno a vzhled](#jméno-a-vzhled)).
@@ -594,8 +595,9 @@ Jméno a vzhled webového klienta **Lazurio Chat** na Environmentu popisuje
 `/.lazurio/shell.js` (samostatný server) zůstanou elementy nedefinované, šířka
 railu je 0, hlavička sloupce má výšku 0 a klient používá výchozí paletu bez
 shellu. Server na neznámou cestu vrátí `index.html`, takže prohlížeč jen
-zaloguje neúspěšné načtení skriptu. Desktopový a mobilní klient je **Lazurio App**
-(`Lazurio/lazurio-app`) a webový shell nemá.
+zaloguje neúspěšné načtení skriptu. Desktopová **Lazurio App** (`Lazurio/lazurio-app-v2`)
+webový shell nemá; mobilní klient se plánuje v `apps/mobile-nitro` tohoto repozitáře a starší
+zmrazený web-wrapper **Lazurio App (Alpha)** zůstává v `Lazurio/lazurio-app`.
 
 ### Jméno a vzhled
 
@@ -608,7 +610,7 @@ klienta, dokumentace i release artefaktů a nese pouze pravdivou textovou atribu
 neoficiálního forku a MIT licenci.
 
 - **Distribuce (dodatek rozhodnutí 0200 z 2026-12-06).** Distribuce se jmenuje
-  **Lazurio Chat** (webový klient) a **Lazurio App** (desktop a mobil v `Lazurio/lazurio-app`)
+  **Lazurio Chat** (webový klient) a **Lazurio App** (desktop v `Lazurio/lazurio-app-v2`, plánovaný mobil v `apps/mobile-nitro` tohoto repozitáře; zmrazený web-wrapper **Lazurio App (Alpha)** v `Lazurio/lazurio-app`)
   a je neoficiálním forkem ze zdrojového kódu T3 Code podle `TRADEMARK.md` (bez značky,
   wordmarku a ikon T3 Code, s prostou neoficiální atribucí a MIT licencí). Vydání se jmenují
   `Lazurio Chat v<verze>`, stable i preview. Image nese OCI štítky `title` (`Lazurio Chat`),
