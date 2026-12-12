@@ -25,6 +25,7 @@ import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
 import * as LazurioManagedFolder from "../lazurio/managedFolderGuards.ts";
 import * as LazurioActingSenders from "../lazurio/actingSenders.ts";
 import * as LazurioMessageClients from "../lazurio/messageClients.ts";
+import * as LazurioAllowedModels from "../lazurio/allowedModels.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
@@ -156,8 +157,8 @@ const layerCommandOutputHubProvided = CommandOutputHub.layer.pipe(
   Layer.provide(Layer.merge(layerEventSink, ProjectionStore.layer)),
 );
 
-const layerProviderSessionManagerProvided = LazurioManagedFolder.guardTurns(
-  ProviderSessionManager.layer,
+const layerProviderSessionManagerProvided = LazurioAllowedModels.guardModelSessions(
+  LazurioManagedFolder.guardTurns(ProviderSessionManager.layer),
 ).pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -259,7 +260,9 @@ const layerRunFinalizationServiceProvided = RunFinalizationService.layer.pipe(
 // a client's message wraps upstream directly: a turn waits for it, so nothing may run between the
 // commit and the mark.
 const layerOrchestratorProvided = LazurioActingSenders.recordSteps(
-  LazurioManagedFolder.guardCommands(LazurioMessageClients.recordClients(Orchestrator.layer)),
+  LazurioAllowedModels.guardModelCommands(
+    LazurioManagedFolder.guardCommands(LazurioMessageClients.recordClients(Orchestrator.layer)),
+  ),
 ).pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -391,7 +394,9 @@ const layerThreadTitleRegenerationProvided = ThreadTitleRegenerationService.laye
     Layer.mergeAll(
       layerThreadManagementProvided,
       ProjectStore.layer,
-      TextGeneration.layer.pipe(Layer.provide(ProviderInstallationGate.layer)),
+      LazurioAllowedModels.guardModelTextGeneration(TextGeneration.layer).pipe(
+        Layer.provide(ProviderInstallationGate.layer),
+      ),
     ),
   ),
 );

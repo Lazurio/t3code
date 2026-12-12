@@ -2,6 +2,7 @@ import {
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
   defaultInstanceIdForDriver,
+  isModelAllowed,
   type ModelSelection,
   type ProjectId,
   ProviderDriverKind,
@@ -39,6 +40,7 @@ import {
 } from "./providerInstances";
 import { sortModelsForProviderInstance } from "./modelOrdering";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
+import { keepAllowedModelOptions } from "./lazurio/allowedModels";
 
 export const MAX_CUSTOM_MODEL_LENGTH = 256;
 const DEFAULT_TEXT_GENERATION_INSTANCE_ID = ProviderInstanceId.make("codex");
@@ -193,12 +195,16 @@ function getAppModelOptions(
   }
 
   const preferences = readInstanceModelPreferences(settings, defaultInstanceId);
-  return appendUnavailableDynamicModelSelection(
-    applyInstanceModelPreferences(options, preferences),
-    rawModels,
-    provider,
-    selectedModel,
-    preferences.hiddenModels,
+  return keepAllowedModelOptions(
+    settings,
+    defaultInstanceId,
+    appendUnavailableDynamicModelSelection(
+      applyInstanceModelPreferences(options, preferences),
+      rawModels,
+      provider,
+      selectedModel,
+      preferences.hiddenModels,
+    ),
   );
 }
 
@@ -234,12 +240,16 @@ export function getAppModelOptionsForInstance(
   }
 
   const preferences = readInstanceModelPreferences(settings, entry.instanceId);
-  return appendUnavailableDynamicModelSelection(
-    applyInstanceModelPreferences(options, preferences),
-    entry.models,
-    entry.driverKind,
-    selectedModel,
-    preferences.hiddenModels,
+  return keepAllowedModelOptions(
+    settings,
+    entry.instanceId,
+    appendUnavailableDynamicModelSelection(
+      applyInstanceModelPreferences(options, preferences),
+      entry.models,
+      entry.driverKind,
+      selectedModel,
+      preferences.hiddenModels,
+    ),
   );
 }
 
@@ -283,6 +293,10 @@ export function resolveAppModelSelectionForInstance(
     if (
       unavailableSelection &&
       !hiddenModels.includes(unavailableSelection) &&
+      isModelAllowed(settings.allowedModels, {
+        instanceId: entry.instanceId,
+        model: unavailableSelection,
+      }) &&
       resolveSelectableModel(entry.driverKind, selectedModel, entry.models) === null &&
       !isRuntimeModelDefaultAlias(entry.driverKind, unavailableSelection)
     ) {
