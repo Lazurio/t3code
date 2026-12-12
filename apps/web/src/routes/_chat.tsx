@@ -19,8 +19,10 @@ import {
 function ChatRouteLayout() {
   // Render both routes here so draft promotion keeps the same ChatView mounted.
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
-  // Lazurio overlay: Buddy's window has no prompt links.
-  const buddySurface = useBuddySurfaceMode() === true;
+  // Lazurio overlay: Buddy's window has no prompt links. Only a window known not to be Buddy's
+  // reports its thread's Environment to the desktop host, never while that is still loading.
+  const buddySurfaceMode = useBuddySurfaceMode();
+  const buddySurface = buddySurfaceMode === true;
   // Any other project's or missing thread of Buddy's Environment leads to Buddy's thread.
   const toBuddysThread = useLeadsToBuddysThread(
     shownTarget?.kind === "server" && !modalOpen ? shownTarget.threadRef : null,
@@ -28,7 +30,9 @@ function ChatRouteLayout() {
   return (
     <>
       {buddySurface ? null : <LazurioPromptDraft />}
-      {buddySurface ? null : <LazurioDesktopHostActiveEnvironment target={shownTarget} />}
+      {buddySurfaceMode === false ? (
+        <LazurioDesktopHostActiveEnvironment target={shownTarget} />
+      ) : null}
       {shownTarget?.kind === "server" && !modalOpen && !toBuddysThread ? (
         <ThreadLinkPrompt threadRef={shownTarget.threadRef} />
       ) : null}
