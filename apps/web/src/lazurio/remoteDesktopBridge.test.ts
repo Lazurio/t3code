@@ -154,4 +154,31 @@ describe("Lazurio remote-only desktop bridge", () => {
       ),
     ).toBe(false);
   });
+
+  it("accepts the active Environment hooks each on its own and rejects one that is not a function", () => {
+    const reportActiveEnvironment = (_environmentId: string | null) => {};
+    const onOpenEnvironmentRequest = () => () => {};
+    for (const hooks of [
+      {},
+      { reportActiveEnvironment },
+      { onOpenEnvironmentRequest },
+      { reportActiveEnvironment, onOpenEnvironmentRequest },
+    ]) {
+      const host = makeRemoteHost(hooks);
+      expect(getLazurioRemoteDesktopHost({ lazurioDesktopHost: host })).toBe(host);
+      expect(() => createLazurioRemoteDesktopBridge(host)).not.toThrow();
+    }
+
+    for (const hooks of [
+      { reportActiveEnvironment: "env-01" },
+      { onOpenEnvironmentRequest: {} },
+      { reportActiveEnvironment, onOpenEnvironmentRequest: null },
+    ]) {
+      const host = makeRemoteHost(hooks as unknown as Partial<LazurioRemoteDesktopHost>);
+      expect(getLazurioRemoteDesktopHost({ lazurioDesktopHost: host })).toBeUndefined();
+      expect(() => createLazurioRemoteDesktopBridge(host)).toThrow(
+        LAZURIO_REMOTE_DESKTOP_BRIDGE_CONTRACT,
+      );
+    }
+  });
 });
