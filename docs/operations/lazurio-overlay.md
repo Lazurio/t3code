@@ -733,3 +733,22 @@ fork nepožaduje upstreamové `vp run i18n:check` (z nedotčeného upstream
 `AGENTS.md` a vypnutého `.github/workflows/ci.yml`), ale hlídá pokrytí `cs.json`
 a čistotu upstream katalogů přímo v `.github/workflows/lazurio-fork-ci.yml`,
 `apps/web/src/i18n/locales.test.ts` a `scripts/lazurio-release-contract.test.mjs`.
+
+## Povolené modely (`allowedModels`)
+
+Nastavení `allowedModels` (`{ "<instance>": ["<model>", …] }`) určuje přesné
+slugy modelů, které smí instance poskytovatele spustit. Politika ho může uzamknout
+(`t3 policy settings` ho vypisuje bez výchozí hodnoty). Instance, kterou záznam
+nejmenuje, smí jakýkoli model, prázdný seznam nepovolí žádný. Bez klíče se nic
+nemění.
+
+Server odmítne jiný model všude, kde se vybírá nebo spouští. Dělají to
+dekorátory v `apps/server/src/lazurio/allowedModels.ts` nad službami upstreamu:
+orchestrátor (založení vlákna, zpráva včetně modelu, na kterém vlákno už je,
+změna modelu, přepnutí poskytovatele, delegovaná úloha, úprava zprávy ve
+frontě; `runtimeLayer.ts`), otevření session poskytovatele, generování textu
+(`runtimeLayer.ts` a `server.ts`) a zápis výběrů modelu do nastavení (`server.ts`).
+Uložený výběr, který zápis nemění, zůstane uložený a odmítne se teprve při
+použití. Výpis `orchestrator_capabilities` a nabídky webu ukazují jen povolené
+modely. Aliasy (`opus`, `default`) se nepřekládají, seznam musí obsahovat
+slug, který klient posílá.

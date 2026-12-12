@@ -120,6 +120,7 @@ import * as McpGatewayHttp from "./mcp/McpGatewayHttp.ts";
 import * as PreviewAutomationBroker from "./mcp/PreviewAutomationBroker.ts";
 import { withAgentCliRequestNamespace } from "./lazurio/agentCliRequests.ts";
 import * as LazurioManagedFolder from "./lazurio/managedFolderGuards.ts";
+import * as LazurioAllowedModels from "./lazurio/allowedModels.ts";
 import * as LazurioOverlay from "./lazurio/overlay.ts";
 import * as LazurioPeerLinkPolicy from "./lazurio/peerLinkPolicy.ts";
 import * as DeviceService from "./device/DeviceService.ts";
@@ -314,7 +315,7 @@ const layerProviderEventLoggers = Layer.effect(
 
 const layerPtyAdapter = NodePtyAdapter.layer;
 
-const layerServerSettings = ServerSettings.layer.pipe(
+const layerServerSettings = LazurioAllowedModels.guardModelSettings(ServerSettings.layer).pipe(
   Layer.provide(ServerSecretStore.layer),
   Layer.provideMerge(ManagedPolicy.layer),
   Layer.provideMerge(SqlitePersistence.layerConfig),
@@ -504,7 +505,11 @@ const layerGitManager = GitManager.layer.pipe(
   Layer.provideMerge(WorktreeSetupTracker.layer),
   Layer.provideMerge(GitVcsDriver.layer),
   Layer.provideMerge(layerSourceControlProviderRegistry),
-  Layer.provideMerge(TextGeneration.layer.pipe(Layer.provide(layerSourceControlProviderRegistry))),
+  Layer.provideMerge(
+    LazurioAllowedModels.guardModelTextGeneration(TextGeneration.layer).pipe(
+      Layer.provide(layerSourceControlProviderRegistry),
+    ),
+  ),
 );
 
 const layerGit = Layer.empty.pipe(

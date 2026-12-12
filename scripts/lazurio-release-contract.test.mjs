@@ -1071,11 +1071,11 @@ NodeTest.test("the managed Lazurio Folder keeps its seams", async () => {
   // who acted (row 27), which only records what the guards let through.
   NodeAssert.match(
     source.runtime,
-    /const layerOrchestratorProvided = LazurioActingSenders\.recordSteps\(\n\s+LazurioManagedFolder\.guardCommands\(LazurioMessageClients\.recordClients\(Orchestrator\.layer\)\),\n\)\.pipe\(/,
+    /const layerOrchestratorProvided = LazurioActingSenders\.recordSteps\(\n\s+LazurioAllowedModels\.guardModelCommands\(\n\s+LazurioManagedFolder\.guardCommands\(LazurioMessageClients\.recordClients\(Orchestrator\.layer\)\),\n\s+\),\n\)\.pipe\(/,
   );
   NodeAssert.match(
     source.runtime,
-    /const layerProviderSessionManagerProvided = LazurioManagedFolder\.guardTurns\(\s*ProviderSessionManager\.layer,?\s*\)\.pipe\(/,
+    /const layerProviderSessionManagerProvided = LazurioAllowedModels\.guardModelSessions\(\n\s+LazurioManagedFolder\.guardTurns\(ProviderSessionManager\.layer\),\n\)\.pipe\(/,
   );
   NodeAssert.match(
     source.runtime,
@@ -3301,7 +3301,7 @@ NodeTest.test("Buddy's steps carry who took them through their seams", async () 
   );
   NodeAssert.match(
     runtimeLayer,
-    /const layerOrchestratorProvided = LazurioActingSenders\.recordSteps\(\n\s+LazurioManagedFolder\.guardCommands\(LazurioMessageClients\.recordClients\(Orchestrator\.layer\)\),\n\)/,
+    /const layerOrchestratorProvided = LazurioActingSenders\.recordSteps\(\n\s+LazurioAllowedModels\.guardModelCommands\(\n\s+LazurioManagedFolder\.guardCommands\(LazurioMessageClients\.recordClients\(Orchestrator\.layer\)\),\n\s+\),\n\)/,
   );
   // Who acted comes from the session alone: the client surface's, else the MCP client's.
   NodeAssert.match(senders, /const surface = yield\* ClientSurfaceActingSender;/);
@@ -3819,3 +3819,39 @@ NodeTest.test(
     }
   },
 );
+
+// Allowed models per provider instance: one optional setting a managed policy can lock, refused by
+// overlay decorators wherever upstream builds the services that run or store a model choice.
+NodeTest.test("allowed models are enforced where upstream builds its services", async () => {
+  const [runtimeLayer, server, settingsContract, mcp, web] = await Promise.all(
+    [
+      "apps/server/src/orchestration-v2/runtimeLayer.ts",
+      "apps/server/src/server.ts",
+      "packages/contracts/src/settings.ts",
+      "apps/server/src/mcp/OrchestratorMcpService.ts",
+      "apps/web/src/modelSelection.ts",
+    ].map(read),
+  );
+  // The command and session guards are pinned with the managed Folder's seams above.
+  NodeAssert.match(
+    runtimeLayer,
+    /LazurioAllowedModels\.guardModelTextGeneration\(TextGeneration\.layer\)/,
+  );
+  NodeAssert.match(
+    server,
+    /const layerServerSettings = LazurioAllowedModels\.guardModelSettings\(ServerSettings\.layer\)/,
+  );
+  NodeAssert.match(
+    server,
+    /LazurioAllowedModels\.guardModelTextGeneration\(TextGeneration\.layer\)/,
+  );
+  NodeAssert.match(settingsContract, /allowedModels: Schema\.optionalKey\(AllowedModels\),/);
+  NodeAssert.match(mcp, /provider: withAllowedModels\(settings, provider\),/);
+  NodeAssert.equal(web.match(/keepAllowedModelOptions\(/g)?.length, 2);
+  for (const file of [
+    "apps/server/src/mcp/OrchestratorMcpService.ts",
+    "apps/web/src/modelSelection.ts",
+  ]) {
+    NodeAssert.ok(overlayMayChange(file), file);
+  }
+});
