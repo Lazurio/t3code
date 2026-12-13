@@ -26,9 +26,8 @@ const lazurioHostedTransport = hasLazurioHostedTransport(lazurioHost) ? lazurioH
 const layerProvidedConnectionPlatform = (
   lazurioHostedTransport === undefined
     ? ConnectionPlatform.layer
-    : Layer.merge(
-        ConnectionPlatform.layer,
-        layerHostedPlatformConnectionSource(lazurioHostedTransport),
+    : layerHostedPlatformConnectionSource(lazurioHostedTransport).pipe(
+        Layer.provideMerge(ConnectionPlatform.layer),
       )
 ).pipe(Layer.provide(Runtime.layer));
 
