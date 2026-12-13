@@ -3,12 +3,15 @@ import {
   BearerConnectionProfile,
   BearerConnectionRegistration,
   BearerConnectionTarget,
-  type PlatformConnectionRegistration,
+  ConnectionBlockedError,
+  CredentialStore,
 } from "@t3tools/client-runtime/connection";
 import { PlatformConnectionSource } from "@t3tools/client-runtime/platform";
 import { EnvironmentId } from "@t3tools/contracts";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
@@ -115,9 +118,9 @@ export function toHostedPlatformRegistration(
 
 export function mapHostedPlatformRegistrations(
   environments: readonly LazurioHostedEnvironment[],
-): ReadonlyArray<PlatformConnectionRegistration> {
+): ReadonlyArray<BearerConnectionRegistration> {
   const seen = new Set<string>();
-  const registrations: Array<PlatformConnectionRegistration> = [];
+  const registrations: Array<BearerConnectionRegistration> = [];
   for (const environment of environments) {
     if (seen.has(environment.environmentId)) {
       continue;
@@ -134,11 +137,25 @@ export function mapHostedPlatformRegistrations(
 
 function makeHostedPlatformConnectionSource(
   host: Pick<LazurioHostedTransportHost, "getHostedEnvironments" | "onHostedEnvironmentsChange">,
+  current: Map<string, BearerConnectionCredential>,
 ) {
   return PlatformConnectionSource.PlatformConnectionSource.of({
-    registrations: Stream.callback<ReadonlyArray<PlatformConnectionRegistration>>((queue) =>
+    registrations: Stream.callback<ReadonlyArray<BearerConnectionRegistration>>((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
+          const publish = (environments: readonly LazurioHostedEnvironment[]) => {
+            const registrations = mapHostedPlatformRegistrations(environments);
+            current.clear();
+            for (const { target, credential } of registrations) {
+              if (
+                credential._tag === "BearerConnectionCredential" &&
+                credential.token === LAZURIO_HOSTED_PLACEHOLDER_TOKEN
+              ) {
+                current.set(target.connectionId, credential);
+              }
+            }
+            Queue.offerUnsafe(queue, registrations);
+          };
           let closed = false;
           let emittedFromSubscription = false;
           const unsubscribe = host.onHostedEnvironmentsChange((environments) => {
@@ -146,24 +163,25 @@ function makeHostedPlatformConnectionSource(
               return;
             }
             emittedFromSubscription = true;
-            Queue.offerUnsafe(queue, mapHostedPlatformRegistrations(environments));
+            publish(environments);
           });
           void host.getHostedEnvironments().then(
             (environments) => {
               if (closed || emittedFromSubscription) {
                 return;
               }
-              Queue.offerUnsafe(queue, mapHostedPlatformRegistrations(environments));
+              publish(environments);
             },
             () => {
               if (closed || emittedFromSubscription) {
                 return;
               }
-              Queue.offerUnsafe(queue, []);
+              publish([]);
             },
           );
           return () => {
             closed = true;
+            current.clear();
             unsubscribe();
           };
         }),
@@ -175,9 +193,31 @@ function makeHostedPlatformConnectionSource(
 
 export function layerHostedPlatformConnectionSource(
   host: Pick<LazurioHostedTransportHost, "getHostedEnvironments" | "onHostedEnvironmentsChange">,
-): Layer.Layer<PlatformConnectionSource.PlatformConnectionSource> {
-  return Layer.succeed(
-    PlatformConnectionSource.PlatformConnectionSource,
-    makeHostedPlatformConnectionSource(host),
-  );
+) {
+  return Layer.syncContext(() => {
+    // The host's current list is the only source of placeholders. No catalog write, no
+    // persistence, and no authority inferred from a connection id or URL.
+    const current = new Map<string, BearerConnectionCredential>();
+    const credentials = CredentialStore.make({
+      get: (id) => Effect.sync(() => Option.fromUndefinedOr(current.get(id))),
+      put: (id, value) =>
+        Effect.suspend(() =>
+          current.get(id) === value
+            ? Effect.void
+            : Effect.fail(
+                new ConnectionBlockedError({
+                  reason: "configuration",
+                  detail: "No matching hosted registration.",
+                }),
+              ),
+        ),
+      // A removal has already disappeared from the list. A delayed cleanup for an old
+      // registration must not delete its replacement under the same id.
+      remove: () => Effect.void,
+    });
+    const source = makeHostedPlatformConnectionSource(host, current);
+    return Context.make(PlatformConnectionSource.PlatformConnectionSource, source).pipe(
+      Context.add(CredentialStore.ConnectionCredentialStore, credentials),
+    );
+  });
 }
