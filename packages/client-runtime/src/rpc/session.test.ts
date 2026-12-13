@@ -370,6 +370,11 @@ describe("RpcSessionFactory", () => {
         yield* SubscriptionRef.set(active, Option.some(session));
         session.hostedChat?.invalidate();
         expect(yield* check(launchThread, {})).toBe(false);
+        expect(yield* check(launchThread, { initialMessage: ordinary })).toBe(false);
+        expect(yield* check(dispatchCommand, { type: "message.dispatch", ...ordinary })).toBe(
+          false,
+        );
+        expect(yield* check(dispatchCommand, { type: "thread.settle" })).toBe(false);
         expect(yield* check(dispatchCommand, { type: "thread.create" })).toBe(false);
         expect(yield* check(WS_METHODS.attachmentsCreateUploadUrl, {})).toBe(false);
         expect(yield* check(WS_METHODS.assetsPersistChatAttachments, {})).toBe(false);

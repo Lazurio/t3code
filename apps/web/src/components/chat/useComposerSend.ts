@@ -1,4 +1,4 @@
-import * as Schema from "effect/Schema";
+import { wasDeclinedByHostedServer } from "@t3tools/client-runtime/rpc";
 import { isHostedChat } from "../../connection/runtime";
 import { canStartTurn, canSendOn, readHostedSocket } from "../../lazurio/hostedActions";
 import { EnvironmentAuthorizationError } from "@t3tools/contracts";
@@ -181,7 +181,6 @@ import type { useUsageLimitsPanel } from "./useUsageLimitsPanel";
 import type { useWorktreeSetup } from "./useWorktreeSetup";
 import { withPageRecord, withPageReference } from "../../lazurio/buddySurfacePage";
 
-const isServerAuthorizationError = Schema.is(EnvironmentAuthorizationError);
 const ENVIRONMENT_UNAVAILABLE_SEND_TOAST_TRAIL_SIZE = 3;
 
 function readEnvironmentPresentation(environmentId: EnvironmentId) {
@@ -1951,8 +1950,10 @@ export function useComposerSend(input: ComposerSendInput) {
         const error = squashAtomCommandFailure(failure);
         setThreadError(
           threadIdForSend,
-          isHostedChat && isServerAuthorizationError(error)
-            ? m(msg("The server declined this message. Your draft is still here."))
+          isHostedChat && error instanceof EnvironmentAuthorizationError
+            ? wasDeclinedByHostedServer(error)
+              ? m(msg("The server declined this message. Your draft is still here."))
+              : m(msg("This connection has not confirmed permission to send messages."))
             : (thrownErrorMessage(error, m) ?? m(msg("Failed to send message."))),
         );
         if (
@@ -1989,6 +1990,7 @@ export function useComposerSend(input: ComposerSendInput) {
   };
 
   const onSendLatest = useStableCallback(onSend);
+  const latestHostedSocket = useStableCallback(() => readHostedSocket(environmentId));
   const reportDraftChangedBeforeSend = () => {
     if (currentRouteThreadKeyRef.current !== routeThreadKey || !activeThread) return;
     setThreadError(
@@ -2023,9 +2025,7 @@ export function useComposerSend(input: ComposerSendInput) {
       draftReady:
         draftStatus === "ready" &&
         (!isHostedChat ||
-          (sameRoute &&
-            originalSocket !== null &&
-            originalSocket === readHostedSocket(environmentId))),
+          (sameRoute && originalSocket !== null && originalSocket === latestHostedSocket())),
       sameRoute,
     };
   };

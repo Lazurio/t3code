@@ -245,6 +245,13 @@ export function hostedMessageAction(
   return signOut ? "sendSignOut" : "send";
 }
 
+// Local preflight failures have the same schema as a server denial. Keep their UI
+// messages distinct without adding anything to the error on the wire.
+const hostedDenials = new WeakSet<EnvironmentAuthorizationError>();
+export function wasDeclinedByHostedServer(error: unknown): boolean {
+  return isEnvironmentAuthorizationError(error) && hostedDenials.has(error);
+}
+
 function hostedAction(
   tag: EnvironmentUnaryRpcTag,
   input: unknown,
@@ -313,14 +320,18 @@ export const requestInSession = Effect.fn("EnvironmentRpc.request")(function* <
     method: tag,
   });
   // A queued request can outlive the session even when the UI was allowed at click time.
-  const action = hostedAction(tag, input);
+  const action =
+    session.hostedChat || (yield* HostedChatIntent) ? hostedAction(tag, input) : undefined;
   if (!action) return yield* method(input).pipe(Effect.ensuring(completeObservation));
   return yield* checkHostedAction(session, action).pipe(
     Effect.andThen(() =>
       method(input).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
-            if (isEnvironmentAuthorizationError(error)) session.hostedChat?.invalidate();
+            if (session.hostedChat && isEnvironmentAuthorizationError(error)) {
+              hostedDenials.add(error);
+              session.hostedChat.invalidate();
+            }
           }),
         ),
       ),
