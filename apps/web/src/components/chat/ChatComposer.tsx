@@ -1,3 +1,6 @@
+import { hostedMessageAction } from "@t3tools/client-runtime/rpc";
+import { isHostedChat } from "../../connection/runtime";
+import { useHostedActions } from "../../lazurio/hostedActions";
 import { copySnapshot } from "./copySnapshot";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
@@ -421,6 +424,7 @@ export interface ChatComposerProps {
   composerDraftTarget: ScopedThreadRef | DraftId;
   environmentId: EnvironmentId;
   canOperateThread: boolean;
+  launchesThread?: boolean;
   attachmentUploadsCapabilityKnown: boolean;
   supportsAttachmentUploads: boolean;
   supportsQuestionAttachments: boolean;
@@ -580,6 +584,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerDraftTarget,
     environmentId,
     canOperateThread,
+    launchesThread = false,
     attachmentUploadsCapabilityKnown,
     supportsAttachmentUploads,
     supportsQuestionAttachments,
@@ -973,7 +978,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts or releases server attachment uploads as upload capability, limits and draft attachments change
   useEffect(() => {
-    if (!attachmentUploadsCapabilityKnown) {
+    // A hosted upload starts only from the send gesture, never when a draft is restored.
+    if (isHostedChat || !attachmentUploadsCapabilityKnown) {
       return;
     }
     if (!supportsAttachmentUploads) {
@@ -1099,8 +1105,24 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     selectedModel,
     m,
   );
+  const hostedActions = useHostedActions(environmentId);
+  const attachmentCount = composerImages.length + composerFiles.length;
+  const maySendHosted =
+    isHostedChat &&
+    !isEditingQueuedMessage &&
+    !activePendingProgress &&
+    multipleModelSelections === null &&
+    pendingApprovals.length === 0 &&
+    hostedActions?.[hostedMessageAction(launchesThread, prompt, attachmentCount)] === true &&
+    (attachmentCount === 0 ||
+      (supportsAttachmentUploads ? hostedActions.upload : hostedActions.persist));
   const sendDisabledReason =
     externalSendDisabledReason ??
+    (isHostedChat && !maySendHosted
+      ? hostedActions === undefined
+        ? gt`This connection has not confirmed permission to send messages.`
+        : gt`This connection does not allow this message.`
+      : null) ??
     (multipleModelSelections?.length === 0 ? gt`Select at least one model.` : null) ??
     (activePendingProgress
       ? attachmentBlockReason

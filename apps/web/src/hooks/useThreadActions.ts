@@ -63,6 +63,8 @@ import { useClientSettings } from "./useSettings";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { showThreadUndoNotice } from "./showThreadUndoNotice";
 import { useAtomCommand } from "../state/use-atom-command";
+import { isHostedChat } from "../connection/runtime";
+import { readHostedSocket } from "../lazurio/hostedActions";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 
@@ -314,7 +316,9 @@ export function useThreadActions() {
   const settleThreadMutation = useOrchestrationCommand(
     threadEnvironment.settle,
     { reportFailure: false },
-    threadTriagePermitted,
+    isHostedChat
+      ? (id) => readHostedSocket(id)?.hostedChat?.read()?.settle === true
+      : threadTriagePermitted,
   );
   const unsettleThreadMutation = useOrchestrationCommand(
     threadEnvironment.unsettle,

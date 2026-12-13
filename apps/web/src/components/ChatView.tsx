@@ -1,3 +1,4 @@
+import { isHostedChat } from "../connection/runtime";
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
@@ -4225,8 +4226,12 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 canResume={canResume && missingWorkspace === null}
                                 isRevertingCheckpoint={isRevertingCheckpoint}
+                                launchesThread={
+                                  isLocalDraftThread ||
+                                  (sendEnvMode === "worktree" && !activeThread?.worktreePath)
+                                }
                                 sendDisabledReason={
-                                  !canOperateThread
+                                  !isHostedChat && !canOperateThread
                                     ? gt`This connection cannot change threads.`
                                     : ((missingWorkspace && !queuedRunEdit.isEditing
                                         ? gt`Workspace folder missing`

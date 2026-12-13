@@ -60,6 +60,7 @@ export interface RpcSession {
   readonly hostedChat?: {
     readonly read: () => HostedChatActions | undefined;
     readonly invalidate: () => void;
+    readonly subscribe: (listener: () => void) => () => void;
   };
   readonly client: WsRpcProtocolClient;
   readonly initialConfig: Effect.Effect<ServerConfig, ConnectionAttemptError>;
@@ -236,9 +237,18 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     const registration = options.hostedRegistration?.(connection);
     let active = registration != null;
     let actions: HostedChatActions | undefined;
+    const listeners = new Set<() => void>();
+    const subscribe = (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    };
     const invalidate = () => {
+      if (!active) return;
       active = false;
       actions = undefined;
+      for (const listener of listeners) listener();
     };
     const read = () => {
       if (active && !registration?.()) invalidate();
@@ -605,7 +615,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     );
 
     return {
-      ...(registration === undefined ? {} : { hostedChat: { read, invalidate } }),
+      ...(registration === undefined ? {} : { hostedChat: { read, invalidate, subscribe } }),
       client: protocolClient,
       initialConfig,
       subscribeServerConfig,

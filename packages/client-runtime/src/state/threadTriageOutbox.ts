@@ -67,6 +67,7 @@ const sameEntries = (a: PendingThreadTriages, b: PendingThreadTriages) =>
  * device, shown at once, and sent when the environment's shell is synchronized again.
  */
 export function createThreadTriageOutbox<R, E, SendError, RE>(input: {
+  readonly hosted?: boolean;
   readonly runtime: Atom.AtomRuntime<SecureRandom.SecureRandom | R, E>;
   readonly sourceSnapshotAtom: (
     environmentId: EnvironmentId,
@@ -85,6 +86,9 @@ export function createThreadTriageOutbox<R, E, SendError, RE>(input: {
   ) => Effect.Effect<unknown, SendError>;
   readonly readFamily: AtomCommand<Target<{ threadId: ThreadId }>, OrchestrationV2ThreadFamily, RE>;
 }) {
+  // A persisted settle has no socket owner. Keep it intact and invisible, even
+  // when polling a fresh shell with the very same environment and thread ids.
+  const held = (entry: PendingThreadTriage) => input.hosted && entry.action.type === "settle";
   const entriesAtom = Atom.make<PendingThreadTriages>([]).pipe(Atom.keepAlive);
   // Storage is shared with other tabs, so memory takes each result in the order storage gave it.
   const order = Semaphore.makeUnsafe(1);
@@ -98,8 +102,9 @@ export function createThreadTriageOutbox<R, E, SendError, RE>(input: {
     return yield* store.update(change).pipe(
       Effect.tap((entries) =>
         Effect.sync(() => {
-          if (!sameEntries(registry.get(entriesAtom), entries)) {
-            registry.set(entriesAtom, entries);
+          const visible = input.hosted ? entries.filter((entry) => !held(entry)) : entries;
+          if (!sameEntries(registry.get(entriesAtom), visible)) {
+            registry.set(entriesAtom, visible);
           }
         }),
       ),
@@ -132,7 +137,7 @@ export function createThreadTriageOutbox<R, E, SendError, RE>(input: {
     environmentId: EnvironmentId,
   ) {
     for (const entry of yield* read(registry)) {
-      if (entry.environmentId !== environmentId) continue;
+      if (entry.environmentId !== environmentId || held(entry)) continue;
       const find = (rows: OrchestrationV2ThreadFamily | null) =>
         rows?.threads.find((candidate) => candidate.id === entry.threadId);
       const shell = () => registry.get(input.sourceSnapshotAtom(environmentId));
@@ -305,7 +310,8 @@ export function createThreadTriageOutbox<R, E, SendError, RE>(input: {
               (entry) =>
                 entry.environmentId !== environmentId ||
                 entry.threadId !== threadId ||
-                entry.action.type !== cancels,
+                entry.action.type !== cancels ||
+                held(entry),
             );
             removed = kept.length !== stored.length;
             return removed ? kept : stored;

@@ -1,5 +1,6 @@
 import {
   DEFAULT_SERVER_SETTINGS,
+  ORCHESTRATION_V2_WS_METHODS,
   EnvironmentId,
   ServerConfig,
   type ServerConfig as ServerConfigType,
@@ -33,6 +34,13 @@ import {
 } from "../connection/model.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import * as Persistence from "../platform/persistence.ts";
+import {
+  HostedChatIntent,
+  EnvironmentRpcRequestObserver,
+  requestInSession,
+  type EnvironmentUnaryRpcTag,
+  type EnvironmentRpcInput,
+} from "./client.ts";
 import * as RpcSession from "./session.ts";
 import { makeEnvironmentServerConfigState } from "../state/server.ts";
 import { applyServerConfigProjection } from "../state/serverConfigProjection.ts";
@@ -277,6 +285,131 @@ const publishConfigEvents = Effect.fn("TestRpcSessionFactory.publishConfigEvents
 });
 
 describe("RpcSessionFactory", () => {
+  const actions = {
+    create: true,
+    launch: true,
+    launchMessage: true,
+    launchSignOut: false,
+    send: true,
+    sendSignOut: false,
+    settle: false,
+    upload: true,
+    persist: true,
+    deleteAttachment: false,
+  };
+  it.effect(
+    "checks the action and payload after observation, before sending on the captured socket",
+    () =>
+      Effect.gen(function* () {
+        const { factory, sockets } = yield* makeFactory({ hostedRegistration: () => () => true });
+        const original = yield* factory.connect(PREPARED);
+        const socket = yield* awaitSocket(sockets);
+        socket.open();
+        yield* publishConfigEvents(socket, [
+          { version: 1, type: "snapshot", config: SERVER_CONFIG, hostedChatActions: actions },
+        ]);
+        yield* original.ready;
+        let calls = 0;
+        const counted = () =>
+          Effect.sync(() => {
+            calls++;
+            return { sequence: calls };
+          });
+        const { dispatchCommand, launchThread } = ORCHESTRATION_V2_WS_METHODS;
+        const session: RpcSession.RpcSession = {
+          ...original,
+          client: {
+            ...original.client,
+            [dispatchCommand]: counted,
+            [launchThread]: counted,
+            [WS_METHODS.attachmentsCreateUploadUrl]: counted,
+            [WS_METHODS.attachmentsDelete]: counted,
+            [WS_METHODS.assetsPersistChatAttachments]: counted,
+          } as unknown as RpcSession.RpcSession["client"],
+        };
+        const active = yield* SubscriptionRef.make(Option.some(session));
+        const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
+          target: TARGET,
+          state: yield* SubscriptionRef.make(AVAILABLE_CONNECTION_STATE),
+          session: active,
+          prepared: yield* SubscriptionRef.make(Option.some(PREPARED)),
+          connect: Effect.void,
+          disconnect: Effect.void,
+          retryNow: Effect.void,
+        });
+        const check = <T extends EnvironmentUnaryRpcTag>(tag: T, payload: unknown, swap = false) =>
+          requestInSession(session, tag, payload as EnvironmentRpcInput<T>).pipe(
+            Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+            Effect.provideService(HostedChatIntent, session),
+            Effect.provideService(EnvironmentRpcRequestObserver, {
+              observe: () =>
+                (swap
+                  ? SubscriptionRef.set(active, Option.some({ ...session }))
+                  : Effect.void
+                ).pipe(Effect.as(Effect.void)),
+            }),
+            Effect.isSuccess,
+          );
+        const logout = { text: " /LOGOUT ", attachments: [] };
+        const ordinary = { ...logout, attachments: [{}] };
+        expect(yield* check(dispatchCommand, { type: "thread.create" })).toBe(true);
+        expect(yield* check(launchThread, {})).toBe(true);
+        expect(yield* check(launchThread, { initialMessage: logout })).toBe(false);
+        expect(yield* check(launchThread, { initialMessage: ordinary })).toBe(true);
+        expect(yield* check(dispatchCommand, { type: "message.dispatch", ...logout })).toBe(false);
+        expect(yield* check(dispatchCommand, { type: "message.dispatch", ...ordinary })).toBe(true);
+        expect(yield* check(dispatchCommand, { type: "thread.settle" })).toBe(false);
+        expect(yield* check(WS_METHODS.attachmentsCreateUploadUrl, {})).toBe(true);
+        expect(yield* check(WS_METHODS.assetsPersistChatAttachments, {})).toBe(true);
+        expect(yield* check(WS_METHODS.attachmentsDelete, {})).toBe(false);
+        expect(calls).toBe(6);
+        expect(yield* check(launchThread, { initialMessage: ordinary }, true)).toBe(false);
+        expect(yield* check(dispatchCommand, { type: "message.dispatch", ...ordinary })).toBe(
+          false,
+        );
+        yield* SubscriptionRef.set(active, Option.some(session));
+        session.hostedChat?.invalidate();
+        expect(yield* check(launchThread, {})).toBe(false);
+        expect(yield* check(dispatchCommand, { type: "thread.create" })).toBe(false);
+        expect(yield* check(WS_METHODS.attachmentsCreateUploadUrl, {})).toBe(false);
+        expect(yield* check(WS_METHODS.assetsPersistChatAttachments, {})).toBe(false);
+        expect(calls).toBe(6);
+      }),
+  );
+
+  it.effect("never upgrades a missing first decision or moves it between overlapping sockets", () =>
+    Effect.gen(function* () {
+      const { factory, sockets } = yield* makeFactory({ hostedRegistration: () => () => true });
+      const one = yield* factory.connect(PREPARED);
+      const first = yield* awaitSocket(sockets);
+      first.open();
+      yield* completeInitialConfig(first);
+      yield* one.ready;
+      const two = yield* factory.connect(PREPARED);
+      const second = yield* awaitSocket(sockets, 1);
+      second.open();
+      const event = {
+        version: 1 as const,
+        type: "snapshot" as const,
+        config: SERVER_CONFIG,
+        hostedChatActions: actions,
+      };
+      yield* publishConfigEvents(second, [event]);
+      yield* two.ready;
+      const next = yield* one
+        .subscribeServerConfig()
+        .pipe(Stream.drop(1), Stream.runHead, Effect.forkChild);
+      yield* TestClock.adjust(0);
+      yield* publishConfigEvents(first, [event]);
+      expect(Option.getOrThrow(yield* Fiber.join(next))).not.toHaveProperty("hostedChatActions");
+      expect(one.hostedChat?.read()).toBeUndefined();
+      expect(two.hostedChat?.read()).toEqual(actions);
+      for (const socket of [first, second]) {
+        expect(socket.sent.map((frame) => decodeJson(frame)).filter(isRpcRequest)).toHaveLength(1);
+      }
+    }),
+  );
+
   it.effect.each(["snapshot", "compactSnapshot"] as const)(
     "isolates the first hosted %s on one socket before replay and secondary subscriptions",
     (type) =>
@@ -290,18 +423,6 @@ describe("RpcSessionFactory", () => {
         socket.open();
         const first = yield* awaitRequest(socket);
         expect(first.payload).toMatchObject({ hostedChatActions: true });
-        const actions = {
-          create: true,
-          launch: true,
-          launchMessage: true,
-          launchSignOut: false,
-          send: true,
-          sendSignOut: false,
-          settle: false,
-          upload: true,
-          persist: true,
-          deleteAttachment: false,
-        };
         const event = {
           version: 1 as const,
           type,
@@ -315,7 +436,9 @@ describe("RpcSessionFactory", () => {
           .subscribeServerConfig({ hostedChatActions: true })
           .pipe(Stream.runHead);
         expect(Option.getOrThrow(replay)).not.toHaveProperty("hostedChatActions");
-        expect(socket.sent.map(decodeJson).filter(isRpcRequest)).toHaveLength(1);
+        expect(socket.sent.map((message) => decodeJson(message)).filter(isRpcRequest)).toHaveLength(
+          1,
+        );
         const other = yield* session
           .subscribeServerConfig({ environmentThemes: true, hostedChatActions: true })
           .pipe(Stream.runHead, Effect.forkChild);
@@ -329,7 +452,9 @@ describe("RpcSessionFactory", () => {
           }),
         );
         expect(Option.getOrThrow(yield* Fiber.join(other))).not.toHaveProperty("hostedChatActions");
-        expect(socket.sent.map(decodeJson).filter(isRpcRequest)).toHaveLength(2);
+        expect(socket.sent.map((message) => decodeJson(message)).filter(isRpcRequest)).toHaveLength(
+          2,
+        );
         registered = false;
         expect(session.hostedChat?.read()).toBeUndefined();
         registered = true;

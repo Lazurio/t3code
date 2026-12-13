@@ -1,3 +1,7 @@
+import { HostedChatIntent, type RpcSession } from "@t3tools/client-runtime/rpc";
+import type { AtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { isHostedChat } from "../connection/runtime";
+import { readHostedSocket } from "../lazurio/hostedActions";
 import { msg, type Msg } from "gt-react";
 import {
   AuthOrchestrationOperateScope,
@@ -53,6 +57,7 @@ export const useAttachmentUploadStore = create<AttachmentUploadStore>(() => ({
 }));
 
 interface UploadJob {
+  readonly owner?: RpcSession;
   readonly image: ComposerImageAttachment | ComposerFileAttachment;
   readonly environmentId: EnvironmentId;
   /** Original owner; completion resolves the current owner because uploads can outlive draft moves. */
@@ -133,11 +138,33 @@ function stampDraftFileUpload(job: DraftFileOwner, attachmentId: string): void {
     .setFileUpload(draftTarget, job.image.id, job.environmentId, attachmentId);
 }
 
+// Only this socket can release its own freshly minted handles. A restored id alone
+// cannot trigger a delete, and a detached job cannot acquire a replacement socket.
+const minted = new WeakMap<RpcSession, Set<string>>();
+
+function bound<W, A, E>(
+  command: AtomCommand<W, A, E>,
+  owner: RpcSession | undefined,
+): AtomCommand<W, A, E> {
+  if (!owner) return command;
+  return {
+    label: command.label,
+    run: (registry, input) =>
+      command.run(registry, input).pipe(Effect.provideService(HostedChatIntent, owner)),
+  };
+}
+
 function deletePendingUpload(environmentId: EnvironmentId, attachmentId: string): void {
-  if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
+  const owner = readHostedSocket(environmentId) ?? undefined;
+  if (
+    isHostedChat
+      ? !owner?.hostedChat?.read()?.deleteAttachment || !minted.get(owner)?.delete(attachmentId)
+      : !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
+  )
+    return;
   deletePendingAttachmentUpload({
     registry: appAtomRegistry,
-    remove: attachmentEnvironment.remove,
+    remove: bound(attachmentEnvironment.remove, owner),
     environmentId,
     attachmentId,
   });
@@ -182,8 +209,12 @@ function uploadBytes(input: {
   });
 }
 
-const canOperate = (environmentId: EnvironmentId) =>
-  readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+const canOperate = (environmentId: EnvironmentId, owner?: RpcSession) =>
+  isHostedChat
+    ? !!owner &&
+      owner === readHostedSocket(environmentId) &&
+      owner.hostedChat?.read()?.upload === true
+    : readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
 
 const uploadFailureReason = (reasonMessage: string) => ({
   reason: m(reasonMessage),
@@ -205,7 +236,7 @@ const failUpload = (job: UploadJob, reasonMessage: string | Msg, attachmentId?: 
 
 /** Uploads one composer attachment, writing the state its composer shows as it goes. */
 const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: UploadJob) {
-  if (!canOperate(job.environmentId)) {
+  if (!canOperate(job.environmentId, job.owner)) {
     return yield* failUpload(job, msg("This connection cannot upload attachments."));
   }
   if (job.persistedAttachmentId) {
@@ -262,7 +293,7 @@ const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: Uploa
   if (!mimeType) return yield* failUpload(job, msg("Unsupported image type"));
   const file = job.image.file;
   if (!file) return yield* failUpload(job, msg("Original file is no longer available"));
-  if (!canOperate(job.environmentId)) {
+  if (!canOperate(job.environmentId, job.owner)) {
     return yield* failUpload(job, msg("This connection cannot upload attachments."));
   }
 
@@ -270,8 +301,8 @@ const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: Uploa
   let transportFailed = false;
   const result = yield* runAttachmentUploadCycle({
     registry: appAtomRegistry,
-    createUploadUrl: attachmentEnvironment.createUploadUrl,
-    remove: attachmentEnvironment.remove,
+    createUploadUrl: bound(attachmentEnvironment.createUploadUrl, job.owner),
+    remove: bound(attachmentEnvironment.remove, job.owner),
     environmentId: job.environmentId,
     upload: {
       ...(job.image.type === "file" ? { type: "file" as const } : {}),
@@ -280,14 +311,16 @@ const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: Uploa
       sizeBytes: file.size,
     },
     resolveUploadUrl: (relativeUrl) => {
-      if (!canOperate(job.environmentId)) return null;
+      if (!canOperate(job.environmentId, job.owner)) return null;
       const connection = readPreparedConnection(job.environmentId);
       return connection ? resolveAssetUrl(connection.httpBaseUrl, relativeUrl) : null;
     },
     transport: (url) =>
       Effect.tryPromise({
-        try: (signal) =>
-          uploadBytes({
+        try: (signal) => {
+          if (!canOperate(job.environmentId, job.owner))
+            return Promise.reject(new Error(m(msg("This connection cannot upload attachments."))));
+          return uploadBytes({
             url,
             file,
             mimeType,
@@ -306,10 +339,18 @@ const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: Uploa
                 ...(job.previous ? { previous: job.previous } : {}),
               });
             },
-          }),
+          });
+        },
         catch: attachmentUploadError,
       }),
   });
+  if (job.owner && result.attachmentId) {
+    if (!canOperate(job.environmentId, job.owner))
+      return yield* failUpload(job, msg("This connection cannot upload attachments."));
+    const ids = minted.get(job.owner) ?? new Set<string>();
+    ids.add(result.attachmentId);
+    minted.set(job.owner, ids);
+  }
   if (result.status === "uploaded") {
     setUploadState(job.image.id, {
       status: "ready",
@@ -327,7 +368,7 @@ const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: Uploa
     result.step === "mint"
       ? msg("Upload could not start")
       : result.step === "resolve-url"
-        ? canOperate(job.environmentId)
+        ? canOperate(job.environmentId, job.owner)
           ? msg("Not connected")
           : msg("This connection cannot upload attachments.")
         : result.error instanceof Error
@@ -336,7 +377,7 @@ const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: Uploa
     result.attachmentId ?? undefined,
   ).pipe(
     Effect.tapError(() =>
-      transportFailed
+      transportFailed && !isHostedChat
         ? Effect.sync(() => {
             void runAtomCommand(
               appAtomRegistry,
@@ -372,12 +413,13 @@ function awaitHeldUpload(imageId: string): Effect.Effect<void> {
 }
 
 export function startAttachmentUpload(input: {
+  readonly owner?: RpcSession;
   readonly environmentId: EnvironmentId;
   readonly image: ComposerImageAttachment | ComposerFileAttachment;
   readonly draftTarget?: ComposerThreadTarget;
   readonly force?: boolean;
 }): void {
-  if (!canOperate(input.environmentId)) return;
+  if (!canOperate(input.environmentId, input.owner)) return;
   const existingHold = heldUploads.get(input.image.id);
   if (existingHold?.job.environmentId === input.environmentId) {
     return;
@@ -386,6 +428,8 @@ export function startAttachmentUpload(input: {
   const existing = readAttachmentUpload(input.image.id);
   if (
     !input.force &&
+    (!input.owner ||
+      (existing?.status === "ready" && minted.get(input.owner)?.has(existing.attachmentId))) &&
     existing?.status === "ready" &&
     existing.environmentId === input.environmentId
   ) {
@@ -417,11 +461,13 @@ export function startAttachmentUpload(input: {
   }
   const previous = existing?.status === "ready" ? existing : existing?.previous;
   const job: UploadJob = {
+    ...(input.owner ? { owner: input.owner } : {}),
     image: input.image,
     environmentId: input.environmentId,
     ...(input.draftTarget !== undefined ? { draftTarget: input.draftTarget } : {}),
     ...(previous ? { previous } : {}),
-    ...(!input.force &&
+    ...(!isHostedChat &&
+    !input.force &&
     input.image.type === "file" &&
     input.image.uploadEnvironmentId === input.environmentId &&
     input.image.uploadedAttachmentId
@@ -447,7 +493,7 @@ export function startAttachmentUpload(input: {
     const connected = isConnected();
     const reconnected = connected && !wasConnected;
     wasConnected = connected;
-    if (!reconnected) return;
+    if (!reconnected || isHostedChat) return;
     // HTTP failures can follow reconnection; await the attempt and retry only if this job still owns the file.
     Effect.runFork(
       awaitHeldUpload(input.image.id).pipe(
@@ -532,11 +578,13 @@ export function releasePersistedAttachmentUpload(input: {
 }
 
 export function retryAttachmentUpload(input: {
+  readonly owner?: RpcSession;
   readonly environmentId: EnvironmentId;
   readonly image: ComposerImageAttachment | ComposerFileAttachment;
   readonly draftTarget?: ComposerThreadTarget;
 }): void {
-  if (!canOperate(input.environmentId)) return;
+  const owner = input.owner ?? readHostedSocket(input.environmentId) ?? undefined;
+  if (!canOperate(input.environmentId, owner)) return;
   const previous = readAttachmentUpload(input.image.id);
   const held = heldUploads.get(input.image.id);
   cancelAttachmentUpload(input.image.id);
@@ -550,7 +598,7 @@ export function retryAttachmentUpload(input: {
   } else {
     clearUploadState(input.image.id);
   }
-  startAttachmentUpload(input);
+  startAttachmentUpload({ ...input, ...(owner ? { owner } : {}) });
 }
 
 /** Verifies uploads before stash restore; pending uploads expire after 24 hours. */
@@ -581,6 +629,7 @@ export async function refreshExpiredAttachmentUploads(input: {
   readonly images: ReadonlyArray<ComposerImageAttachment | ComposerFileAttachment>;
   readonly draftTarget?: ComposerThreadTarget;
 }): Promise<void> {
+  if (isHostedChat) return awaitAttachmentUploads(input.images.map((image) => image.id));
   const canVerify = readEnvironmentScope(input.environmentId, AuthOrchestrationReadScope);
   await Promise.all(
     input.images.map(async (image) => {
@@ -647,6 +696,11 @@ export function getUploadedAttachments(input: {
     const upload = readAttachmentUpload(image.id);
     if (upload?.status !== "ready" || upload.environmentId !== input.environmentId) {
       return null;
+    }
+    if (isHostedChat) {
+      const owner = readHostedSocket(input.environmentId);
+      if (!owner?.hostedChat?.read()?.upload || !minted.get(owner)?.has(upload.attachmentId))
+        return null;
     }
     attachments.push({
       type: image.type,

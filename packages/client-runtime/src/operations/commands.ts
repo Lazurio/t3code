@@ -45,6 +45,9 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import {
   currentSession,
+  checkHostedAction,
+  HostedChatIntent,
+  hostedMessageAction,
   EnvironmentRpcUnavailableError,
   getInitialServerConfig,
   isLostTransportCause,
@@ -827,6 +830,18 @@ const MANUAL_CONTINUATION_FALLBACK_TEXT = "Continue where you left off.";
 export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(function* (
   input: StartThreadTurnInput,
 ) {
+  const intent = yield* HostedChatIntent;
+  if (intent) {
+    yield* checkHostedAction(
+      intent,
+      hostedMessageAction(
+        input.bootstrap?.createThread !== undefined ||
+          input.bootstrap?.prepareWorktree !== undefined,
+        input.message.text,
+        input.message.attachments.length,
+      ),
+    );
+  }
   const commandId = yield* allocateCommandId(input);
   const attachments = yield* persistAttachments(
     input.threadId,
@@ -838,7 +853,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
     input.message.attachments,
     attachments,
   );
-  const resend = input.resendAfterSocketLoss ?? true;
+  const resend = !intent && (input.resendAfterSocketLoss ?? true);
   const maxResends = input.resendUntilAnswered ? Infinity : undefined;
   const bootstrap = input.bootstrap?.createThread;
   const prepareWorktree = input.bootstrap?.prepareWorktree;
