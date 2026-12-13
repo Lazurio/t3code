@@ -277,6 +277,70 @@ const publishConfigEvents = Effect.fn("TestRpcSessionFactory.publishConfigEvents
 });
 
 describe("RpcSessionFactory", () => {
+  for (const type of ["snapshot", "compactSnapshot"] as const) {
+    it.effect(
+      `isolates the first hosted ${type} on one socket before replay and secondary subscriptions`,
+      () =>
+        Effect.gen(function* () {
+          let registered = true;
+          const { factory, sockets } = yield* makeFactory({
+            hostedRegistration: () => () => registered,
+          });
+          const session = yield* factory.connect(PREPARED);
+          const socket = yield* awaitSocket(sockets);
+          socket.open();
+          const first = yield* awaitRequest(socket);
+          expect(first.payload).toMatchObject({ hostedChatActions: true });
+          const actions = {
+            create: true,
+            launch: true,
+            launchMessage: true,
+            launchSignOut: false,
+            send: true,
+            sendSignOut: false,
+            settle: false,
+            upload: true,
+            persist: true,
+            deleteAttachment: false,
+          };
+          const event = {
+            version: 1 as const,
+            type,
+            config: SERVER_CONFIG,
+            hostedChatActions: actions,
+          };
+          yield* publishConfigEvents(socket, [event]);
+          expect(yield* session.initialConfig).not.toHaveProperty("hostedChatActions");
+          expect(session.hostedChat?.read()).toEqual(actions);
+          const replay = yield* session
+            .subscribeServerConfig({ hostedChatActions: true })
+            .pipe(Stream.runHead);
+          expect(Option.getOrThrow(replay)).not.toHaveProperty("hostedChatActions");
+          expect(socket.sent.map(decodeJson).filter(isRpcRequest)).toHaveLength(1);
+          const other = yield* session
+            .subscribeServerConfig({ environmentThemes: true, hostedChatActions: true })
+            .pipe(Stream.runHead, Effect.forkChild);
+          const second = yield* awaitRequest(socket, 1);
+          expect(second.payload).not.toHaveProperty("hostedChatActions");
+          socket.serverMessage(
+            encodeJson({
+              _tag: "Chunk",
+              requestId: second.id,
+              values: [encodeServerConfigStreamEvent(event)],
+            }),
+          );
+          expect(Option.getOrThrow(yield* Fiber.join(other))).not.toHaveProperty(
+            "hostedChatActions",
+          );
+          expect(socket.sent.map(decodeJson).filter(isRpcRequest)).toHaveLength(2);
+          registered = false;
+          expect(session.hostedChat?.read()).toBeUndefined();
+          registered = true;
+          expect(session.hostedChat?.read()).toBeUndefined();
+        }),
+    );
+  }
+
   it.effect.each([
     { established: false, closedWith: { _tag: "ConnectionBlockedError", reason: "unsupported" } },
     {

@@ -10,7 +10,10 @@ import * as Layer from "effect/Layer";
 import { Atom } from "effect/reactivity";
 
 import { isGuestPage } from "../guestPage";
-import { layerHostedPlatformConnectionSource } from "../lazurio/hostedEnvironments";
+import {
+  layerHostedPlatformConnectionSource,
+  makeHostedRegistrations,
+} from "../lazurio/hostedEnvironments";
 import {
   getLazurioRemoteDesktopHost,
   hasLazurioHostedTransport,
@@ -23,10 +26,12 @@ import * as ConnectionPlatform from "./platform";
 const lazurioHost = getLazurioRemoteDesktopHost();
 const lazurioHostedTransport = hasLazurioHostedTransport(lazurioHost) ? lazurioHost : undefined;
 
+export const isHostedChat = lazurioHostedTransport !== undefined;
+const hostedRegistrations = makeHostedRegistrations();
 const layerProvidedConnectionPlatform = (
   lazurioHostedTransport === undefined
     ? ConnectionPlatform.layer
-    : layerHostedPlatformConnectionSource(lazurioHostedTransport).pipe(
+    : layerHostedPlatformConnectionSource(lazurioHostedTransport, hostedRegistrations).pipe(
         Layer.provideMerge(ConnectionPlatform.layer),
       )
 ).pipe(Layer.provide(Runtime.layer));
@@ -54,7 +59,9 @@ const layerProvidedClientConnection = layerSnapshotLoader.pipe(
       hostPressure: true,
       usageLimitsCommand: true,
       modelCapabilityProfiles: true,
-      ...(lazurioHostedTransport === undefined ? {} : { directWebSocketHeaders: true }),
+      ...(lazurioHostedTransport === undefined
+        ? {}
+        : { directWebSocketHeaders: true, hostedRegistration: hostedRegistrations.bind }),
     }),
   ),
   Layer.provideMerge(

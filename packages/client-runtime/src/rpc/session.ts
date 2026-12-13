@@ -1,6 +1,7 @@
 import { msg } from "gt-i18n";
 import { translatableDetail } from "../errors/translatable.ts";
 import {
+  type HostedChatActions,
   type ServerConfig,
   type ServerConfigStreamEvent,
   WsSubscribeServerConfigRpc,
@@ -54,7 +55,12 @@ import { recordServerClock } from "../clock.ts";
 
 const SOCKET_OPEN_TIMEOUT = "15 seconds";
 
+// This handle belongs to a single socket. It is never part of a projection or a cache key.
 export interface RpcSession {
+  readonly hostedChat?: {
+    readonly read: () => HostedChatActions | undefined;
+    readonly invalidate: () => void;
+  };
   readonly client: WsRpcProtocolClient;
   readonly initialConfig: Effect.Effect<ServerConfig, ConnectionAttemptError>;
   readonly subscribeServerConfig: (
@@ -70,6 +76,7 @@ export interface RpcSession {
 }
 
 export interface RpcSessionOptions {
+  readonly hostedRegistration?: (connection: PreparedConnection) => (() => boolean) | null;
   readonly omitKeybindings?: boolean;
   readonly environmentThemes?: boolean;
   readonly usageLimitSources?: boolean;
@@ -149,6 +156,12 @@ function serverConfigReplayEvents(
   ];
 }
 
+function withoutActions(event: ServerConfigStreamEvent): ServerConfigStreamEvent {
+  if (event.type !== "snapshot" && event.type !== "compactSnapshot") return event;
+  const { hostedChatActions: _, ...clean } = event;
+  return clean;
+}
+
 const isSocketErrorReason = Schema.is(Socket.SocketErrorReason);
 const PING_TIMEOUT_SECONDS = Duration.toSeconds(PING_TIMEOUT);
 
@@ -220,6 +233,17 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       "connection.environment.id": connection.environmentId,
     });
 
+    const registration = options.hostedRegistration?.(connection);
+    let active = registration != null;
+    let actions: HostedChatActions | undefined;
+    const invalidate = () => {
+      active = false;
+      actions = undefined;
+    };
+    const read = () => {
+      if (active && !registration?.()) invalidate();
+      return actions;
+    };
     const connected = yield* Deferred.make<void>();
     const disconnected = yield* Deferred.make<never, ConnectionTransientError>();
     let pingTimedOut = false;
@@ -246,9 +270,10 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       mapSessionRpcError(error, via, socketFailure);
     const hooks = RpcClient.ConnectionHooks.of({
       onConnect: Deferred.succeed(connected, undefined).pipe(Effect.asVoid),
-      onDisconnect: Effect.suspend(() => Deferred.fail(disconnected, socketFailure())).pipe(
-        Effect.asVoid,
-      ),
+      onDisconnect: Effect.suspend(() => {
+        invalidate();
+        return Deferred.fail(disconnected, socketFailure());
+      }).pipe(Effect.asVoid),
     });
     // The protocol never reopens its socket, so every frame counted here came
     // from this session's one socket.
@@ -339,12 +364,28 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     // An interrupt while the session is not closing came from the server; it ends the subscription.
     let closingSession = false;
     const configRequestedAtMs = yield* Clock.currentTimeMillis;
-    const serverConfigSource = protocolClient[WS_METHODS.subscribeServerConfig](
-      onDemandSnapshots(serverConfigInput),
-    ).pipe(
+    const serverConfigSource = protocolClient[WS_METHODS.subscribeServerConfig]({
+      ...onDemandSnapshots(serverConfigInput),
+      ...(active ? { hostedChatActions: true } : {}),
+    }).pipe(
       Stream.runForEach((wireEvent) =>
         Effect.gen(function* () {
-          const event = expandServerConfigStreamEvent(wireEvent);
+          if (active && (wireEvent.type === "snapshot" || wireEvent.type === "compactSnapshot")) {
+            if (
+              !registration?.() ||
+              wireEvent.config.environment.environmentId !== connection.environmentId
+            ) {
+              invalidate();
+            } else if (!Deferred.isDoneUnsafe(initialConfigDeferred)) {
+              actions = wireEvent.hostedChatActions;
+            } else if (
+              wireEvent.hostedChatActions !== undefined &&
+              !Equal.equals(actions, wireEvent.hostedChatActions)
+            ) {
+              invalidate();
+            }
+          }
+          const event = expandServerConfigStreamEvent(withoutActions(wireEvent));
           const isInitialConfig =
             event.type === "snapshot" && !Deferred.isDoneUnsafe(initialConfigDeferred);
           if (isInitialConfig) options.onInitialConfig?.();
@@ -433,6 +474,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
           : Effect.die(defect),
       ),
       Effect.onExit((exit) => {
+        invalidate();
         if (Exit.isSuccess(exit) || (Cause.hasInterruptsOnly(exit.cause) && !closingSession)) {
           return Effect.all([
             Deferred.succeed(serverConfigExit, undefined),
@@ -452,6 +494,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     // Finalizers run in reverse, so this is set before the fork above is interrupted.
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
+        invalidate();
         closingSession = true;
       }),
     );
@@ -527,13 +570,18 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
           }),
       ),
     );
-    const subscribeServerConfig = (input: ServerConfigSubscriptionInput = serverConfigInput) =>
+    const subscribeServerConfig = ({
+      hostedChatActions: _,
+      ...input
+    }: ServerConfigSubscriptionInput = serverConfigInput) =>
       Stream.unwrap(
         validatedInitialConfig.pipe(
           Effect.as(
             Equal.equals(input, serverConfigInput)
               ? serverConfigEvents
-              : protocolClient[WS_METHODS.subscribeServerConfig](onDemandSnapshots(input)),
+              : protocolClient[WS_METHODS.subscribeServerConfig](onDemandSnapshots(input)).pipe(
+                  Stream.map(withoutActions),
+                ),
           ),
         ),
       );
@@ -557,6 +605,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     );
 
     return {
+      ...(registration === undefined ? {} : { hostedChat: { read, invalidate } }),
       client: protocolClient,
       initialConfig,
       subscribeServerConfig,

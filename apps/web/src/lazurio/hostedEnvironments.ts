@@ -135,16 +135,43 @@ export function mapHostedPlatformRegistrations(
   return registrations;
 }
 
+// Keep the target identity across equivalent list refreshes. Removing it retires
+// every socket bound to that object, even if the same id is advertised again.
+export function makeHostedRegistrations() {
+  const targets = new Map<string, BearerConnectionTarget>();
+  return {
+    replace(registrations: ReadonlyArray<BearerConnectionRegistration>) {
+      const previous = new Map(targets);
+      targets.clear();
+      return registrations.map((registration) => {
+        const { target } = registration;
+        const old = previous.get(target.environmentId);
+        if (old && old.label === target.label) {
+          targets.set(target.environmentId, old);
+          return new BearerConnectionRegistration({ ...registration, target: old });
+        }
+        targets.set(target.environmentId, target);
+        return registration;
+      });
+    },
+    bind({ target, environmentId }: { target: unknown; environmentId: string }) {
+      const valid = () => targets.has(environmentId) && targets.get(environmentId) === target;
+      return valid() ? valid : null;
+    },
+  };
+}
+
 function makeHostedPlatformConnectionSource(
   host: Pick<LazurioHostedTransportHost, "getHostedEnvironments" | "onHostedEnvironmentsChange">,
   current: Map<string, BearerConnectionCredential>,
+  view: ReturnType<typeof makeHostedRegistrations>,
 ) {
   return PlatformConnectionSource.PlatformConnectionSource.of({
     registrations: Stream.callback<ReadonlyArray<BearerConnectionRegistration>>((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
           const publish = (environments: readonly LazurioHostedEnvironment[]) => {
-            const registrations = mapHostedPlatformRegistrations(environments);
+            const registrations = view.replace(mapHostedPlatformRegistrations(environments));
             current.clear();
             for (const { target, credential } of registrations) {
               if (
@@ -181,6 +208,7 @@ function makeHostedPlatformConnectionSource(
           );
           return () => {
             closed = true;
+            view.replace([]);
             current.clear();
             unsubscribe();
           };
@@ -193,6 +221,7 @@ function makeHostedPlatformConnectionSource(
 
 export function layerHostedPlatformConnectionSource(
   host: Pick<LazurioHostedTransportHost, "getHostedEnvironments" | "onHostedEnvironmentsChange">,
+  view = makeHostedRegistrations(),
 ) {
   return Layer.effectContext(
     Effect.gen(function* () {
@@ -224,7 +253,7 @@ export function layerHostedPlatformConnectionSource(
         remove: (id) =>
           id.startsWith(LAZURIO_HOSTED_CONNECTION_PREFIX) ? Effect.void : base.remove(id),
       });
-      const source = makeHostedPlatformConnectionSource(host, current);
+      const source = makeHostedPlatformConnectionSource(host, current, view);
       return Context.make(PlatformConnectionSource.PlatformConnectionSource, source).pipe(
         Context.add(CredentialStore.ConnectionCredentialStore, credentials),
       );
