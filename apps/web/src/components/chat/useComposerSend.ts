@@ -1,3 +1,4 @@
+import * as Schema from "effect/Schema";
 import { wasDeclinedByHostedServer } from "@t3tools/client-runtime/rpc";
 import { isHostedChat } from "../../connection/runtime";
 import { canStartTurn, canSendOn, readHostedSocket } from "../../lazurio/hostedActions";
@@ -181,6 +182,7 @@ import type { useUsageLimitsPanel } from "./useUsageLimitsPanel";
 import type { useWorktreeSetup } from "./useWorktreeSetup";
 import { withPageRecord, withPageReference } from "../../lazurio/buddySurfacePage";
 
+const isAuthorizationError = Schema.is(EnvironmentAuthorizationError);
 const ENVIRONMENT_UNAVAILABLE_SEND_TOAST_TRAIL_SIZE = 3;
 
 function readEnvironmentPresentation(environmentId: EnvironmentId) {
@@ -1950,7 +1952,7 @@ export function useComposerSend(input: ComposerSendInput) {
         const error = squashAtomCommandFailure(failure);
         setThreadError(
           threadIdForSend,
-          isHostedChat && error instanceof EnvironmentAuthorizationError
+          isHostedChat && isAuthorizationError(error)
             ? wasDeclinedByHostedServer(error)
               ? m(msg("The server declined this message. Your draft is still here."))
               : m(msg("This connection has not confirmed permission to send messages."))
