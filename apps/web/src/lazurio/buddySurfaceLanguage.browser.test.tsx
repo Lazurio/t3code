@@ -8,6 +8,7 @@ import { render } from "../../test/render";
 import { BuddyPanelElsewhere } from "./BuddyPanelElsewhere";
 import { BuddySurfaceLayout, useCzech } from "./BuddySurface";
 import type { BuddyContext } from "./buddySurfaceProtocol";
+import { followAppsLanguage } from "./language";
 import { NewTabButton } from "./LazurioNewTab";
 import { prefersCzech } from "./threadTabs";
 
@@ -277,4 +278,46 @@ describe("Buddy surface language stays unified with the i18n catalog", () => {
       expect(text("module")).toContain("Otevřít Buddyho v nové kartě");
     });
   });
+});
+
+it("ordinary Chat follows Apps on system and keeps a choice made before the document arrives", async () => {
+  await using _env = await languageEnvironment({
+    browserLanguages: ["en-US"],
+    language: "system",
+    hostLang: null,
+  });
+  await using screen = await render(<NewTabButton />);
+  const ready = Promise.withResolvers<(locale: unknown) => void>();
+  const stop = vi.fn();
+  const leave = followAppsLanguage(
+    Promise.resolve({
+      subscribeAppsLocale(listener) {
+        listener(null);
+        ready.resolve(listener);
+        return stop;
+      },
+    }),
+  );
+  const notify = await ready.promise;
+  const check = (locale: string, label: string) =>
+    vi.waitFor(() => {
+      expect(getI18nSnapshot().locale).toBe(locale);
+      expect(screen.container.querySelector("button")?.getAttribute("aria-label")).toBe(label);
+    });
+  try {
+    await updateClientSettings({ language: "en" });
+    notify("cs");
+    await check("en", "New tab");
+    await updateClientSettings({ language: "system" });
+    await check("cs", "Nová karta");
+    notify("de");
+    await check("en", "New tab");
+    notify("cs");
+    await check("cs", "Nová karta");
+  } finally {
+    leave();
+  }
+  expect(stop).toHaveBeenCalledOnce();
+  notify("cs");
+  await check("en", "New tab");
 });
