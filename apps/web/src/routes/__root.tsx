@@ -16,6 +16,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { APP_DISPLAY_NAME, APP_VERSION } from "../branding";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
+import { AppsLanguage } from "../lazurio/language";
 import { BuddySurfaceLayout, useBuddySurfaceMode } from "../lazurio/BuddySurface";
 import { LazurioClockSkewHost } from "../lazurio/LazurioClockSkewCard";
 import { CommandPalette } from "../components/CommandPalette";
@@ -165,7 +166,8 @@ function RootRouteBranch() {
   // A sync IPC read; the setting only changes across a relaunch.
   const [localEnvironmentDisabled] = useState(isLocalEnvironmentDisabled);
   // Lazurio overlay: Buddy's window origin shows Buddy's surface layout.
-  const buddySurface = useBuddySurfaceMode() === true;
+  const buddySurfaceMode = useBuddySurfaceMode();
+  const buddySurface = buddySurfaceMode === true;
   // Once true, stays true: a visit to /welcome means the bootstrap already chose a route.
   const [returningFromWelcome, setReturningFromWelcome] = useState(pathname === "/welcome");
   if (pathname === "/welcome" && !returningFromWelcome) setReturningFromWelcome(true);
@@ -241,6 +243,9 @@ function RootRouteBranch() {
 
   return (
     <>
+      {primaryEnvironmentAuthenticated && !isElectron && buddySurfaceMode === false ? (
+        <AppsLanguage />
+      ) : null}
       <ChatGptWelcomeCoordinator />
       {isWelcome ? (
         <>

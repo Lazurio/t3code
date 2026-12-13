@@ -724,8 +724,13 @@ přijímá a nikdy se nepřipojuje ven.
 
 Overlay dodává kompletní český katalog `apps/web/src/i18n/translations/cs.json`
 a nastavuje výchozí `language` v `packages/contracts/src/settings.ts` na
-`"system"`, aby čerstvý český profil (včetně Buddyho a Nové karty) převzal
-jazyk prohlížeče nebo hostitelského shellu. Všech 22 upstreamových překladových
+`"system"`. V běžném webovém Chatu má výslovná volba člověka přednost.
+Při `"system"` přebírá Chat jazyk Apps aktivního Prostředí z volitelného
+odběru `subscribeAppsLocale` rozhraní v1 už načteného shellu. Když údaj
+chybí, včetně staršího shellu, použije první podporovaný jazyk prohlížeče,
+jinak angličtinu. Změna jazyka Apps se projeví i po otevření stránky
+a do osobní volby se nezapisuje. Bublina Buddyho dál používá jazyk své
+hostitelské stránky. Všech 22 upstreamových překladových
 katalogů (`apps/{web,mobile}/src/i18n/translations/{de,en,es,fr,ja,ko,pl,pt-BR,ru,sv,zh}.json`)
 zůstává bajt po bajtu totožných s upstreamem (mimo `allowed_upstream_changes`),
 aby se při budoucích rebasech nehromadily konflikty v cizích katalozích; proto
