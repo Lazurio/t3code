@@ -3802,11 +3802,13 @@ export const layerWsRpc = (
               // stream, synchronously before discovery, even if the caller did not opt in.
               const first = initialConfigAvailable;
               initialConfigAvailable = false;
-              const actions = first && input.hostedChatActions === true &&
+              const actions =
+                first &&
+                input.hostedChatActions === true &&
                 currentSession.method !== "browser-session-cookie" &&
                 isNativeLeaseSessionSubject(currentSession.subject)
-                ? yield* hostedChatActions(currentSession.scopes, metadata)
-                : undefined;
+                  ? yield* hostedChatActions(currentSession.scopes, metadata)
+                  : undefined;
               const usageLimitsCommand = input.usageLimitsCommand === true;
               const workspaceSnapshotsOnDemand = input.workspaceSnapshotsOnDemand === true;
               // Only providers that can scan a cwd answer the client's on-demand catalog fetch.
@@ -3983,12 +3985,17 @@ export const layerWsRpc = (
               const encode = (event: ServerConfigStreamEvent) =>
                 input.modelCapabilityProfiles === true ? withModelCapabilityProfiles(event) : event;
               const initial = encode({ version: 1, type: "snapshot", config: initialConfig });
-              const subsequent = input.providerStatusDeltas === true
-                ? updates.pipe(withProviderStatusDeltas(initialConfig.providers))
-                : updates;
+              const subsequent =
+                input.providerStatusDeltas === true
+                  ? updates.pipe(withProviderStatusDeltas(initialConfig.providers))
+                  : updates;
               return Stream.concat(
-                rpcInitialItems([actions === undefined ? initial : { ...initial, hostedChatActions: actions }]),
-                input.modelCapabilityProfiles === true ? subsequent.pipe(Stream.map(encode)) : subsequent,
+                rpcInitialItems([
+                  actions === undefined ? initial : { ...initial, hostedChatActions: actions },
+                ]),
+                input.modelCapabilityProfiles === true
+                  ? subsequent.pipe(Stream.map(encode))
+                  : subsequent,
               );
             }),
           ),
