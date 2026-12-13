@@ -111,8 +111,9 @@ describe("Lazurio hosted environment URLs and registrations", () => {
       PlatformConnectionSource.PlatformConnectionSource,
       PlatformConnectionSource.PlatformConnectionSource.of({ registrations: Stream.empty }),
     );
-    // Verifies Layer.merge replaces the empty PlatformConnectionSource with the hosted source.
-    const mergedLayer = Layer.merge(baseLayer, layerHostedPlatformConnectionSource(host));
+    const mergedLayer = layerHostedPlatformConnectionSource(host).pipe(
+      Layer.provideMerge(Layer.merge(baseLayer, CredentialStore.layerMemory())),
+    );
 
     return Effect.gen(function* () {
       const source = yield* PlatformConnectionSource.PlatformConnectionSource;
@@ -134,6 +135,67 @@ describe("Lazurio hosted environment URLs and registrations", () => {
       expect(emissions[1]?.map((entry) => entry.target.environmentId)).toEqual(["env-02"]);
       expect(unsubscribe).toHaveBeenCalledTimes(1);
     }).pipe(Effect.provide(mergedLayer));
+  });
+
+  it.effect("preserves ordinary storage and never forwards hosted ids to it", () => {
+    const ordinary = "ssh:work";
+    const hosted = "lazurio-host:foreign";
+    const value = new BearerConnectionCredential({ token: "synthetic" });
+    const base = CredentialStore.make({
+      get: vi.fn(() => Effect.succeedSome(value)),
+      put: vi.fn(() => Effect.void),
+      remove: vi.fn(() => Effect.void),
+    });
+    const layer = layerHostedPlatformConnectionSource({
+      getHostedEnvironments: async () => [],
+      onHostedEnvironmentsChange: () => () => {},
+    }).pipe(Layer.provideMerge(Layer.succeed(CredentialStore.ConnectionCredentialStore, base)));
+
+    return Effect.gen(function* () {
+      const credentials = yield* CredentialStore.ConnectionCredentialStore;
+      yield* credentials.put(ordinary, value);
+      expect(yield* credentials.get(ordinary)).toEqual(Option.some(value));
+      yield* credentials.remove(ordinary);
+      expect(yield* credentials.get(hosted)).toEqual(Option.none());
+      expect(yield* Effect.isFailure(credentials.put(hosted, value))).toBe(true);
+      yield* credentials.remove(hosted);
+      expect(base.get).toHaveBeenCalledExactlyOnceWith(ordinary);
+      expect(base.put).toHaveBeenCalledExactlyOnceWith(ordinary, value);
+      expect(base.remove).toHaveBeenCalledExactlyOnceWith(ordinary);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("cannot reuse a previous view's registration after an account switch", () => {
+    const layer = layerHostedPlatformConnectionSource({
+      getHostedEnvironments: async () => [{ environmentId: "shared", label: "Work" }],
+      onHostedEnvironmentsChange: () => () => {},
+    }).pipe(Layer.provideMerge(CredentialStore.layerMemory()));
+    const visit = (previous?: BearerConnectionCredential) =>
+      Effect.gen(function* () {
+        const credentials = yield* CredentialStore.ConnectionCredentialStore;
+        const source = yield* PlatformConnectionSource.PlatformConnectionSource;
+        const id = "lazurio-host:shared";
+        expect(yield* credentials.get(id)).toEqual(Option.none());
+        const current = yield* source.registrations.pipe(
+          Stream.mapEffect(() =>
+            Effect.gen(function* () {
+              if (previous)
+                expect(yield* Effect.isFailure(credentials.put(id, previous))).toBe(true);
+              return yield* credentials.get(id);
+            }),
+          ),
+          Stream.runHead,
+        );
+        const value = Option.getOrThrow(Option.flatten(current));
+        if (value._tag !== "BearerConnectionCredential") throw new Error("Expected placeholder");
+        expect(yield* credentials.get(id)).toEqual(Option.none());
+        if (previous) expect(value).not.toBe(previous);
+        return value;
+      }).pipe(Effect.provide(layer));
+    return Effect.gen(function* () {
+      const first = yield* visit();
+      yield* visit(first);
+    });
   });
 
   it.effect(
@@ -211,7 +273,9 @@ describe("Lazurio hosted environment URLs and registrations", () => {
         expect(seen).toHaveLength(2);
         publish([target]);
         expect(yield* credentials.get(id)).toEqual(Option.none());
-      }).pipe(Effect.provide(Layer.merge(closed, layerHostedPlatformConnectionSource(host))));
+      }).pipe(
+        Effect.provide(layerHostedPlatformConnectionSource(host).pipe(Layer.provideMerge(closed))),
+      );
     },
   );
 });

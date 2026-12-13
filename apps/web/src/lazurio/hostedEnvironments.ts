@@ -194,30 +194,40 @@ function makeHostedPlatformConnectionSource(
 export function layerHostedPlatformConnectionSource(
   host: Pick<LazurioHostedTransportHost, "getHostedEnvironments" | "onHostedEnvironmentsChange">,
 ) {
-  return Layer.syncContext(() => {
-    // The host's current list is the only source of placeholders. No catalog write, no
-    // persistence, and no authority inferred from a connection id or URL.
-    const current = new Map<string, BearerConnectionCredential>();
-    const credentials = CredentialStore.make({
-      get: (id) => Effect.sync(() => Option.fromUndefinedOr(current.get(id))),
-      put: (id, value) =>
-        Effect.suspend(() =>
-          current.get(id) === value
-            ? Effect.void
-            : Effect.fail(
-                new ConnectionBlockedError({
-                  reason: "configuration",
-                  detail: "No matching hosted registration.",
-                }),
+  return Layer.effectContext(
+    Effect.gen(function* () {
+      const base = yield* CredentialStore.ConnectionCredentialStore;
+      // The connection runtime subscribes once per view (connection/layer.ts).
+      // The host's current list is the only source of placeholders. No catalog write, no
+      // persistence, and no authority inferred from a connection id or URL.
+      const current = new Map<string, BearerConnectionCredential>();
+      const credentials = CredentialStore.make({
+        get: (id) =>
+          id.startsWith(LAZURIO_HOSTED_CONNECTION_PREFIX)
+            ? Effect.sync(() => Option.fromUndefinedOr(current.get(id)))
+            : base.get(id),
+        put: (id, value) =>
+          !id.startsWith(LAZURIO_HOSTED_CONNECTION_PREFIX)
+            ? base.put(id, value)
+            : Effect.suspend(() =>
+                current.get(id) === value
+                  ? Effect.void
+                  : Effect.fail(
+                      new ConnectionBlockedError({
+                        reason: "configuration",
+                        detail: "No matching hosted registration.",
+                      }),
+                    ),
               ),
-        ),
-      // A removal has already disappeared from the list. A delayed cleanup for an old
-      // registration must not delete its replacement under the same id.
-      remove: () => Effect.void,
-    });
-    const source = makeHostedPlatformConnectionSource(host, current);
-    return Context.make(PlatformConnectionSource.PlatformConnectionSource, source).pipe(
-      Context.add(CredentialStore.ConnectionCredentialStore, credentials),
-    );
-  });
+        // A removal has already disappeared from the list. A delayed cleanup for an old
+        // registration must not delete its replacement under the same id.
+        remove: (id) =>
+          id.startsWith(LAZURIO_HOSTED_CONNECTION_PREFIX) ? Effect.void : base.remove(id),
+      });
+      const source = makeHostedPlatformConnectionSource(host, current);
+      return Context.make(PlatformConnectionSource.PlatformConnectionSource, source).pipe(
+        Context.add(CredentialStore.ConnectionCredentialStore, credentials),
+      );
+    }),
+  );
 }
