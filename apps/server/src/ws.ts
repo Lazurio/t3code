@@ -271,6 +271,8 @@ import * as EventLoopMonitor from "./observability/EventLoopMonitor.ts";
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import { requiredScopeForDeviceList, rpcAuthorizationError } from "./auth/RpcAuthorization.ts";
+import { hostedChatActions } from "./lazurio/hostedChatActions.ts";
+import { isNativeLeaseSessionSubject } from "./lazurio/nativeLease.ts";
 import * as RpcAuthorization from "./auth/RpcAuthorization.ts";
 import { RpcInstrumentation, rpcInstrumentationLayer } from "./observability/RpcInstrumentation.ts";
 import * as ProcessDiagnostics from "./diagnostics/ProcessDiagnostics.ts";
@@ -1561,6 +1563,7 @@ export const layerWsRpc = (
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
+      let initialConfigAvailable = true;
       const currentSessionId = currentSession.sessionId;
       const sql = yield* SqlClient.SqlClient;
       const threadManagement = yield* ThreadManagementService.ThreadManagementService;
@@ -3792,9 +3795,18 @@ export const layerWsRpc = (
               );
             }),
           ),
-        [WS_METHODS.subscribeServerConfig]: (input) =>
+        [WS_METHODS.subscribeServerConfig]: (input, metadata) =>
           Stream.unwrap(
             Effect.gen(function* () {
+              // Handler construction precedes middleware. Claim inside the authorized
+              // stream, synchronously before discovery, even if the caller did not opt in.
+              const first = initialConfigAvailable;
+              initialConfigAvailable = false;
+              const actions = first && input.hostedChatActions === true &&
+                currentSession.method !== "browser-session-cookie" &&
+                isNativeLeaseSessionSubject(currentSession.subject)
+                ? yield* hostedChatActions(currentSession.scopes, metadata)
+                : undefined;
               const usageLimitsCommand = input.usageLimitsCommand === true;
               const workspaceSnapshotsOnDemand = input.workspaceSnapshotsOnDemand === true;
               // Only providers that can scan a cwd answer the client's on-demand catalog fetch.
@@ -3968,17 +3980,16 @@ export const layerWsRpc = (
                 { resolveTargets: () => remoteOpenTargets.resolveSettledTargets() },
                 { resolve: () => Fiber.join(directResult) },
               );
-              const events = Stream.concat(
-                rpcInitialItems([
-                  { version: 1 as const, type: "snapshot" as const, config: initialConfig },
-                ]),
-                input.providerStatusDeltas === true
-                  ? updates.pipe(withProviderStatusDeltas(initialConfig.providers))
-                  : updates,
+              const encode = (event: ServerConfigStreamEvent) =>
+                input.modelCapabilityProfiles === true ? withModelCapabilityProfiles(event) : event;
+              const initial = encode({ version: 1, type: "snapshot", config: initialConfig });
+              const subsequent = input.providerStatusDeltas === true
+                ? updates.pipe(withProviderStatusDeltas(initialConfig.providers))
+                : updates;
+              return Stream.concat(
+                rpcInitialItems([actions === undefined ? initial : { ...initial, hostedChatActions: actions }]),
+                input.modelCapabilityProfiles === true ? subsequent.pipe(Stream.map(encode)) : subsequent,
               );
-              return input.modelCapabilityProfiles === true
-                ? events.pipe(Stream.map(withModelCapabilityProfiles))
-                : events;
             }),
           ),
         [WS_METHODS.subscribeServerLifecycle]: (_input) =>

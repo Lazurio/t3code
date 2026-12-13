@@ -1,3 +1,6 @@
+import * as Schema from "effect/Schema";
+import * as Socket from "effect/socket/Socket";
+import * as Option from "effect/Option";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { WebSocket } from "@effect/platform-node/NodeWS";
@@ -8,6 +11,10 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   AuthAccessReadScope,
+  KeybindingsConfigError,
+  ORCHESTRATION_V2_WS_METHODS,
+  RpcScopeAuthorization,
+  type HostedChatActions,
   AuthEnvironmentScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
@@ -65,7 +72,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as VcsProcess from "./vcs/VcsProcess.ts";
 import * as ProviderInstallationGate from "./provider/ProviderInstallationGate.ts";
 import * as Ws from "./ws.ts";
-import { RpcGroup, RpcMessage, RpcServer } from "effect/rpc";
+import { Rpc, RpcClient, RpcGroup, RpcMessage, RpcSerialization, RpcServer } from "effect/rpc";
 import * as RpcTest from "effect/rpc/RpcTest";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Statement from "effect/sql/Statement";
@@ -921,6 +928,211 @@ const layerConfigSources = Layer.mergeAll(
     ),
   ),
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+);
+
+it.live("offers hosted action decisions only on the first authorized config stream of a socket", () =>
+  Effect.gen(function* () {
+    const nativeSubject = "lazurio-native-lease:config-test-12345";
+    let subject = nativeSubject;
+    let method: EnvironmentAuth.AuthenticatedSession["method"] = "dpop-access-token";
+    const scopes: AuthEnvironmentScope[] = [AuthOrchestrationReadScope, AuthOrchestrationOperateScope];
+    const effort = { id: "effort", label: "Effort", type: "select" as const, options: [{ id: "low", label: "Low" }] };
+    const provider: ServerProvider = {
+      instanceId: ProviderInstanceId.make("claudeAgent"),
+      driver: ProviderDriverKind.make("claudeAgent"),
+      enabled: true, installed: true, version: "1.0.0", status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-10-25T00:00:00.000Z",
+      models: ["a","b","c"].map((slug) => ({ slug, name: slug, isCustom: false, capabilities: { optionDescriptors: [effort] } })),
+      slashCommands: [], skills: [],
+    };
+    let beforeLoad: Effect.Effect<void, KeybindingsConfigError> = Effect.void;
+    const services = Layer.mergeAll(
+      layerUnusedConfigRpcServices,
+      Layer.mock(Keybindings.Keybindings)({
+        subscribeChanges: Effect.succeed(Stream.never),
+        loadConfigState: Effect.suspend(() => beforeLoad).pipe(Effect.as({ keybindings: [], issues: [] })),
+      }),
+      Layer.mock(ServerBrowser.ServerBrowser)({ profileReporter: Effect.succeed(() => Effect.void) }),
+      Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+        authenticateWebSocketUpgrade: () => Effect.succeed({
+          sessionId: AuthSessionId.make("same-session"), subject, method, scopes,
+        }),
+        getDescriptor: () => Effect.succeed({
+          policy: "loopback-browser", bootstrapMethods: [], sessionMethods: ["browser-session-cookie"], sessionCookieName: "config-test-session",
+        }),
+      }),
+      Layer.mock(SessionStore.SessionStore)({
+        cookieName: "config-test", legacyCookieName: undefined,
+        markConnected: () => Effect.void, markDisconnected: () => Effect.void, awaitInvalidation: () => Effect.never,
+      }),
+      Layer.mock(AnalyticsService.AnalyticsService)({ recordOwners: () => Effect.void, record: () => Effect.void }),
+      Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ scratchRoot: Effect.succeedNone, namedProjectsRoot: process.cwd() }),
+      Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
+      Layer.mock(ProviderRegistry.ProviderRegistry)({
+        getProviders: Effect.succeed([provider]),
+        streamChanges: Stream.never,
+      }),
+      Layer.mock(UsageLimitSources.UsageLimitSources)({ current: Effect.succeed([]), streamChanges: Stream.never }),
+      Layer.mock(ExternalLauncher.ExternalLauncher)({
+        resolveAvailableEditors: () => Effect.succeed([]), resolveSettledAvailableEditors: () => Effect.succeed([]),
+        resolveFileManagerRevealKind: () => Effect.undefined, resolveSettledFileManagerRevealKind: () => Effect.undefined,
+      }),
+      Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({ resolveTargets: () => Effect.succeed([]), resolveSettledTargets: () => Effect.succeed([]) }),
+      Layer.mock(DirectEndpoints.DirectEndpoints)({ resolve: () => Effect.succeed([]), resolveAvailable: () => Effect.succeed([]) }),
+      Layer.mock(ServerEnvironment.ServerEnvironment)({
+        getDescriptor: Effect.succeed({
+          environmentId: EnvironmentId.make("config-test"), label: "Config test",
+          platform: { os: "linux", arch: "x64" }, serverVersion: "0.0.0", capabilities: { repositoryIdentity: false },
+        }),
+      }),
+      Layer.mock(VcsProcess.VcsProcess)({
+        run: (input) => Effect.fail(new VcsProcessSpawnError({operation: input.operation, command: input.command, cwd: input.cwd, cause: "No VCS commands in config test"})),
+      }),
+      ProviderInstallationGate.layer, FetchHttpClient.layer,
+    );
+    const context = yield* Layer.build(
+      HttpRouter.serve(Ws.layer, { disableListenLog: true }).pipe(
+        Layer.provideMerge(NodeHttpServer.layer(NodeHttp.createServer, {host: "127.0.0.1", port: 0})),
+        Layer.provide(services), Layer.provide(layerConfigSources),
+      ),
+    );
+    const origin = HttpServer.formatAddress(Context.get(context, HttpServer.HttpServer).address).replace(/^http/, "ws");
+    const openProtocol = Effect.suspend(() => Layer.build(RpcClient.layerProtocolSocket({retryTransientErrors:false}).pipe(
+          Layer.provide(RpcSerialization.layerJson),
+          Layer.provide(Socket.layerWebSocket(`${origin}/ws?${ORCHESTRATION_PROTOCOL_QUERY_PARAM}=${ORCHESTRATION_PROTOCOL_VERSION}`)),
+          Layer.provide(Socket.layerWebSocketConstructorGlobal),
+        )));
+    const connect = Effect.gen(function* () {
+      const protocol = yield* openProtocol;
+      const client = yield* RpcClient.make(RpcGroup.make(WsSubscribeServerConfigRpc)).pipe(Effect.provide(protocol));
+      return (optIn?: boolean, compact = false) => client[WS_METHODS.subscribeServerConfig]({
+        ...(optIn === undefined ? {} : { hostedChatActions: optIn }),
+        modelCapabilityProfiles: compact,
+      }).pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+    });
+    const first = yield* connect;
+    const snapshot = yield* first(true);
+    if (snapshot.type !== "snapshot") return yield* Effect.die("Missing snapshot");
+    const operator = {
+      create: true, launch: true, launchMessage: true, launchSignOut: false, send: true,
+      sendSignOut: false, settle: true, upload: true, persist: true, deleteAttachment: true,
+    };
+    assert.deepEqual(snapshot.hostedChatActions, operator);
+    assert.notProperty(snapshot.config, "hostedChatActions");
+    assert.notProperty(yield* first(true), "hostedChatActions");
+    const second = yield* connect;
+    const compact = yield* second(true, true);
+    if (compact.type !== "compactSnapshot") return yield* Effect.die("Missing compact snapshot");
+    assert.deepEqual(compact.hostedChatActions, snapshot.hostedChatActions);
+    assert.notProperty(compact.config,"hostedChatActions");
+    for (const optIn of [undefined, false]) {
+      const reader = yield* connect;
+      assert.notProperty(yield* reader(optIn),"hostedChatActions");
+      assert.notProperty(yield* reader(true),"hostedChatActions");
+    }
+    for (const optIn of [true, false, undefined]) {
+      const reader = yield* connect;
+      const started = yield* Deferred.make<void>();
+      const resume = yield* Deferred.make<void>();
+      beforeLoad = Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(resume)));
+      const winner = yield* reader(optIn).pipe(Effect.forkScoped);
+      yield* Deferred.await(started);
+      beforeLoad = Effect.void;
+      assert.notProperty(yield* reader(true), "hostedChatActions");
+      yield* Deferred.succeed(resume, undefined);
+      const event = yield* Fiber.join(winner);
+      assert.equal("hostedChatActions" in event, optIn === true);
+    }
+    const race = yield* connect;
+    const raced = yield* Effect.all([race(true), race(true)], { concurrency: "unbounded" });
+    assert.lengthOf(raced.filter((event) => "hostedChatActions" in event), 1);
+
+    const cancelled = yield* connect;
+    const entered = yield* Deferred.make<void>();
+    beforeLoad = Deferred.succeed(entered, undefined).pipe(Effect.andThen(Effect.never));
+    const pending = yield* cancelled(true).pipe(Effect.forkScoped);
+    yield* Deferred.await(entered);
+    yield* Fiber.interrupt(pending);
+    beforeLoad = Effect.void;
+    assert.notProperty(yield* cancelled(true), "hostedChatActions");
+
+    const failed = yield* connect;
+    beforeLoad = Effect.fail(new KeybindingsConfigError({configPath:"test",detail:"synthetic failure"}));
+    assert.equal((yield* failed(true).pipe(Effect.flip))._tag, "KeybindingsConfigParseError");
+    beforeLoad = Effect.void;
+    assert.notProperty(yield* failed(true), "hostedChatActions");
+
+    // A client with a wider schema can put an invalid value on the wire.
+    const malformedProtocol = yield* openProtocol;
+    const malformedClient = yield* RpcClient.make(RpcGroup.make(WsSubscribeServerConfigRpc.setPayload({
+      hostedChatActions: Schema.Union([Schema.Boolean, Schema.String]),
+    }))).pipe(Effect.provide(malformedProtocol));
+    const malformed = malformedClient[WS_METHODS.subscribeServerConfig];
+    assert.isTrue(Exit.isFailure(yield* malformed({hostedChatActions:"yes"}).pipe(Stream.runHead, Effect.exit)));
+    assert.property(Option.getOrThrow(yield* malformed({hostedChatActions:true}).pipe(Stream.runHead)), "hostedChatActions");
+
+    // Change only the synthetic middleware input to observe the slot after a denial.
+    scopes.length = 0;
+    const denied = yield* connect;
+    assert.equal((yield* denied(true).pipe(Effect.flip))._tag, "EnvironmentAuthorizationError");
+    scopes.push(AuthOrchestrationReadScope);
+    const readOnly = yield* denied(true);
+    if (readOnly.type !== "snapshot") return yield* Effect.die("Missing read-only snapshot");
+    assert.deepEqual(readOnly.hostedChatActions, Object.fromEntries(Object.keys(operator).map(key => [key,false])));
+    scopes.push(AuthOrchestrationOperateScope, AuthProvidersManageScope);
+    const manager = yield* connect;
+    const all = yield* manager(true);
+    if (all.type !== "snapshot") return yield* Effect.die("Missing manager snapshot");
+    assert.deepEqual(all.hostedChatActions, {...operator, launchSignOut:true, sendSignOut:true});
+        // Run each action through the real RPC middleware with a counting handler.
+    // No action handler is part of the config fixture above.
+    const { launchThread, dispatchCommand } = ORCHESTRATION_V2_WS_METHODS;
+    const cases = [
+      ["create", dispatchCommand, { type: "thread.create" }],
+      ["launch", launchThread, {}],
+      ["settle", dispatchCommand, { type: "thread.settle" }],
+      ["upload", WS_METHODS.attachmentsCreateUploadUrl, {}],
+      ["deleteAttachment", WS_METHODS.attachmentsDelete, {}],
+      ["persist", WS_METHODS.assetsPersistChatAttachments, {}],
+    ] as const;
+    const compare = Effect.fnUntraced(function* (actions: HostedChatActions | undefined, rights: readonly AuthEnvironmentScope[]) {
+      if (!actions) return yield* Effect.die("Missing decisions");
+      let calls = 0;
+      const check = Effect.fnUntraced(function* (action: keyof HostedChatActions, method: string, payload: unknown) {
+        const group = RpcGroup.make(Rpc.make(method, {payload: Schema.Unknown})).middleware(RpcScopeAuthorization);
+        const handler = group.toLayerHandler(method, () => Effect.sync(() => { calls++; }));
+        const client = yield* RpcTest.makeClient(group, {flatten: true}).pipe(
+          Effect.provide(Layer.merge(handler, RpcAuthorization.layer(rights))),
+        );
+        const before = calls;
+        assert.equal(yield* Effect.isSuccess(client(method, payload)), actions[action]);
+        assert.equal(calls - before, actions[action] ? 1 : 0);
+      });
+      for (const [action, method, payload] of cases) yield* check(action, method, payload);
+      for (const [text, attachments, signOut] of [
+        ["Hello", [], false],
+        [" /LOGOUT ", [], true],
+        ["/logout", [{type: "image", id:"shot", name:"shot.png", mimeType:"image/png", sizeBytes:1}], false],
+      ] as const) {
+        const message = { text, attachments };
+        yield* check(signOut ? "sendSignOut" : "send", dispatchCommand, { type: "message.dispatch", ...message });
+        for (const reuseExistingThread of [true, false]) {
+          yield* check(signOut ? "launchSignOut" : "launchMessage", launchThread, { initialMessage: message, reuseExistingThread });
+        }
+      }
+    });
+    yield* compare(readOnly.hostedChatActions, [AuthOrchestrationReadScope]);
+    yield* compare(snapshot.hostedChatActions, [AuthOrchestrationReadScope, AuthOrchestrationOperateScope]);
+    yield* compare(all.hostedChatActions, scopes);
+    method = "browser-session-cookie";
+    const browser = yield* connect;
+    assert.notProperty(yield* browser(true), "hostedChatActions");
+    method = "bearer-access-token";
+    subject = "one-time-token";
+    const ordinary = yield* connect;
+    assert.notProperty(yield* ordinary(true),"hostedChatActions");
+  }).pipe(Effect.scoped),
 );
 
 it.live.each([

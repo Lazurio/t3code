@@ -1047,9 +1047,25 @@ export const ServerConfigSettingsUpdatedPayload = Schema.Struct({
 });
 export type ServerConfigSettingsUpdatedPayload = typeof ServerConfigSettingsUpdatedPayload.Type;
 
+/** UI hints for this socket only. Never persist or reuse them as authorization. */
+export const HostedChatActions = Schema.Struct({
+  create: Schema.Boolean,
+  launch: Schema.Boolean,
+  launchMessage: Schema.Boolean,
+  launchSignOut: Schema.Boolean,
+  send: Schema.Boolean,
+  sendSignOut: Schema.Boolean,
+  settle: Schema.Boolean,
+  upload: Schema.Boolean,
+  persist: Schema.Boolean,
+  deleteAttachment: Schema.Boolean,
+});
+export type HostedChatActions = typeof HostedChatActions.Type;
+
 export const ServerConfigStreamSnapshotEvent = Schema.Struct({
   version: Schema.Literal(1),
   type: Schema.Literal("snapshot"),
+  hostedChatActions: Schema.optionalKey(HostedChatActions),
   config: ServerConfig,
 });
 export type ServerConfigStreamSnapshotEvent = typeof ServerConfigStreamSnapshotEvent.Type;
@@ -1057,6 +1073,7 @@ export type ServerConfigStreamSnapshotEvent = typeof ServerConfigStreamSnapshotE
 export const ServerConfigStreamCompactSnapshotEvent = Schema.Struct({
   version: Schema.Literal(1),
   type: Schema.Literal("compactSnapshot"),
+  hostedChatActions: Schema.optionalKey(HostedChatActions),
   config: CompactServerConfig,
 });
 export type ServerConfigStreamCompactSnapshotEvent =
