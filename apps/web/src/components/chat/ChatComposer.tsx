@@ -1,6 +1,6 @@
 import { hostedMessageAction } from "@t3tools/client-runtime/rpc";
 import { isHostedChat } from "../../connection/runtime";
-import { useHostedActions } from "../../lazurio/hostedActions";
+import { canSendOn, readHostedSocket, useHostedActions } from "../../lazurio/hostedActions";
 import { copySnapshot } from "./copySnapshot";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
@@ -2491,7 +2491,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       });
       return false;
     }
-    if (submissionBlocked || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) {
+    const permitted = isHostedChat
+      ? maySendHosted &&
+        !questionAttachmentTarget &&
+        !voiceInputActive &&
+        canSendOn(
+          readHostedSocket(environmentId),
+          environmentId,
+          launchesThread,
+          promptRef.current,
+          attachmentCount,
+        )
+      : readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+    if (submissionBlocked || !permitted) {
       event?.preventDefault();
       return false;
     }
@@ -2518,6 +2530,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return false;
     }
     if (
+      !isHostedChat &&
       options?.fromShortcut &&
       submissionIntent === "alternate" &&
       dispatchMode === "steer" &&
@@ -2533,7 +2546,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     // An empty draft has nothing to send; Enter does what the Resume thread button does.
     if (showResumeAction && !activePendingProgress && promptRef.current.trim().length === 0) {
       event?.preventDefault();
-      if (isSendBusy || environmentUnavailable !== null) return false;
+      if (isHostedChat || isSendBusy || environmentUnavailable !== null) return false;
       onResume();
       return true;
     }
