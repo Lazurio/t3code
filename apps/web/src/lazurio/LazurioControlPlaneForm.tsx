@@ -6,16 +6,24 @@
  */
 import { ExternalLinkIcon } from "lucide-react";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
-import { CommandId, MessageId, type ScopedThreadRef } from "@t3tools/contracts";
+import { createEnvironmentRpcCommand } from "@t3tools/client-runtime/state/runtime";
+import {
+  CommandId,
+  MessageId,
+  ORCHESTRATION_V2_WS_METHODS,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
 import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
+import { connectionAtomRuntime } from "~/connection/runtime";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { newMessageId, randomUUID } from "~/lib/utils";
 import { threadEnvironment } from "~/state/threads";
+import { useAtomCommand } from "~/state/use-atom-command";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 
 import { useCzech } from "./BuddySurface";
@@ -73,6 +81,7 @@ import {
   isQueueBlockedFailure,
   isSending,
   pendingAttemptsOf,
+  projectionHasMessageId,
   pruneSendAttempts,
   recordSendAttempt,
   sendNoticeOf,
@@ -81,6 +90,11 @@ import {
   subscribeSending,
   updateSendProgress,
 } from "./controlPlaneSending";
+
+const controlPlaneThreadProjectionRead = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:lazurio:control-plane-thread-projection-read",
+  tag: ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
+});
 
 import "./controlPlanePhone.css";
 
@@ -197,12 +211,19 @@ const TEXT = {
           : `Odesláno Buddymu (${messagesCs(entry.totalMessages)}, ${answersCs(entry.totalAnswers)}).`;
       if (entry.kind === "verified")
         return entry.totalMessages <= 1
-          ? "Původní odeslání bylo potvrzeno ze serveru bez duplikace."
-          : `Původní odeslání bylo potvrzeno ze serveru (${messagesCs(entry.totalMessages)}, ${answersCs(entry.totalAnswers)}) bez duplikace.`;
-      if (entry.kind === "rejectedOriginal")
-        return entry.queueBlocked
-          ? "Původní odeslání fronta odmítla a nic se nezařadilo. Teď můžete potvrdit aktuální odpověď znovu."
-          : "Původní odeslání server odmítl a nic se nezařadilo. Teď můžete potvrdit aktuální odpověď znovu.";
+          ? "Ověřeno na serveru: původní odeslání už bylo přijato a nic dalšího se neodeslalo."
+          : `Ověřeno na serveru: původní odeslání (${messagesCs(entry.totalMessages)}, ${answersCs(entry.totalAnswers)}) už bylo přijato a nic dalšího se neodeslalo.`;
+      if (entry.kind === "notDeliveredOriginal")
+        return entry.confirmedMessages > 0
+          ? `Ověřeno na serveru: ${messagesCs(entry.confirmedMessages)} (${answersCs(entry.confirmedAnswers)}) už bylo přijato, další původní odeslání nedorazilo a nic se nezařadilo. Zkontrolujte aktuální odpovědi a podle potřeby je potvrďte.`
+          : "Ověřeno na serveru: původní odeslání nedorazilo a nic se nezařadilo. Zkontrolujte aktuální odpověď a podle potřeby ji potvrďte.";
+      if (entry.kind === "verifyFailed")
+        return "Nepodařilo se ověřit stav na serveru. Původní pokus zůstává blokovaný, nic se neodeslalo; zkuste ověření za chvíli znovu.";
+      if (entry.kind === "storageBlocked") {
+        if (entry.deliveredMessages === 0)
+          return "Nepodařilo se uložit bezpečné ID odeslání do prohlížeče; zpráva se neodeslala, aby se po obnovení nemohla odeslat dvakrát. Uvolněte místo v úložišti prohlížeče a zkuste to znovu.";
+        return `Odesláno ${entry.deliveredMessages}/${entry.totalMessages} zpráv (${answersCs(entry.deliveredAnswers)}). Nepodařilo se uložit bezpečné ID další zprávy do prohlížeče; ${remainingCs(entry.remainingAnswers)} (${messagesCs(entry.remainingMessages)}) se neodeslalo, aby se po obnovení nemohlo odeslat dvakrát. Uvolněte místo v úložišti prohlížeče a zkuste to znovu.`;
+      }
       if (entry.kind === "failed") {
         if (entry.deliveredMessages === 0)
           return entry.queueBlocked
@@ -224,10 +245,12 @@ const TEXT = {
         : `Odesláno ${entry.deliveredMessages}/${entry.totalMessages} zpráv (${answersCs(entry.deliveredAnswers)}). Control Plane se mezitím změnil a ze zbývajících odpovědí nezbylo nic k odeslání.`;
     },
     noticeShort: (entry: Exclude<SendNotice, { readonly kind: "sent" | "verified" }>) => {
-      if (entry.kind === "rejectedOriginal")
-        return entry.queueBlocked
-          ? "Fronta odmítla původní pokus · můžete potvrdit"
-          : "Původní pokus odmítnut · můžete potvrdit";
+      if (entry.kind === "notDeliveredOriginal") return "Původní pokus nedorazil · můžete potvrdit";
+      if (entry.kind === "verifyFailed") return "Stav na serveru se nepodařilo ověřit";
+      if (entry.kind === "storageBlocked")
+        return entry.deliveredMessages > 0
+          ? `Odesláno ${entry.deliveredMessages}/${entry.totalMessages} · úložiště neumožnilo uložit ID`
+          : "Úložiště neumožnilo uložit ID · neodesláno";
       if (entry.kind === "unconfirmed")
         return entry.deliveredMessages > 0
           ? `Potvrzeno ${entry.deliveredMessages}/${entry.totalMessages} · čeká na ověření (${answersCs(entry.remainingAnswers)})`
@@ -348,12 +371,19 @@ const TEXT = {
           : `Sent to Buddy (${messagesEn(entry.totalMessages)}, ${answersEn(entry.totalAnswers)}).`;
       if (entry.kind === "verified")
         return entry.totalMessages <= 1
-          ? "Original send confirmed by the server without duplicating it."
-          : `Original sends confirmed by the server (${messagesEn(entry.totalMessages)}, ${answersEn(entry.totalAnswers)}) without duplicating anything.`;
-      if (entry.kind === "rejectedOriginal")
-        return entry.queueBlocked
-          ? "The queue rejected the original send, so nothing was queued. You can now confirm your current answer."
-          : "The server rejected the original send, so nothing was queued. You can now confirm your current answer.";
+          ? "Verified on the server: the original send was already accepted and nothing else was sent."
+          : `Verified on the server: the original sends (${messagesEn(entry.totalMessages)}, ${answersEn(entry.totalAnswers)}) were already accepted and nothing else was sent.`;
+      if (entry.kind === "notDeliveredOriginal")
+        return entry.confirmedMessages > 0
+          ? `Verified on the server: ${messagesEn(entry.confirmedMessages)} (${answersEn(entry.confirmedAnswers)}) were already accepted, and the remaining original send did not arrive. Review your current answers and confirm if you still want to send them.`
+          : "Verified on the server: the original send did not arrive and nothing was queued. Review your current answer and confirm if you still want to send it.";
+      if (entry.kind === "verifyFailed")
+        return "Could not check the live server state. Nothing was sent and the earlier attempt stays blocked; try verifying again shortly.";
+      if (entry.kind === "storageBlocked") {
+        if (entry.deliveredMessages === 0)
+          return "Could not save a durable send ID in browser storage; nothing was sent so it cannot duplicate after reload. Free up browser storage and try again.";
+        return `Sent ${entry.deliveredMessages}/${entry.totalMessages} messages (${answersEn(entry.deliveredAnswers)}). Could not save a durable send ID for the next message; ${answersEn(entry.remainingAnswers)} (${messagesEn(entry.remainingMessages)}) were not sent so they cannot duplicate after reload. Free up browser storage and try again.`;
+      }
       if (entry.kind === "failed") {
         if (entry.deliveredMessages === 0)
           return entry.queueBlocked
@@ -375,7 +405,13 @@ const TEXT = {
         : `Sent ${entry.deliveredMessages}/${entry.totalMessages} messages (${answersEn(entry.deliveredAnswers)}). The Control Plane changed meanwhile and none of the remaining answers apply anymore.`;
     },
     noticeShort: (entry: Exclude<SendNotice, { readonly kind: "sent" | "verified" }>) => {
-      if (entry.kind === "rejectedOriginal") return "Original send rejected · ready to confirm";
+      if (entry.kind === "notDeliveredOriginal")
+        return "Original send did not arrive · ready to confirm";
+      if (entry.kind === "verifyFailed") return "Could not verify server state";
+      if (entry.kind === "storageBlocked")
+        return entry.deliveredMessages > 0
+          ? `Sent ${entry.deliveredMessages}/${entry.totalMessages} · could not save send ID`
+          : "Could not save send ID · not sent";
       if (entry.kind === "unconfirmed")
         return entry.deliveredMessages > 0
           ? `Confirmed ${entry.deliveredMessages}/${entry.totalMessages} · unconfirmed (${answersEn(entry.remainingAnswers)})`
@@ -632,7 +668,20 @@ async function dispatchControlPlaneBatch(input: {
         drafts: part.drafts,
         digests: partDigests,
       };
-      recordSendAttempt(thread, attempt);
+      // Refuse to dispatch unless the attempt identity persisted durably before the network call.
+      if (!recordSendAttempt(thread, attempt)) {
+        const remaining = rebuildRemainingBatch(thread, windowCzech);
+        onFinish(remaining, true);
+        setSendNotice(thread, {
+          kind: "storageBlocked",
+          deliveredMessages,
+          totalMessages,
+          deliveredAnswers,
+          remainingAnswers: remaining?.ids.length ?? 0,
+          remainingMessages: remaining?.messages.length ?? 0,
+        });
+        return;
+      }
     }
 
     let failed: unknown = null;
@@ -690,72 +739,76 @@ async function dispatchControlPlaneBatch(input: {
   });
 }
 
+interface LiveThreadProjectionMessages {
+  readonly messages?: ReadonlyArray<{ readonly id: string }>;
+  readonly runs?: ReadonlyArray<{ readonly userMessageId: string }>;
+}
+
+/**
+ * Resolves unconfirmed attempts strictly read-only against the live server thread projection
+ * (never dispatching a new turn or re-queueing an edited or cancelled approval).
+ */
 async function verifyControlPlaneAttempts(input: {
   readonly thread: string;
   readonly attempts: ReadonlyArray<PendingSendAttempt>;
   readonly windowCzech: boolean;
   readonly stayInReview: boolean;
-  readonly dispatchTurn: (
-    text: string,
-    attempt: PendingSendAttempt,
-  ) => Promise<{ readonly _tag: string }>;
+  readonly readProjection: () => Promise<
+    | { readonly _tag: "Success"; readonly value: LiveThreadProjectionMessages }
+    | { readonly _tag: string }
+  >;
   readonly onFinish: (reviewed: OutgoingBatch | null, scrollToTop: boolean) => void;
 }): Promise<void> {
-  const { thread, attempts, windowCzech, stayInReview, dispatchTurn, onFinish } = input;
-  const totalMessages = attempts.length;
+  const { thread, attempts, windowCzech, stayInReview, readProjection, onFinish } = input;
+  let projection: LiveThreadProjectionMessages | null = null;
+  try {
+    const result = await readProjection();
+    if (result._tag === "Success" && "value" in result && result.value !== null) {
+      projection = result.value;
+    }
+  } catch {
+    projection = null;
+  }
+
+  if (projection === null) {
+    const remaining = stayInReview ? rebuildRemainingBatch(thread, windowCzech) : null;
+    onFinish(remaining, true);
+    setSendNotice(thread, { kind: "verifyFailed" });
+    return;
+  }
+
   let confirmedMessages = 0;
   let confirmedAnswers = 0;
-
+  let notDelivered = 0;
   for (const attempt of attempts) {
-    let failed: unknown = null;
-    let succeeded = false;
-    try {
-      const result = await dispatchTurn(attempt.text, attempt);
-      if (result._tag === "Failure") failed = result;
-      else succeeded = true;
-    } catch (error) {
-      failed = error;
+    if (projectionHasMessageId(projection, attempt.messageId)) {
+      settleConfirmedPart(thread, attempt, attempt.commandId);
+      confirmedMessages += 1;
+      confirmedAnswers += attempt.ids.length;
+    } else {
+      // Server live projection confirms this messageId never landed: release the lock without sending.
+      clearSendAttempt(thread, attempt.commandId);
+      notDelivered += 1;
     }
-
-    if (!succeeded) {
-      const definiteRejection = isDefiniteRejection(failed);
-      if (definiteRejection) clearSendAttempt(thread, attempt.commandId);
-      const remaining = stayInReview ? rebuildRemainingBatch(thread, windowCzech) : null;
-      onFinish(remaining, true);
-      setSendNotice(
-        thread,
-        definiteRejection
-          ? {
-              kind: "rejectedOriginal",
-              queueBlocked: isQueueBlockedFailure(failed),
-            }
-          : {
-              kind: "unconfirmed",
-              deliveredMessages: confirmedMessages,
-              totalMessages,
-              deliveredAnswers: confirmedAnswers,
-              remainingAnswers: attempts
-                .slice(confirmedMessages)
-                .reduce((sum, entry) => sum + entry.ids.length, 0),
-              remainingMessages: totalMessages - confirmedMessages,
-            },
-      );
-      return;
-    }
-
-    settleConfirmedPart(thread, attempt, attempt.commandId);
-    confirmedMessages += 1;
-    confirmedAnswers += attempt.ids.length;
-    updateSendProgress(thread, confirmedMessages, confirmedAnswers);
+    updateSendProgress(thread, confirmedMessages + notDelivered, confirmedAnswers);
   }
 
   const remaining = stayInReview ? rebuildRemainingBatch(thread, windowCzech) : null;
-  onFinish(remaining, false);
-  setSendNotice(thread, {
-    kind: "verified",
-    totalMessages: confirmedMessages,
-    totalAnswers: confirmedAnswers,
-  });
+  onFinish(remaining, notDelivered > 0);
+  setSendNotice(
+    thread,
+    notDelivered > 0
+      ? {
+          kind: "notDeliveredOriginal",
+          confirmedMessages,
+          confirmedAnswers,
+        }
+      : {
+          kind: "verified",
+          totalMessages: confirmedMessages,
+          totalAnswers: confirmedAnswers,
+        },
+  );
 }
 
 export function LazurioControlPlaneForm(props: {
@@ -840,6 +893,9 @@ export function LazurioControlPlaneForm(props: {
     return () => clearTimeout(timer);
   }, [expiry, now]);
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
+  const readThreadProjection = useAtomCommand(controlPlaneThreadProjectionRead, {
+    reportFailure: false,
+  });
 
   const review = useStableCallback(() => {
     if (thread === null || snapshot === null || open === null) return;
@@ -930,7 +986,11 @@ export function LazurioControlPlaneForm(props: {
       attempts,
       windowCzech,
       stayInReview: activeReviewed !== null,
-      dispatchTurn,
+      readProjection: () =>
+        readThreadProjection({
+          environmentId: threadRef.environmentId,
+          input: { threadId: threadRef.threadId },
+        }),
       onFinish: (nextReviewed, shouldScrollTop) => {
         setReviewed(nextReviewed === null ? null : { thread, batch: nextReviewed });
         if (shouldScrollTop) scrollTop();
@@ -976,12 +1036,16 @@ export function LazurioControlPlaneForm(props: {
   const alertNotice =
     notice !== null &&
     (notice.kind === "failed" ||
+      notice.kind === "storageBlocked" ||
       notice.kind === "unconfirmed" ||
       notice.kind === "changed" ||
-      notice.kind === "rejectedOriginal") &&
+      notice.kind === "notDeliveredOriginal" ||
+      notice.kind === "verifyFailed") &&
     (activeReviewed !== null ||
       notice.kind === "unconfirmed" ||
-      notice.kind === "rejectedOriginal" ||
+      notice.kind === "storageBlocked" ||
+      notice.kind === "notDeliveredOriginal" ||
+      notice.kind === "verifyFailed" ||
       notice.deliveredMessages > 0 ||
       (notice.kind === "failed" && notice.queueBlocked))
       ? notice
@@ -1009,7 +1073,9 @@ export function LazurioControlPlaneForm(props: {
   const hasUnconfirmedAttempt =
     activeReviewed !== null ? hasExactUnconfirmedAttempt : openUnresolvedAttempts.length > 0;
   const alertClass =
-    alertNotice?.kind === "unconfirmed" || alertNotice?.kind === "rejectedOriginal"
+    alertNotice?.kind === "unconfirmed" ||
+    alertNotice?.kind === "notDeliveredOriginal" ||
+    alertNotice?.kind === "verifyFailed"
       ? "rounded-md border border-warning/40 bg-warning/10 p-3 text-warning-foreground text-sm tabular-nums wrap-anywhere"
       : "rounded-md border border-destructive/40 bg-destructive/8 p-3 text-destructive text-sm tabular-nums wrap-anywhere";
 
@@ -1034,6 +1100,7 @@ export function LazurioControlPlaneForm(props: {
                 role="alert"
               >
                 <p>{words.blockedByUnconfirmed(blockingIds)}</p>
+                {alertNotice?.kind === "verifyFailed" ? <p>{words.notice(alertNotice)}</p> : null}
                 <Button
                   disabled={sending}
                   onClick={() => void verifyOriginal(blockingAttempts)}
@@ -1138,7 +1205,8 @@ export function LazurioControlPlaneForm(props: {
               <div className="px-4 pt-4">
                 <div className={`flex flex-col items-start gap-2 ${alertClass}`} role="alert">
                   <p>{words.notice(alertNotice)}</p>
-                  {alertNotice.kind === "unconfirmed" && openUnresolvedAttempts.length > 0 ? (
+                  {(alertNotice.kind === "unconfirmed" || alertNotice.kind === "verifyFailed") &&
+                  openUnresolvedAttempts.length > 0 ? (
                     <Button
                       disabled={sending}
                       onClick={() => void verifyOriginal(openUnresolvedAttempts)}

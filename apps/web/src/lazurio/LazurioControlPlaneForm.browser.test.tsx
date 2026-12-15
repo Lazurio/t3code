@@ -46,11 +46,23 @@ interface DispatchedTurn {
   };
 }
 
+interface ProjectionReadCall {
+  readonly environmentId: string;
+  readonly input: { readonly threadId: string };
+}
+
 const defaultTurnHandler = async (_payload: DispatchedTurn): Promise<unknown> => ({
   _tag: "Success",
 });
 let turnHandler = defaultTurnHandler;
 const dispatchedTurns: Array<DispatchedTurn> = [];
+
+const defaultProjectionHandler = async (_payload: ProjectionReadCall): Promise<unknown> => ({
+  _tag: "Success",
+  value: { messages: [], runs: [] },
+});
+let projectionHandler = defaultProjectionHandler;
+const projectionReads: Array<ProjectionReadCall> = [];
 
 // Disposable per-test turn interceptor so no mock state outlives the test that created it.
 function interceptTurns(
@@ -68,11 +80,33 @@ function interceptTurns(
   };
 }
 
-// Sending reaches no server here; tests can inspect payloads, hold promises, or inject failures.
+function interceptProjectionReads(
+  handler: (payload: ProjectionReadCall) => Promise<unknown> = defaultProjectionHandler,
+) {
+  const previous = projectionHandler;
+  projectionReads.length = 0;
+  projectionHandler = handler;
+  return {
+    reads: projectionReads,
+    [Symbol.dispose]() {
+      projectionHandler = previous;
+      projectionReads.length = 0;
+    },
+  };
+}
+
+// Sending and live projection checks reach no real server here; tests can inspect or fail both.
 vi.mock("~/state/use-orchestration-command", () => ({
   useOrchestrationCommand: () => async (payload: DispatchedTurn) => {
     dispatchedTurns.push(payload);
     return turnHandler(payload);
+  },
+}));
+
+vi.mock("~/state/use-atom-command", () => ({
+  useAtomCommand: () => async (payload: ProjectionReadCall) => {
+    projectionReads.push(payload);
+    return projectionHandler(payload);
   },
 }));
 
@@ -1224,7 +1258,7 @@ describe("the Control Plane form in a real browser", () => {
     await expect.element(screen.getByText("Vyřízeno (1)")).toBeVisible();
   });
 
-  it("blocks sending an edited note on an unconfirmed irreversible step until the original attempt is verified, preventing duplicates and unlocking on rejection", async () => {
+  it("verifies unconfirmed attempts read-only against live server state without re-sending revoked or edited approvals", async () => {
     const threadId = "thread-buddy-batch-edit-after-lost-confirm";
     const sentKey = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
     const draftsKey = `lazurio:control-plane-drafts:v1:${environmentId}:${threadId}`;
@@ -1236,45 +1270,44 @@ describe("the Control Plane form in a real browser", () => {
         localStorage.removeItem(attemptsKey);
       },
     };
-    const receipts = new Map<string, "accepted" | "rejected">();
-    const queued: Array<{ readonly commandId: string; readonly text: string }> = [];
+    const queued: Array<{
+      readonly commandId: string;
+      readonly messageId: string;
+      readonly text: string;
+    }> = [];
     using _turns = interceptTurns(async (payload) => {
       const commandId = payload.input.commandId!;
-      const existing = receipts.get(commandId);
-      if (existing === "accepted") return { _tag: "Success" };
-      if (existing === "rejected") {
-        return AsyncResult.failure(
-          Cause.fail(
-            wireDispatchError({
-              commandId,
-              message: "Previously rejected by server.",
-              causeName: "OrchestratorCommandPreviouslyRejectedError",
-            }),
-          ),
-        );
-      }
-      if (payload.input.message.text.includes("[s1]")) {
-        // Server accepted s1 with Poznámka A, then confirmation was lost.
-        receipts.set(commandId, "accepted");
-        queued.push({ commandId, text: payload.input.message.text });
+      const messageId = payload.input.message.messageId!;
+      const text = payload.input.message.text;
+      if (text.includes("[s1]")) {
+        // Part A: Server accepted s1 with Poznámka A, then confirmation was lost.
+        queued.push({ commandId, messageId, text });
         return AsyncResult.failure(
           Cause.fail(new Error("Host did not confirm the message within 60 seconds.")),
         );
       }
-      if (
-        payload.input.message.text.includes("[s2]") &&
-        payload.input.message.text.includes("Poznámka A")
-      ) {
-        // Server rejected s2's first attempt before confirmation dropped.
-        receipts.set(commandId, "rejected");
+      if (text.includes("[s2]") && text.includes("Schválit nevratný krok")) {
+        // Part B: First approval request for s2 NEVER reached the server (network lost before arrival).
         return AsyncResult.failure(
           Cause.fail(new Error("Host did not confirm the message within 60 seconds.")),
         );
       }
-      receipts.set(commandId, "accepted");
-      queued.push({ commandId, text: payload.input.message.text });
+      if (text.includes("[s3]")) {
+        // Part C: Approval request for s3 NEVER reached the server either.
+        return AsyncResult.failure(
+          Cause.fail(new Error("Host did not confirm the message within 60 seconds.")),
+        );
+      }
+      queued.push({ commandId, messageId, text });
       return { _tag: "Success" };
     });
+    using _projection = interceptProjectionReads(async () => ({
+      _tag: "Success",
+      value: {
+        messages: queued.map((entry) => ({ id: entry.messageId })),
+        runs: queued.map((entry) => ({ userMessageId: entry.messageId })),
+      },
+    }));
 
     await page.viewport(390, 844);
     await act(() =>
@@ -1309,6 +1342,14 @@ describe("the Control Plane form in a real browser", () => {
                   action: "Zveřejní verzi do produkce.",
                   category: "publish",
                 },
+                {
+                  id: "s3",
+                  kind: "irreversible",
+                  title: "Udělit přístup",
+                  contentDigest: "ds3",
+                  action: "Udělí dočasný přístup.",
+                  category: "access",
+                },
               ],
             },
           ],
@@ -1333,15 +1374,14 @@ describe("the Control Plane form in a real browser", () => {
     await userEvent.fill(note1, "Poznámka A");
     await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
     await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
-    const s1OriginalCmd = dispatchedTurns[0]!.input.commandId!;
-    const s1OriginalMsg = dispatchedTurns[0]!.input.message.messageId!;
+    expect(dispatchedTurns).toHaveLength(1);
 
-    // Go back, edit the note on s1 to Poznámka B, and reopen review: Confirm MUST be disabled.
+    // Go back, edit note to Poznámka B, reopen review: Confirm MUST be disabled.
     await userEvent.click(screen.getByRole("button", { name: "Zpět" }));
-    const note1AfterBack = screen.getByRole("textbox", {
-      name: "Vlastní odpověď nebo poznámka: Smazat zálohu",
-    });
-    await userEvent.fill(note1AfterBack, "Poznámka B");
+    await userEvent.fill(
+      screen.getByRole("textbox", { name: "Vlastní odpověď nebo poznámka: Smazat zálohu" }),
+      "Poznámka B",
+    );
     await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
     await expect.element(screen.getByRole("button", { name: "Potvrdit" })).toBeDisabled();
     await vi.waitFor(() =>
@@ -1350,56 +1390,240 @@ describe("the Control Plane form in a real browser", () => {
       ),
     );
 
-    // Verify original send: replays s1OriginalCmd with Poznámka A -> settles s1 without duplicating!
+    // Verify original send: purely read-only projection check (ZERO new startTurn call!) sees s1
+    // already accepted on the server and settles it into Vyřízeno without duplicating.
     await userEvent.click(screen.getByRole("button", { name: "Ověřit původní odeslání" }));
     await vi.waitFor(() =>
       expect(screen.getByRole("status").element().textContent?.trim()).toBe(
-        "Původní odeslání bylo potvrzeno ze serveru bez duplikace.",
+        "Ověřeno na serveru: původní odeslání už bylo přijato a nic dalšího se neodeslalo.",
       ),
     );
-    expect(dispatchedTurns).toHaveLength(2);
-    expect(dispatchedTurns[1]!.input.commandId).toBe(s1OriginalCmd);
-    expect(dispatchedTurns[1]!.input.message.messageId).toBe(s1OriginalMsg);
-    expect(dispatchedTurns[1]!.input.message.text).toContain("Poznámka A");
+    expect(projectionReads).toHaveLength(1);
+    expect(dispatchedTurns).toHaveLength(1);
     expect(queued).toHaveLength(1);
     await expect.element(screen.getByText("Vyřízeno (1)")).toBeVisible();
 
-    // Part B: Approve s2 with Poznámka A -> server rejected before confirmation dropped.
-    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }));
+    // Part B: Approve s2 with Poznámka A -> request NEVER reaches the server -> confirmation drops.
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(0));
     await userEvent.click(screen.getByRole("button", { name: "Přidat poznámku" }));
-    const note2 = screen.getByRole("textbox", {
-      name: "Vlastní odpověď nebo poznámka: Zveřejnit vydání",
-    });
-    await userEvent.fill(note2, "Poznámka A");
+    await userEvent.fill(
+      screen.getByRole("textbox", { name: "Vlastní odpověď nebo poznámka: Zveřejnit vydání" }),
+      "Poznámka A",
+    );
     await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
     await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
-    const s2OriginalCmd = dispatchedTurns[2]!.input.commandId!;
+    const s2OriginalCmd = dispatchedTurns[1]!.input.commandId!;
+    expect(dispatchedTurns).toHaveLength(2);
+    expect(queued).toHaveLength(1);
 
+    // User changes their mind: goes back, switches s2 from Schválit to Zamítnout + Poznámka B!
     await userEvent.click(screen.getByRole("button", { name: "Zpět" }));
-    const note2AfterBack = screen.getByRole("textbox", {
-      name: "Vlastní odpověď nebo poznámka: Zveřejnit vydání",
-    });
-    await userEvent.fill(note2AfterBack, "Poznámka B");
+    await userEvent.click(screen.getByRole("radio", { name: "Zamítnout" }).nth(0));
+    await userEvent.fill(
+      screen.getByRole("textbox", { name: "Vlastní odpověď nebo poznámka: Zveřejnit vydání" }),
+      "Poznámka B",
+    );
     await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
     await expect.element(screen.getByRole("button", { name: "Potvrdit" })).toBeDisabled();
 
-    // Verify original send -> server proves rejection -> unlocks Confirm for Poznámka B with fresh ID.
+    // Verify original send: read-only check sees s2 never reached the server -> releases lock
+    // WITHOUT sending the old revoked Schválit + Poznámka A approval!
     await userEvent.click(screen.getByRole("button", { name: "Ověřit původní odeslání" }));
     await expect
       .element(screen.getByRole("alert"))
       .toHaveTextContent(
-        "Původní odeslání server odmítl a nic se nezařadilo. Teď můžete potvrdit aktuální odpověď znovu.",
+        "Ověřeno na serveru: původní odeslání nedorazilo a nic se nezařadilo. Zkontrolujte aktuální odpověď a podle potřeby ji potvrďte.",
       );
+    expect(projectionReads).toHaveLength(2);
+    expect(dispatchedTurns).toHaveLength(2);
+    expect(queued).toHaveLength(1);
     await expect.element(screen.getByRole("button", { name: "Potvrdit" })).toBeEnabled();
+
+    // Only when the user explicitly clicks Confirm does the current Zamítnout + Poznámka B go out.
     await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
     await vi.waitFor(() =>
       expect(screen.getByRole("status").element().textContent?.trim()).toBe("Odesláno Buddymu."),
     );
-    expect(dispatchedTurns[4]!.input.commandId).not.toBe(s2OriginalCmd);
-    expect(dispatchedTurns[4]!.input.message.text).toContain("Poznámka B");
+    expect(dispatchedTurns).toHaveLength(3);
+    expect(dispatchedTurns[2]!.input.commandId).not.toBe(s2OriginalCmd);
+    expect(dispatchedTurns[2]!.input.message.text).toContain("Zamítnout nevratný krok");
+    expect(dispatchedTurns[2]!.input.message.text).toContain("Poznámka B");
+    expect(queued).toHaveLength(2);
+    expect(
+      queued.some((entry) => entry.text.includes("[s2]") && entry.text.includes("Schválit")),
+    ).toBe(false);
+
+    // Part C: Approve s3 -> never reaches server -> user cancels choice completely and verifies
+    // from the form view -> read-only check clears lock and NOTHING is sent.
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+    expect(dispatchedTurns).toHaveLength(4);
+    await userEvent.click(screen.getByRole("button", { name: "Zpět" }));
+    // Deselect s3 completely (clicking the active radio clears it).
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ověřit původní odeslání" }));
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent(
+        "Ověřeno na serveru: původní odeslání nedorazilo a nic se nezařadilo. Zkontrolujte aktuální odpověď a podle potřeby ji potvrďte.",
+      );
+    expect(projectionReads).toHaveLength(3);
+    expect(dispatchedTurns).toHaveLength(4);
     expect(queued).toHaveLength(2);
     expect(localStorage.getItem(attemptsKey)).toBeNull();
     await expect.element(screen.getByText("Vyřízeno (2)")).toBeVisible();
+  });
+
+  it("refuses to dispatch when saving the attempt identity to localStorage fails, and recovers cleanly across reload", async () => {
+    const threadId = "thread-buddy-batch-attempt-storage-fail";
+    const fullThread = `${environmentId}:${threadId}`;
+    const sentKey = `lazurio:control-plane-sent:v1:${fullThread}`;
+    const draftsKey = `lazurio:control-plane-drafts:v1:${fullThread}`;
+    const attemptsKey = `lazurio:control-plane-attempts:v1:${fullThread}`;
+    using _cleanup = {
+      [Symbol.dispose]: () => {
+        localStorage.removeItem(sentKey);
+        localStorage.removeItem(draftsKey);
+        localStorage.removeItem(attemptsKey);
+      },
+    };
+    const queued: Array<{ readonly commandId: string; readonly text: string }> = [];
+    using _turns = interceptTurns(async (payload) => {
+      queued.push({ commandId: payload.input.commandId!, text: payload.input.message.text });
+      return { _tag: "Success" };
+    });
+
+    await page.viewport(390, 844);
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-0000001e-0000-4000-8000-00000000001e-form",
+        title: "Control Plane",
+        revision: "rev-af",
+        lang: "cs",
+        form: {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "rev-af",
+          sections: [
+            {
+              id: "ceka",
+              title: "Čeká na vás",
+              items: [
+                {
+                  id: "s1",
+                  kind: "irreversible",
+                  title: "Smazat zálohu",
+                  contentDigest: "ds1",
+                  action: "Smaže starou zálohu.",
+                  category: "delete",
+                },
+                {
+                  id: "s2",
+                  kind: "irreversible",
+                  title: "Zveřejnit vydání",
+                  contentDigest: "ds2",
+                  action: "Zveřejní verzi do produkce.",
+                  category: "publish",
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    const mount = () =>
+      render(
+        <div style={{ height: 844, width: "100%" }}>
+          <LazurioControlPlaneForm
+            threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+          />
+        </div>,
+        { router: false },
+      );
+
+    {
+      await using screen = await mount();
+      await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(0));
+      await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(1));
+      // Drafts are already stored in localStorage before Confirm.
+      expect(localStorage.getItem(draftsKey)).toContain("ds1");
+      expect(localStorage.getItem(draftsKey)).toContain("ds2");
+      await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+
+      // Case 1: Writing attemptsKey throws before message 1 -> MUST refuse to dispatch anything.
+      const originalSetItem = Storage.prototype.setItem;
+      const failAllAttempts = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+        this: Storage,
+        key: string,
+        value: string,
+      ) {
+        if (key === attemptsKey) {
+          throw new DOMException("Storage quota exceeded", "QuotaExceededError");
+        }
+        return originalSetItem.call(this, key, value);
+      });
+      try {
+        await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+        await expect
+          .element(screen.getByRole("alert"))
+          .toHaveTextContent(
+            "Nepodařilo se uložit bezpečné ID odeslání do prohlížeče; zpráva se neodeslala, aby se po obnovení nemohla odeslat dvakrát. Uvolněte místo v úložišti prohlížeče a zkuste to znovu.",
+          );
+      } finally {
+        failAllAttempts.mockRestore();
+      }
+      expect(dispatchedTurns).toHaveLength(0);
+      expect(queued).toHaveLength(0);
+
+      // Case 2: Message 1 persists attempt + succeeds + persists sent, then writing attemptsKey
+      // fails on message 2 -> message 2 MUST NOT dispatch.
+      let attemptWrites = 0;
+      const failSecondAttempt = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+        this: Storage,
+        key: string,
+        value: string,
+      ) {
+        if (key === attemptsKey) {
+          attemptWrites += 1;
+          if (attemptWrites === 2) {
+            throw new DOMException("Storage quota exceeded", "QuotaExceededError");
+          }
+        }
+        return originalSetItem.call(this, key, value);
+      });
+      try {
+        await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+        await expect
+          .element(screen.getByRole("alert"))
+          .toHaveTextContent(
+            "Odesláno 1/2 zpráv (1 odpověď). Nepodařilo se uložit bezpečné ID další zprávy do prohlížeče; zbývá 1 odpověď (1 zpráva) se neodeslalo, aby se po obnovení nemohlo odeslat dvakrát. Uvolněte místo v úložišti prohlížeče a zkuste to znovu.",
+          );
+      } finally {
+        failSecondAttempt.mockRestore();
+      }
+      expect(dispatchedTurns).toHaveLength(1);
+      expect(queued).toHaveLength(1);
+      expect(queued[0]!.text).toContain("[s1]");
+      expect(localStorage.getItem(sentKey)).toContain("ds1");
+    }
+
+    // Full page reload after message 1 accepted and message 2 blocked on storage: s1 is settled,
+    // only s2 stays open and sends once storage works again -> 0 duplicates.
+    __resetControlPlaneMemoryForTests(fullThread);
+    await using reloaded = await mount();
+    await expect.element(reloaded.getByText("Vyřízeno (1)")).toBeVisible();
+    await userEvent.click(reloaded.getByRole("button", { name: "Co se odešle" }));
+    await userEvent.click(reloaded.getByRole("button", { name: "Potvrdit" }));
+    await vi.waitFor(() =>
+      expect(reloaded.getByRole("status").element().textContent?.trim()).toBe("Odesláno Buddymu."),
+    );
+    expect(dispatchedTurns).toHaveLength(2);
+    expect(queued).toHaveLength(2);
+    expect(queued.filter((entry) => entry.text.includes("[s1]"))).toHaveLength(1);
+    expect(queued.filter((entry) => entry.text.includes("[s2]"))).toHaveLength(1);
+    await expect.element(reloaded.getByText("Vyřízeno (2)")).toBeVisible();
   });
 
   it("retains the attempt identity across a sent-storage write failure and page reload so retrying never duplicates an accepted step", async () => {

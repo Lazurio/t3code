@@ -20,6 +20,7 @@ import {
   isQueueBlockedFailure,
   isSending,
   pendingAttemptsOf,
+  projectionHasMessageId,
   pruneSendAttempts,
   recordSendAttempt,
   sendNoticeOf,
@@ -247,8 +248,57 @@ describe("the Control Plane form's send guard", () => {
     pruneSendAttempts(thread, { s1: "ds1-v2" });
     expect(pendingAttemptsOf(thread)).toEqual([]);
 
-    recordSendAttempt(thread, originalAttempt);
+    expect(recordSendAttempt(thread, originalAttempt)).toBe(true);
     clearSendAttempt(thread, "cmd-1");
     expect(pendingAttemptsOf(thread)).toEqual([]);
+  });
+
+  it("refuses recordSendAttempt without mutating memory when localStorage throws, and checks live projections read-only", () => {
+    const thread = "env:attempts-storage-fail";
+    __resetSendStateForTests(thread);
+    const attempt = {
+      commandId: "cmd-quota",
+      messageId: "msg-quota",
+      text: "Odpovědi z Control Plane:\n- [s1] Schválit",
+      ids: ["s1"],
+      said: { s1: "- [s1] Schválit" },
+      drafts: {
+        s1: { digest: "ds1", value: { kind: "irreversible" as const, choice: "approve" as const } },
+      },
+      digests: { s1: "ds1" },
+    };
+    const originalStorage = globalThis.localStorage;
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: () => null,
+        setItem: () => {
+          throw new Error("QuotaExceededError");
+        },
+        removeItem: () => {},
+      },
+    });
+    try {
+      expect(recordSendAttempt(thread, attempt)).toBe(false);
+      expect(pendingAttemptsOf(thread)).toEqual([]);
+    } finally {
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        value: originalStorage,
+      });
+    }
+
+    expect(projectionHasMessageId({ messages: [{ id: "msg-quota" }], runs: [] }, "msg-quota")).toBe(
+      true,
+    );
+    expect(
+      projectionHasMessageId({ messages: [], runs: [{ userMessageId: "msg-quota" }] }, "msg-quota"),
+    ).toBe(true);
+    expect(
+      projectionHasMessageId(
+        { messages: [{ id: "other" }], runs: [{ userMessageId: "other" }] },
+        "msg-quota",
+      ),
+    ).toBe(false);
   });
 });

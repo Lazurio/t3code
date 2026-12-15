@@ -36,8 +36,20 @@ export type SendNotice =
       readonly totalAnswers: number;
     }
   | {
-      readonly kind: "rejectedOriginal";
-      readonly queueBlocked: boolean;
+      readonly kind: "notDeliveredOriginal";
+      readonly confirmedMessages: number;
+      readonly confirmedAnswers: number;
+    }
+  | {
+      readonly kind: "verifyFailed";
+    }
+  | {
+      readonly kind: "storageBlocked";
+      readonly deliveredMessages: number;
+      readonly totalMessages: number;
+      readonly deliveredAnswers: number;
+      readonly remainingAnswers: number;
+      readonly remainingMessages: number;
     }
   | {
       readonly kind: "failed";
@@ -222,22 +234,41 @@ function attemptsOf(thread: string): ReadonlyArray<PendingSendAttempt> {
   return attemptsByThread.get(thread) ?? NO_PENDING_ATTEMPTS;
 }
 
-function setAttempts(thread: string, attempts: ReadonlyArray<PendingSendAttempt>) {
+function setAttempts(thread: string, attempts: ReadonlyArray<PendingSendAttempt>): boolean {
   const normalized = attempts.length === 0 ? NO_PENDING_ATTEMPTS : attempts;
-  attemptsByThread.set(thread, normalized);
+  let persisted = true;
   if (typeof localStorage !== "undefined") {
     try {
       if (normalized.length === 0) localStorage.removeItem(attemptsKey(thread));
       else localStorage.setItem(attemptsKey(thread), JSON.stringify(normalized));
     } catch {
-      // Without storage the attempt identity still holds for this page session.
+      persisted = false;
     }
   }
+  attemptsByThread.set(thread, normalized);
   notify();
+  return persisted;
 }
 
 export const pendingAttemptsOf = (thread: string): ReadonlyArray<PendingSendAttempt> =>
   attemptsOf(thread);
+
+/**
+ * Checks read-only live thread projection for a previously dispatched message id without sending
+ * any new command to the server.
+ */
+export function projectionHasMessageId(
+  projection: {
+    readonly messages?: ReadonlyArray<{ readonly id: string }>;
+    readonly runs?: ReadonlyArray<{ readonly userMessageId: string }>;
+  },
+  messageId: string,
+): boolean {
+  return (
+    projection.messages?.some((message) => message.id === messageId) === true ||
+    projection.runs?.some((run) => run.userMessageId === messageId) === true
+  );
+}
 
 /** Extracts `{ [id]: digest }` for every item covered by an outgoing message part. */
 export function digestsOfPart(
@@ -282,11 +313,24 @@ export function isExactAttemptMatch(
   );
 }
 
-/** Persists a new unconfirmed send attempt before dispatch. */
-export function recordSendAttempt(thread: string, attempt: PendingSendAttempt) {
+/**
+ * Persists a new unconfirmed send attempt before dispatch. Returns false (leaving stored attempts
+ * unchanged) when localStorage refuses the write so no command dispatches without durable recovery.
+ */
+export function recordSendAttempt(thread: string, attempt: PendingSendAttempt): boolean {
   const current = attemptsOf(thread);
   const rest = current.filter((existing) => existing.commandId !== attempt.commandId);
-  setAttempts(thread, [...rest, attempt]);
+  const next = [...rest, attempt];
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.setItem(attemptsKey(thread), JSON.stringify(next));
+    } catch {
+      return false;
+    }
+  }
+  attemptsByThread.set(thread, next);
+  notify();
+  return true;
 }
 
 /** Drops an attempt by `commandId` once `sent` is durable in storage or pre-commit rejection is proven. */
