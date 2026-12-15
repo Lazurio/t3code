@@ -44,6 +44,7 @@ export const hostedChatActions = Effect.fn("ws.hostedChatActions")(
       send: yield* allowed(dispatchCommand, { type: "message.dispatch", ...message }),
       sendSignOut: yield* allowed(dispatchCommand, { type: "message.dispatch", ...logout }),
       settle: yield* allowed(dispatchCommand, { type: "thread.settle" }),
+      unsettle: yield* allowed(dispatchCommand, { type: "thread.unsettle", reason: "user" }),
       upload: yield* allowed(WS_METHODS.attachmentsCreateUploadUrl, {}),
       persist: yield* allowed(WS_METHODS.assetsPersistChatAttachments, {}),
       deleteAttachment: yield* allowed(WS_METHODS.attachmentsDelete, {}),

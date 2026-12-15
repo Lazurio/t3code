@@ -1056,6 +1056,7 @@ export const HostedChatActions = Schema.Struct({
   send: Schema.Boolean,
   sendSignOut: Schema.Boolean,
   settle: Schema.Boolean,
+  unsettle: Schema.optionalKey(Schema.Boolean),
   upload: Schema.Boolean,
   persist: Schema.Boolean,
   deleteAttachment: Schema.Boolean,
