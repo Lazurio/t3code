@@ -28,13 +28,16 @@ import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
+import { publishAfterCommit } from "../lazurio/nativeLease.ts";
 import * as AuthConnectDevices from "../persistence/AuthConnectDevices.ts";
 import * as AuthPairingLinks from "../persistence/AuthPairingLinks.ts";
 
 export interface BootstrapGrant {
+  readonly pairingId?: string;
   readonly method: ServerAuthBootstrapMethod;
   readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
   readonly subject: string;
@@ -354,6 +357,7 @@ const PAIRING_TOKEN_PATTERN = new RegExp(
 const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const config = yield* ServerConfig.ServerConfig;
+  const sql = yield* SqlClient.SqlClient;
   const pairingLinks = yield* AuthPairingLinks.AuthPairingLinkRepository;
   const connectDevices = yield* AuthConnectDevices.AuthConnectDeviceRepository;
   const seededGrantsRef = yield* Ref.make(new Map<string, StoredBootstrapGrant>());
@@ -511,21 +515,24 @@ const make = Effect.gen(function* () {
       );
     // Purpose-bound codes stay out of the pairing links and QR codes that clients show.
     if (!subject.startsWith(AuthPairingLinks.MCP_APPROVAL_SUBJECT_PREFIX)) {
-      yield* emitUpsert({
-        id,
-        scopes: input?.scopes ?? AuthStandardClientScopes,
-        subject,
-        ...(input?.label ? { label: input.label } : {}),
-        createdAt: now,
-        expiresAt,
-        ...(input?.requiresConnectApproval && input.proofKeyThumbprint
-          ? {
-              connectDeviceRequest: {
-                verificationCode: connectDeviceVerificationCode(input.proofKeyThumbprint),
-              },
-            }
-          : {}),
-      });
+      yield* publishAfterCommit(
+        sql,
+        emitUpsert({
+          id,
+          scopes: input?.scopes ?? AuthStandardClientScopes,
+          subject,
+          ...(input?.label ? { label: input.label } : {}),
+          createdAt: now,
+          expiresAt,
+          ...(input?.requiresConnectApproval && input.proofKeyThumbprint
+            ? {
+                connectDeviceRequest: {
+                  verificationCode: connectDeviceVerificationCode(input.proofKeyThumbprint),
+                },
+              }
+            : {}),
+        }),
+      );
     }
     return issued;
   });
@@ -660,9 +667,10 @@ const make = Effect.gen(function* () {
 
       if (Option.isSome(consumed)) {
         if (!consumed.value.subject.startsWith(AuthPairingLinks.MCP_APPROVAL_SUBJECT_PREFIX)) {
-          yield* emitRemoved(consumed.value.id);
+          yield* publishAfterCommit(sql, emitRemoved(consumed.value.id));
         }
         return {
+          pairingId: consumed.value.id,
           method: consumed.value.method,
           scopes: consumed.value.scopes,
           subject: consumed.value.subject,

@@ -4,6 +4,7 @@
  * so zero SQLite migrations are required; `EnvironmentAuth` strips `;ttl=` / `;exp=` into the clean
  * `auth_sessions.subject`. Also implements bounded in-place session extension for `t3 lazurio lease-extend`.
  */
+import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -313,3 +314,56 @@ export const extendNativeLeaseSessions = Effect.fn("nativeLease.extendNativeLeas
     } satisfies ExtendNativeLeaseSessionsResult;
   },
 );
+
+// Effect logs callback defects and continues. A response requires positive evidence
+// that the outer transaction committed and all of our publications completed.
+const publication = Context.Reference<{ failed: boolean } | undefined>(
+  "lazurio/NativeLeasePublication",
+  {
+    defaultValue: () => undefined,
+  },
+);
+
+const refused = () =>
+  new NativeLeaseExtendValidationError({ detail: "Native lease confirmation unavailable." });
+
+export const publishAfterCommit = Effect.fn("nativeLease.publishAfterCommit")(function* (
+  sql: SqlClient.SqlClient,
+  publish: Effect.Effect<void>,
+) {
+  if (Option.isNone(yield* Effect.serviceOption(sql.transactionService))) return yield* publish;
+  const receipt = yield* publication;
+  yield* sql.afterCommit(
+    receipt === undefined
+      ? publish
+      : Effect.gen(function* () {
+          if (receipt.failed) return;
+          const result = yield* Effect.exit(publish);
+          if (result._tag === "Failure") receipt.failed = true;
+        }),
+  );
+});
+
+export const commitNativeLease = Effect.fn("nativeLease.commitNativeLease")(function* <A, E, R>(
+  sql: SqlClient.SqlClient,
+  write: Effect.Effect<A, E, R>,
+) {
+  // A savepoint cannot prove durability. Always acquire the writer with a
+  // fresh BEGIN, even after an uncertain COMMIT left it in a transaction.
+  if (Option.isSome(yield* Effect.serviceOption(sql.transactionService))) return yield* refused();
+  const receipt = { failed: false, committed: false };
+  const result = yield* sql.withTransaction(
+    write.pipe(
+      Effect.tap(() =>
+        sql.afterCommit(
+          Effect.sync(() => {
+            receipt.committed = true;
+          }),
+        ),
+      ),
+      Effect.provideService(publication, receipt),
+    ),
+  );
+  if (!receipt.committed || receipt.failed) return yield* refused();
+  return result;
+});

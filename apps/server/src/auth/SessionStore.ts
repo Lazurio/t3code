@@ -19,13 +19,14 @@ import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as Option from "effect/Option";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { ActingSender } from "../lazurio/actingSender.ts";
-import { isNativeLeaseSessionSubject } from "../lazurio/nativeLease.ts";
+import { isNativeLeaseSessionSubject, publishAfterCommit } from "../lazurio/nativeLease.ts";
 import * as AuthSessions from "../persistence/AuthSessions.ts";
 import type {
   ServerAuthInternalError,
@@ -571,6 +572,7 @@ const make = Effect.gen(function* () {
   const serverConfig = yield* ServerConfig.ServerConfig;
   const serverEnvironment = yield* ServerEnvironment.ServerEnvironmentIdentity;
   const secretStore = yield* ServerSecretStore.ServerSecretStore;
+  const sql = yield* SqlClient.SqlClient;
   const authSessions = yield* AuthSessions.AuthSessionRepository;
   const signer = yield* PayloadSigner.fromSecret(
     yield* secretStore.getOrCreateRandom(SIGNING_SECRET_NAME, 32),
@@ -804,34 +806,38 @@ const make = Effect.gen(function* () {
             })
           : authSessions.create(sessionRecord).pipe(Effect.as([] as ReadonlyArray<AuthSessionId>))
       ).pipe(Effect.mapError((cause) => new SessionCredentialIssueError({ sessionId, cause })));
-      if (claims.jkt) latestSessionByProofKey.set(claims.jkt, sessionId);
-      if (replacedSessionIds.length > 0) {
-        yield* Ref.update(connectedSessionsRef, (current) => {
-          const next = new Map(current);
-          for (const replacedSessionId of replacedSessionIds) {
-            next.delete(replacedSessionId);
+      yield* publishAfterCommit(
+        sql,
+        Effect.gen(function* () {
+          if (claims.jkt) latestSessionByProofKey.set(claims.jkt, sessionId);
+          if (replacedSessionIds.length > 0) {
+            yield* Ref.update(connectedSessionsRef, (current) => {
+              const next = new Map(current);
+              for (const replacedSessionId of replacedSessionIds) {
+                next.delete(replacedSessionId);
+              }
+              return next;
+            });
+            yield* Effect.forEach(replacedSessionIds, emitRemoved, {
+              concurrency: "unbounded",
+              discard: true,
+            });
           }
-          return next;
-        });
-        yield* Effect.forEach(replacedSessionIds, emitRemoved, {
-          concurrency: "unbounded",
-          discard: true,
-        });
-      }
-      yield* emitUpsert(
-        toAuthClientSession({
-          sessionId,
-          subject: claims.sub,
-          scopes: claims.scopes,
-          method: claims.method,
-          client,
-          issuedAt,
-          expiresAt: sessionExpiresAt,
-          lastConnectedAt: null,
-          connected: false,
+          yield* emitUpsert(
+            toAuthClientSession({
+              sessionId,
+              subject: claims.sub,
+              scopes: claims.scopes,
+              method: claims.method,
+              client,
+              issuedAt,
+              expiresAt: sessionExpiresAt,
+              lastConnectedAt: null,
+              connected: false,
+            }),
+          );
         }),
       );
-
       return {
         sessionId,
         token,

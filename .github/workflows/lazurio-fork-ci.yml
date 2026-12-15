@@ -90,6 +90,8 @@ jobs:
             # files/FilePreviewPanel.tsx (a Control Plane form revision is drawn by the app's
             # form instead of a file preview).
             apps/server/src/auth/EnvironmentAuth.ts
+            # Return the spent pairing id internally and publish native pairing changes only after commit.
+            apps/server/src/auth/PairingGrantStore.ts
             apps/server/src/auth/SessionStore.ts
             apps/server/src/cli/config.ts
             apps/server/src/config.ts

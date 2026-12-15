@@ -9,6 +9,8 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -32,6 +34,8 @@ import {
   NATIVE_LEASE_MAX_SESSION_TTL_SECONDS,
   NATIVE_LEASE_MIN_SESSION_TTL_SECONDS,
   NATIVE_LEASE_SUBJECT_PREFIX,
+  commitNativeLease,
+  publishAfterCommit,
   extendNativeLeaseSessions,
   formatNativeLeasePairingSubject,
   isNativeLeaseSessionSubject,
@@ -259,6 +263,56 @@ describe("nativeLease subject and TTL helpers", () => {
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
   "EnvironmentAuth native-lease pairing and bounded sessions",
   (it) => {
+    it.effect(
+      "requires the outer commit and successful publication before returning credentials",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const sessions = yield* SessionStore.SessionStore;
+          const issue = commitNativeLease(sql, sessions.issue({ subject: "synthetic" }));
+          expect(yield* sql.withTransaction(Effect.isFailure(issue))).toBe(true);
+          expect(yield* sql`SELECT session_id FROM auth_sessions`).toHaveLength(0);
+          const failed = yield* Effect.exit(
+            commitNativeLease(
+              sql,
+              Effect.gen(function* () {
+                const session = yield* sessions.issue({ subject: "synthetic" });
+                yield* publishAfterCommit(sql, Effect.die("synthetic post-commit fault"));
+                return session.token;
+              }),
+            ),
+          );
+          expect(failed._tag).toBe("Failure");
+          expect(yield* sql`SELECT session_id FROM auth_sessions`).toHaveLength(1);
+        }).pipe(Effect.provide(layerEnvironmentAuth())),
+    );
+
+    it.effect("publishes only the committed removal and returns the exact spent pairing id", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const store = yield* PairingGrantStore.PairingGrantStore;
+        const link = yield* store.issueOneTimeToken();
+        const marker = yield* store.issueOneTimeToken();
+        const first = yield* Stream.runHead(store.streamChanges).pipe(
+          Effect.forkScoped({ startImmediately: true }),
+        );
+        yield* sql
+          .withTransaction(
+            sql
+              .withTransaction(store.consume(link.credential))
+              .pipe(Effect.andThen(Effect.fail("rollback"))),
+          )
+          .pipe(Effect.flip);
+        yield* store.consume(marker.credential);
+        expect(Option.getOrThrow(yield* Fiber.join(first))).toEqual({
+          type: "pairingLinkRemoved",
+          id: marker.id,
+        });
+        const consumed = yield* sql.withTransaction(store.consume(link.credential.toLowerCase()));
+        expect(consumed.pairingId).toBe(link.id);
+      }).pipe(Effect.scoped, Effect.provide(layerEnvironmentAuth())),
+    );
+
     it.effect(
       "strips ;ttl= into clean session subjects and enforces exact TTL for cookie, bearer, and DPoP exchanges",
       () =>

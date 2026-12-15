@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
+import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
@@ -87,6 +88,40 @@ const makeDiskSessionStoreLayer = Effect.fn("makeDiskSessionStoreLayer")(functio
 });
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("SessionStore.layer", (it) => {
+  it.effect(
+    "keeps the committed socket successor and publishes nothing for a rolled back savepoint",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const sessions = yield* SessionStore.SessionStore;
+        const client = yield* sessions.issue(relaySessionInput);
+        const watcher = yield* sessions
+          .awaitInvalidation(client.sessionId, relaySessionInput.proofKeyThumbprint)
+          .pipe(Effect.forkScoped({ startImmediately: true }));
+        yield* TestClock.adjust(Duration.minutes(59));
+        const winner = yield* sessions.issue(relaySessionInput);
+        const firstChange = yield* Stream.runHead(sessions.streamChanges).pipe(
+          Effect.forkScoped({ startImmediately: true }),
+        );
+        yield* sql
+          .withTransaction(
+            sql
+              .withTransaction(sessions.issue(relaySessionInput))
+              .pipe(Effect.andThen(Effect.fail("rollback"))),
+          )
+          .pipe(Effect.flip);
+        const marker = yield* sessions.issue({ subject: "marker" });
+        const change = Option.getOrThrow(yield* Fiber.join(firstChange));
+        expect(change.type === "clientUpserted" && change.clientSession.sessionId).toBe(
+          marker.sessionId,
+        );
+        yield* TestClock.adjust(Duration.minutes(2));
+        expect(watcher.pollUnsafe()).toBeUndefined();
+        yield* sessions.revoke(winner.sessionId);
+        yield* Fiber.join(watcher);
+      }).pipe(Effect.scoped, Effect.provide(Layer.merge(layerSessionStore(), TestClock.layer()))),
+  );
+
   it.effect.each(["revoke", "revokeAllExcept", "replace"] as const)(
     "invalidates every connection for a session on %s and leaves other sessions active",
     (operation) =>
