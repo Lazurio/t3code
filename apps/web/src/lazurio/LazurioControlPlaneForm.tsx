@@ -464,6 +464,101 @@ const subscribeDrafts = (listener: () => void) => {
   return () => draftListeners.delete(listener);
 };
 
+async function dispatchControlPlaneBatch(input: {
+  readonly thread: string;
+  readonly batch: OutgoingBatch;
+  readonly batchCzech: boolean;
+  readonly windowCzech: boolean;
+  readonly dispatchTurn: (text: string) => Promise<{ readonly _tag: string }>;
+  readonly onFinish: (reviewed: OutgoingBatch | null, scrollToTop: boolean) => void;
+}): Promise<void> {
+  const { thread, batch, batchCzech, windowCzech, dispatchTurn, onFinish } = input;
+  const totalMessages = batch.messages.length;
+  const rebuildRemaining = () => {
+    const live = getControlPlaneSnapshot(thread);
+    if (live === null) return null;
+    const liveForm = parseControlPlaneForm(live.form);
+    if (liveForm === null) return null;
+    const liveSplit = settledItems(liveForm, sentOf(thread));
+    const liveDrafts = draftsFor(liveSplit.open, draftsOf(thread));
+    const liveCzech = live.lang === undefined ? windowCzech : live.lang === "cs";
+    return outgoingBatch(liveSplit.open, live.revision, liveDrafts, liveCzech, Date.now());
+  };
+
+  let deliveredMessages = 0;
+  let deliveredAnswers = 0;
+  for (const part of batch.messages) {
+    const live = getControlPlaneSnapshot(thread);
+    const liveCzech =
+      live === null ? batchCzech : live.lang === undefined ? windowCzech : live.lang === "cs";
+    if (
+      liveCzech !== batchCzech ||
+      !canDispatchBatchPart(
+        part,
+        batch.revision,
+        batch.formRevision,
+        live,
+        draftsOf(thread),
+        sentOf(thread),
+        batchCzech,
+        Date.now(),
+      )
+    ) {
+      const remaining = rebuildRemaining();
+      onFinish(remaining, true);
+      setSendNotice(thread, {
+        kind: "changed",
+        deliveredMessages,
+        totalMessages,
+        deliveredAnswers,
+        remainingAnswers: remaining?.ids.length ?? 0,
+        remainingMessages: remaining?.messages.length ?? 0,
+      });
+      return;
+    }
+
+    let failed: unknown = null;
+    let succeeded = false;
+    try {
+      const result = await dispatchTurn(part.text);
+      if (result._tag === "Failure") failed = result;
+      else succeeded = true;
+    } catch (error) {
+      failed = error;
+    }
+
+    if (!succeeded) {
+      const remaining = rebuildRemaining();
+      onFinish(remaining, true);
+      setSendNotice(thread, {
+        kind: "failed",
+        queueBlocked: isQueueBlockedFailure(failed),
+        deliveredMessages,
+        totalMessages,
+        deliveredAnswers,
+        remainingAnswers: remaining?.ids.length ?? 0,
+        remainingMessages: remaining?.messages.length ?? 0,
+      });
+      return;
+    }
+
+    // Persist each delivered message right away so partial failure or closing the panel never
+    // sends it twice on retry.
+    setSent(thread, sentAfter(sentOf(thread), part, new Date().toISOString()));
+    setDrafts(thread, draftsAfterSend(draftsOf(thread), part));
+    deliveredMessages += 1;
+    deliveredAnswers += part.ids.length;
+    updateSendProgress(thread, deliveredMessages, deliveredAnswers);
+  }
+
+  onFinish(null, false);
+  setSendNotice(thread, {
+    kind: "sent",
+    totalMessages,
+    totalAnswers: deliveredAnswers,
+  });
+}
+
 export function LazurioControlPlaneForm(props: {
   readonly threadRef: ScopedThreadRef | undefined;
 }) {
@@ -575,116 +670,36 @@ export function LazurioControlPlaneForm(props: {
       return;
     }
     const batch = activeReviewed;
-    const batchCzech = czech;
-    const totalMessages = batch.messages.length;
-    const totalAnswers = batch.ids.length;
-    if (!beginSend(thread, totalMessages, totalAnswers)) return;
-
-    const rebuildRemaining = () => {
-      const live = getControlPlaneSnapshot(thread);
-      if (live === null) return null;
-      const liveForm = parseControlPlaneForm(live.form);
-      if (liveForm === null) return null;
-      const liveSplit = settledItems(liveForm, sentOf(thread));
-      const liveDrafts = draftsFor(liveSplit.open, draftsOf(thread));
-      const liveCzech = live.lang === undefined ? windowCzech : live.lang === "cs";
-      return outgoingBatch(liveSplit.open, live.revision, liveDrafts, liveCzech, Date.now());
-    };
-
-    let deliveredMessages = 0;
-    let deliveredAnswers = 0;
-    try {
-      for (const part of batch.messages) {
-        const live = getControlPlaneSnapshot(thread);
-        const liveCzech =
-          live === null ? batchCzech : live.lang === undefined ? windowCzech : live.lang === "cs";
-        if (
-          liveCzech !== batchCzech ||
-          !canDispatchBatchPart(
-            part,
-            batch.revision,
-            batch.formRevision,
-            live,
-            draftsOf(thread),
-            sentOf(thread),
-            batchCzech,
-            Date.now(),
-          )
-        ) {
-          const remaining = rebuildRemaining();
-          setReviewed(remaining === null ? null : { thread, batch: remaining });
-          setSendNotice(thread, {
-            kind: "changed",
-            deliveredMessages,
-            totalMessages,
-            deliveredAnswers,
-            remainingAnswers: remaining?.ids.length ?? 0,
-            remainingMessages: remaining?.messages.length ?? 0,
-          });
-          scrollTop();
-          return;
-        }
-
-        let failed: unknown = null;
-        let succeeded = false;
-        try {
-          const result = await startTurn({
-            environmentId: threadRef.environmentId,
-            input: {
-              threadId: threadRef.threadId,
-              message: {
-                messageId: newMessageId(),
-                role: "user",
-                text: part.text,
-                attachments: [],
-              },
-              titleSeed: deriveThreadTitleSeed({ text: part.text, attachments: [] }),
-              runtimeMode: "full-access",
-              interactionMode: "default",
-              // Behind what Buddy is doing now, never into it.
-              dispatchMode: "queue",
-              createdAt: new Date().toISOString(),
+    if (!beginSend(thread, batch.messages.length, batch.ids.length)) return;
+    await dispatchControlPlaneBatch({
+      thread,
+      batch,
+      batchCzech: czech,
+      windowCzech,
+      dispatchTurn: (text) =>
+        startTurn({
+          environmentId: threadRef.environmentId,
+          input: {
+            threadId: threadRef.threadId,
+            message: {
+              messageId: newMessageId(),
+              role: "user",
+              text,
+              attachments: [],
             },
-          });
-          if (result._tag === "Failure") failed = result;
-          else succeeded = true;
-        } catch (error) {
-          failed = error;
-        }
-
-        if (!succeeded) {
-          const remaining = rebuildRemaining();
-          setReviewed(remaining === null ? null : { thread, batch: remaining });
-          setSendNotice(thread, {
-            kind: "failed",
-            queueBlocked: isQueueBlockedFailure(failed),
-            deliveredMessages,
-            totalMessages,
-            deliveredAnswers,
-            remainingAnswers: remaining?.ids.length ?? 0,
-            remainingMessages: remaining?.messages.length ?? 0,
-          });
-          scrollTop();
-          return;
-        }
-
-        // Persist each delivered message right away so partial failure or closing the panel never
-        // sends it twice on retry.
-        setSent(thread, sentAfter(sentOf(thread), part, new Date().toISOString()));
-        setDrafts(thread, draftsAfterSend(draftsOf(thread), part));
-        deliveredMessages += 1;
-        deliveredAnswers += part.ids.length;
-        updateSendProgress(thread, deliveredMessages, deliveredAnswers);
-      }
-      setReviewed(null);
-      setSendNotice(thread, {
-        kind: "sent",
-        totalMessages,
-        totalAnswers: deliveredAnswers,
-      });
-    } finally {
-      endSend(thread);
-    }
+            titleSeed: deriveThreadTitleSeed({ text, attachments: [] }),
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            // Behind what Buddy is doing now, never into it.
+            dispatchMode: "queue",
+            createdAt: new Date().toISOString(),
+          },
+        }),
+      onFinish: (nextReviewed, shouldScrollTop) => {
+        setReviewed(nextReviewed === null ? null : { thread, batch: nextReviewed });
+        if (shouldScrollTop) scrollTop();
+      },
+    }).finally(() => endSend(thread));
   });
 
   if (threadRef === null || thread === null || snapshot === null || split === null || open === null)
