@@ -99,6 +99,10 @@ jobs:
             apps/server/src/orchestration-v2/runtimeLayer.ts
             apps/server/src/server.ts
             apps/server/src/ws.ts
+            # Hosted Chat: the optional first config request lives in the shared RPC schema.
+            # Exercise socket-local ordering and both serialized envelopes on the real WS router.
+            packages/contracts/src/rpc.ts
+            apps/server/src/ws.test.ts
             apps/web/index.html
             apps/web/src/components/ChatView.tsx
             apps/web/src/components/files/AttachmentFilePreview.tsx
