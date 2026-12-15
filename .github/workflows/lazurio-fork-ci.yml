@@ -497,6 +497,23 @@ jobs:
             # minting media tickets in the renderer, vite.config.ts (above) accepts T3CODE_WEB_BASE
             # for relative asset URLs, and the build script produces a branded static bundle +
             # SHA-256 manifest from a pinned commit.
+            # Scope the one-time hosted reply to the socket before expansion and replay.
+            # Test both wire envelopes and the unmodified secondary subscription key.
+            packages/client-runtime/src/rpc/session.ts
+            packages/client-runtime/src/rpc/session.test.ts
+            # Recheck the exact socket after observation, before upload persistence, and
+            # before entering a serial lane. Never replay a stored hosted settle.
+            packages/client-runtime/src/rpc/client.ts
+            packages/client-runtime/src/operations/commands.ts
+            packages/client-runtime/src/state/threadCommands.ts
+            packages/client-runtime/src/state/threadTriageOutbox.ts
+            # Keep Send separate from Resume, Stop and answers, and replace only
+            # the hosted Settle predicate at its existing invocation point.
+            apps/web/src/components/chat/ComposerPrimaryActions.tsx
+            apps/web/src/hooks/useThreadActions.ts
+            # Keep upload URL creation, the byte transfer, retry and deletion on the
+            # originating socket. The generic queue otherwise restarts on reconnect.
+            apps/web/src/lib/attachmentUploadQueue.ts
             apps/web/src/bootstrap.ts
             apps/web/src/connection/runtime.ts
             apps/web/src/lib/runtime.ts

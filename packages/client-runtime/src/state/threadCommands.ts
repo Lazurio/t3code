@@ -17,6 +17,17 @@ import {
   type EnvironmentShellStatus,
   shellCommandHistoryInvalidated,
 } from "./shell.ts";
+import {
+  HostedChatIntent,
+  HostedSettlementCurrent,
+  hostedSettlementAllowed,
+  scopeRequiredError,
+} from "../rpc/client.ts";
+import type { RpcSession } from "../rpc/session.ts";
+import {
+  AuthOrchestrationOperateScope,
+  type EnvironmentAuthorizationError,
+} from "@t3tools/contracts";
 import { createThreadTriageOutbox } from "./threadTriageOutbox.ts";
 import * as DateTime from "effect/DateTime";
 
@@ -138,7 +149,63 @@ export function createThreadEnvironmentAtoms<R, E>(
   commandHistoryAtom: (
     environmentId: EnvironmentId,
   ) => Atom.Atom<EnvironmentShellState["commandHistory"]>,
+  hostedSession?: (id: EnvironmentId) => RpcSession | null,
 ) {
+  // Capture before the serial lane, including when a previous command is still awaiting a reply.
+  function bind<W extends { environmentId: EnvironmentId }, A, CE>(
+    command: AtomCommand<W, A, CE>,
+    action?: "create",
+  ): AtomCommand<W, A, CE | EnvironmentAuthorizationError> {
+    if (!hostedSession) return command;
+    return {
+      label: command.label,
+      run: (registry: AtomRegistry.AtomRegistry, target: W) => {
+        const owner = hostedSession(target.environmentId);
+        const actions = owner?.hostedChat?.read();
+        if (!owner || !actions || (action && !actions[action]))
+          return Effect.fail(scopeRequiredError(AuthOrchestrationOperateScope));
+        return command.run(registry, target).pipe(Effect.provideService(HostedChatIntent, owner));
+      },
+    };
+  }
+  // Neither hosted direction enters the optimistic layer or even reads cancelQueued.
+  // Keep the gesture guard outside input: it must never become part of a wire payload.
+  function settlement<W extends { environmentId: EnvironmentId }, A, CE, B, E2>(
+    action: "settle" | "unsettle",
+    direct: AtomCommand<W, { readonly value: A }, CE>,
+    ordinary: AtomCommand<W, B, E2>,
+  ): AtomCommand<
+    W & { readonly hostedCurrent?: () => boolean },
+    A | B,
+    CE | E2 | EnvironmentAuthorizationError
+  > {
+    if (!hostedSession) return ordinary;
+    return {
+      label: direct.label,
+      run: Effect.fn("ThreadCommands.hostedSettlement")(
+        (
+          registry: AtomRegistry.AtomRegistry,
+          target: W & { readonly hostedCurrent?: () => boolean },
+        ) => {
+          const owner = hostedSession(target.environmentId);
+          const guard = target.hostedCurrent;
+          if (!owner || !guard)
+            return Effect.fail(scopeRequiredError(AuthOrchestrationOperateScope));
+          const current = () =>
+            owner === hostedSession(target.environmentId) &&
+            hostedSettlementAllowed(owner.hostedChat?.read(), action) &&
+            guard();
+          if (!current()) return Effect.fail(scopeRequiredError(AuthOrchestrationOperateScope));
+          return direct.run(registry, target).pipe(
+            Effect.provideService(HostedChatIntent, owner),
+            Effect.provideService(HostedSettlementCurrent, current),
+            Effect.filterOrFail(current, () => scopeRequiredError(AuthOrchestrationOperateScope)),
+            Effect.map((receipt) => receipt.value),
+          );
+        },
+      ),
+    };
+  }
   const scheduler = createAtomCommandScheduler();
   const concurrency = {
     mode: "serial" as const,
@@ -583,6 +650,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     unpin: rowAction(sent.unpin),
   };
   const triage = createThreadTriageOutbox({
+    hosted: hostedSession !== undefined,
     runtime,
     sourceSnapshotAtom: snapshotAtom,
     shellStatusAtom,
@@ -652,25 +720,35 @@ export function createThreadEnvironmentAtoms<R, E>(
     pendingThreadIdsAtom: optimistic.pendingThreadIdsAtom,
     pendingSyncAtom: triage.pendingSyncAtom,
     // Queued inside the optimistic update, so it stays shown until the queued entry replaces it.
-    settle: optimistic.wrap(
-      triage.queueWhenOffline(commands.settle, () => ({ type: "settle" as const })),
-      (thread, _input, now, accepted) => applySettle(thread, now, accepted),
-    ),
-    unsettle: triage.cancelQueued(
-      optimistic.wrap(commands.unsettle, (thread, input, now) => ({
-        ...thread,
-        settledOverride: input.reason === "user" ? "active" : null,
-        settledAt: null,
-        unsettledAt:
-          thread.settledOverride === "active"
-            ? (thread.unsettledAt ?? null)
-            : input.restoreUnsettledAt === undefined
-              ? now
-              : input.restoreUnsettledAt === null
-                ? null
-                : DateTime.makeUnsafe(input.restoreUnsettledAt),
-      })),
+    create: bind(commands.create, "create"),
+    startTurn: bind(commands.startTurn),
+    settle: settlement(
       "settle",
+      commands.settle,
+      optimistic.wrap(
+        triage.queueWhenOffline(commands.settle, () => ({ type: "settle" as const })),
+        (thread, _input, now, accepted) => applySettle(thread, now, accepted),
+      ),
+    ),
+    unsettle: settlement(
+      "unsettle",
+      commands.unsettle,
+      triage.cancelQueued(
+        optimistic.wrap(commands.unsettle, (thread, input, now) => ({
+          ...thread,
+          settledOverride: input.reason === "user" ? "active" : null,
+          settledAt: null,
+          unsettledAt:
+            thread.settledOverride === "active"
+              ? (thread.unsettledAt ?? null)
+              : input.restoreUnsettledAt === undefined
+                ? now
+                : input.restoreUnsettledAt === null
+                  ? null
+                  : DateTime.makeUnsafe(input.restoreUnsettledAt),
+        })),
+        "settle",
+      ),
     ),
     snooze: optimistic.wrap(
       triage.queueWhenOffline(commands.snooze, (input) => ({

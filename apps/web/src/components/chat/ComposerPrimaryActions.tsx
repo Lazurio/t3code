@@ -1,3 +1,4 @@
+import { isHostedChat } from "../../connection/runtime";
 import {
   memo,
   useEffect,
@@ -281,7 +282,16 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         : shortcutModifiers.ctrlKey,
     }) === "queue";
   const alternateAction = alternateComposerDispatchAction(followUpBehavior);
-  const isSendDisabled = !canOperateThread || sendDisabledReason !== null;
+  const isSendDisabled =
+    (!canOperateThread &&
+      !(
+        isHostedChat &&
+        hasSendableContent &&
+        !pendingAction &&
+        !isEditingQueuedMessage &&
+        !voiceInputActive
+      )) ||
+    sendDisabledReason !== null;
   const stageBackdropVariant = useSidebarStageBackdropVariant(environmentIdentificationMode);
 
   const renderStopGenerationButton = (insidePendingAction: boolean) => (

@@ -1,3 +1,10 @@
+import * as Schema from "effect/Schema";
+import { wasDeclinedByHostedServer } from "@t3tools/client-runtime/rpc";
+import { isHostedChat } from "../../connection/runtime";
+import { canStartTurn, canSendOn, readHostedSocket } from "../../lazurio/hostedActions";
+import { EnvironmentAuthorizationError } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
+import * as Cause from "effect/Cause";
 import * as Equal from "effect/Equal";
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -175,6 +182,7 @@ import type { useUsageLimitsPanel } from "./useUsageLimitsPanel";
 import type { useWorktreeSetup } from "./useWorktreeSetup";
 import { withPageRecord, withPageReference } from "../../lazurio/buddySurfacePage";
 
+const isAuthorizationError = Schema.is(EnvironmentAuthorizationError);
 const ENVIRONMENT_UNAVAILABLE_SEND_TOAST_TRAIL_SIZE = 3;
 
 function readEnvironmentPresentation(environmentId: EnvironmentId) {
@@ -410,9 +418,13 @@ export function useComposerSend(input: ComposerSendInput) {
   const handleNewThread = useNewThreadHandler();
   const navigate = useNavigate();
   const clientSettingsHydrated = useClientSettingsHydrated();
-  const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
-    reportFailure: false,
-  });
+  const startThreadTurn = useOrchestrationCommand(
+    threadEnvironment.startTurn,
+    {
+      reportFailure: false,
+    },
+    canStartTurn,
+  );
   const uploadThreadFeedback = useOrchestrationCommand(threadEnvironment.uploadFeedback, {
     reportFailure: false,
   });
@@ -520,8 +532,17 @@ export function useComposerSend(input: ComposerSendInput) {
         }),
       );
     };
+    const owner = readHostedSocket(environmentId);
     if (
-      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
+      !canStartTurn(environmentId) ||
+      (isHostedChat &&
+        (startsSideChat ||
+          queuedRunEdit.isEditing ||
+          answeringQuestion ||
+          detachedOverride ||
+          directAnnotation ||
+          pendingApprovalsRef.current.length > 0 ||
+          sendCtx?.multipleModelSelections !== null)) ||
       !activeThread ||
       // Saving a queued edit is fine; steering or restarting with it starts a turn.
       (input.workspaceMissing &&
@@ -617,7 +638,12 @@ export function useComposerSend(input: ComposerSendInput) {
           readAttachmentUpload(attachment.id)?.status === "failed"
             ? retryAttachmentUpload
             : startAttachmentUpload;
-        upload({ environmentId, image: attachment, draftTarget: composerDraftTarget });
+        upload({
+          environmentId,
+          image: attachment,
+          draftTarget: composerDraftTarget,
+          ...(owner ? { owner } : {}),
+        });
       }
     };
     const warnStrandedThreadContext = (
@@ -913,6 +939,7 @@ export function useComposerSend(input: ComposerSendInput) {
       composerEnvironmentContexts.length === 0
         ? parseCodexFeedbackCommand(trimmed)
         : null;
+    if (isHostedChat && feedbackCommand) return;
     if (feedbackCommand && multipleModelSelections === null) {
       if (!isServerThread || activeThread.activeProviderThreadId === null) {
         toastManager.add(
@@ -1217,6 +1244,18 @@ export function useComposerSend(input: ComposerSendInput) {
       const draft = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
       return composerDraftContentChanged(draftBeforePreparation, draft);
     };
+    const permitted = () =>
+      canSendOn(
+        owner,
+        environmentId,
+        isLocalDraftThread || !!baseBranchForWorktree,
+        outgoingMessageText,
+        composerAttachmentsSnapshot.length,
+      );
+    if (!permitted() || (isHostedChat && compactBeforeSend)) {
+      setThreadError(threadIdForSend, m(msg("This connection does not allow this message.")));
+      return;
+    }
     sendInFlightRef.current = true;
     const sendGeneration = ++composerSendGenerationRef.current;
     const attachmentCapabilitiesBeforeUpload = readLiveAttachmentCapabilities();
@@ -1264,10 +1303,7 @@ export function useComposerSend(input: ComposerSendInput) {
       );
       return;
     }
-    if (
-      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
-      attachmentCapabilitiesBeforeDispatch.fileBlockReason !== null
-    ) {
+    if (!permitted() || attachmentCapabilitiesBeforeDispatch.fileBlockReason !== null) {
       sendInFlightRef.current = false;
       setThreadError(
         threadIdForSend,
@@ -1582,6 +1618,13 @@ export function useComposerSend(input: ComposerSendInput) {
       failure = turnAttachmentsResult;
     }
 
+    if (isHostedChat && failure === null && !permitted()) {
+      failure = AsyncResult.failure(
+        Cause.fail(
+          new Error(m(msg("This connection has not confirmed permission to send messages."))),
+        ),
+      );
+    }
     if (failure === null && compactBeforeSend) {
       const compactResult = await startThreadTurn({
         environmentId,
@@ -1909,7 +1952,11 @@ export function useComposerSend(input: ComposerSendInput) {
         const error = squashAtomCommandFailure(failure);
         setThreadError(
           threadIdForSend,
-          thrownErrorMessage(error, m) ?? m(msg("Failed to send message.")),
+          isHostedChat && isAuthorizationError(error)
+            ? wasDeclinedByHostedServer(error)
+              ? m(msg("The server declined this message. Your draft is still here."))
+              : m(msg("This connection has not confirmed permission to send messages."))
+            : (thrownErrorMessage(error, m) ?? m(msg("Failed to send message."))),
         );
         if (
           draftId &&
@@ -1945,6 +1992,7 @@ export function useComposerSend(input: ComposerSendInput) {
   };
 
   const onSendLatest = useStableCallback(onSend);
+  const latestHostedSocket = useStableCallback(() => readHostedSocket(environmentId));
   const reportDraftChangedBeforeSend = () => {
     if (currentRouteThreadKeyRef.current !== routeThreadKey || !activeThread) return;
     setThreadError(
@@ -1953,6 +2001,7 @@ export function useComposerSend(input: ComposerSendInput) {
     );
   };
   const waitBeforeSend = async <T>(pending: Promise<T>) => {
+    const originalSocket = readHostedSocket(environmentId);
     const finishWatching = watchComposerSendEdits(composerDraftTarget);
     const fanoutSelectionsAtom = draftFanoutSelectionsAtom(routeThreadKey);
     const fanoutSelections = appAtomRegistry.get(fanoutSelectionsAtom);
@@ -1973,7 +2022,14 @@ export function useComposerSend(input: ComposerSendInput) {
         : watchedStatus;
     const sameRoute = currentRouteThreadKeyRef.current === routeThreadKey;
     if (draftStatus === "edited") reportDraftChangedBeforeSend();
-    return { result, draftReady: draftStatus === "ready", sameRoute };
+    return {
+      result,
+      draftReady:
+        draftStatus === "ready" &&
+        (!isHostedChat ||
+          (sameRoute && originalSocket !== null && originalSocket === latestHostedSocket())),
+      sameRoute,
+    };
   };
   const sendWithEnvironmentRefresh = async (...args: Parameters<typeof onSend>) => {
     const refresh =

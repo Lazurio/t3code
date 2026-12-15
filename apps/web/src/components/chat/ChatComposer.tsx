@@ -1,3 +1,6 @@
+import { hostedMessageAction } from "@t3tools/client-runtime/rpc";
+import { isHostedChat } from "../../connection/runtime";
+import { canSendOn, readHostedSocket, useHostedActions } from "../../lazurio/hostedActions";
 import { copySnapshot } from "./copySnapshot";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
@@ -421,6 +424,7 @@ export interface ChatComposerProps {
   composerDraftTarget: ScopedThreadRef | DraftId;
   environmentId: EnvironmentId;
   canOperateThread: boolean;
+  launchesThread?: boolean;
   attachmentUploadsCapabilityKnown: boolean;
   supportsAttachmentUploads: boolean;
   supportsQuestionAttachments: boolean;
@@ -580,6 +584,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerDraftTarget,
     environmentId,
     canOperateThread,
+    launchesThread = false,
     attachmentUploadsCapabilityKnown,
     supportsAttachmentUploads,
     supportsQuestionAttachments,
@@ -973,7 +978,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts or releases server attachment uploads as upload capability, limits and draft attachments change
   useEffect(() => {
-    if (!attachmentUploadsCapabilityKnown) {
+    // A hosted upload starts only from the send gesture, never when a draft is restored.
+    if (isHostedChat || !attachmentUploadsCapabilityKnown) {
       return;
     }
     if (!supportsAttachmentUploads) {
@@ -1099,8 +1105,24 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     selectedModel,
     m,
   );
+  const hostedActions = useHostedActions(environmentId);
+  const attachmentCount = composerImages.length + composerFiles.length;
+  const maySendHosted =
+    isHostedChat &&
+    !isEditingQueuedMessage &&
+    !activePendingProgress &&
+    multipleModelSelections === null &&
+    pendingApprovals.length === 0 &&
+    hostedActions?.[hostedMessageAction(launchesThread, prompt, attachmentCount)] === true &&
+    (attachmentCount === 0 ||
+      (supportsAttachmentUploads ? hostedActions.upload : hostedActions.persist));
   const sendDisabledReason =
     externalSendDisabledReason ??
+    (isHostedChat && !maySendHosted
+      ? hostedActions === undefined
+        ? gt`This connection has not confirmed permission to send messages.`
+        : gt`This connection does not allow this message.`
+      : null) ??
     (multipleModelSelections?.length === 0 ? gt`Select at least one model.` : null) ??
     (activePendingProgress
       ? attachmentBlockReason
@@ -2469,7 +2491,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       });
       return false;
     }
-    if (submissionBlocked || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) {
+    const permitted = isHostedChat
+      ? maySendHosted &&
+        !questionAttachmentTarget &&
+        !voiceInputActive &&
+        canSendOn(
+          readHostedSocket(environmentId),
+          environmentId,
+          launchesThread,
+          promptRef.current,
+          attachmentCount,
+        )
+      : readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+    if (submissionBlocked || !permitted) {
       event?.preventDefault();
       return false;
     }
@@ -2496,6 +2530,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return false;
     }
     if (
+      !isHostedChat &&
       options?.fromShortcut &&
       submissionIntent === "alternate" &&
       dispatchMode === "steer" &&
@@ -2511,7 +2546,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     // An empty draft has nothing to send; Enter does what the Resume thread button does.
     if (showResumeAction && !activePendingProgress && promptRef.current.trim().length === 0) {
       event?.preventDefault();
-      if (isSendBusy || environmentUnavailable !== null) return false;
+      if (isHostedChat || isSendBusy || environmentUnavailable !== null) return false;
       onResume();
       return true;
     }

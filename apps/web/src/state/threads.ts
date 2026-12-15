@@ -17,7 +17,8 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
-import { connectionAtomRuntime } from "../connection/runtime";
+import { readHostedSocket } from "../lazurio/hostedActions";
+import { connectionAtomRuntime, isHostedChat } from "../connection/runtime";
 import { environmentProjects } from "./projects";
 import { serverEnvironment } from "./server";
 import { environmentShell } from "./shell";
@@ -36,6 +37,7 @@ export const threadEnvironment = createThreadEnvironmentAtoms(
   threadFamilies.snapshotAtom,
   environmentShell.statusAtom,
   environmentShell.commandHistoryAtom,
+  isHostedChat ? readHostedSocket : undefined,
 );
 const environmentThreads = createEnvironmentThreadStateAtoms(connectionAtomRuntime);
 export const environmentThreadStateAtom = environmentThreads.stateAtom;

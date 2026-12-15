@@ -20,6 +20,7 @@ import {
   lazurioHostedEnvironmentBaseUrl,
   lazurioHostedEnvironmentOrigin,
   layerHostedPlatformConnectionSource,
+  makeHostedRegistrations,
   mapHostedPlatformRegistrations,
   parseLazurioHostedEnvironmentUrl,
   toHostedPlatformRegistration,
@@ -27,6 +28,33 @@ import {
 import type { LazurioHostedEnvironment } from "./remoteDesktopBridge";
 
 describe("Lazurio hosted environment URLs and registrations", () => {
+  it("binds only the advertised object and retires it across removal or replacement", () => {
+    const view = makeHostedRegistrations();
+    const a = { environmentId: "env-a", label: "One" };
+    const b = { environmentId: "env-b", label: "Two" };
+    const [one, two] = view.replace(mapHostedPlatformRegistrations([a, b]));
+    const registration = view.bind({ target: one!.target, environmentId: a.environmentId });
+    const unaffected = view.bind({ target: two!.target, environmentId: b.environmentId });
+    expect(registration?.()).toBe(true);
+    expect(view.bind({ target: one!.target, environmentId: b.environmentId })).toBeNull();
+    expect(
+      view.bind({
+        target: toHostedPlatformRegistration(a)!.target,
+        environmentId: a.environmentId,
+      }),
+    ).toBeNull();
+    view.replace(mapHostedPlatformRegistrations([b]));
+    const [newOne] = view.replace(mapHostedPlatformRegistrations([a, b]));
+    expect(registration?.()).toBe(false);
+    expect(unaffected?.()).toBe(true);
+    const replacement = view.bind({ target: newOne!.target, environmentId: a.environmentId });
+    expect(replacement?.()).toBe(true);
+    view.replace(mapHostedPlatformRegistrations([{ ...a, label: "Other" }, b]));
+    expect(replacement?.()).toBe(false);
+    view.replace([]);
+    expect(unaffected?.()).toBe(false);
+  });
+
   it("builds and parses lazurio-app://<envId>.env/ URLs and rejects shell or malformed URLs", () => {
     const envId = "00000000-0000-4000-8000-0000000e0001";
     expect(isValidHostedEnvironmentId(envId)).toBe(true);

@@ -12,6 +12,8 @@ import {
   authScopeRequiredResponse,
   type AuthEnvironmentScope,
   type EnvironmentId,
+  type HostedChatActions,
+  AuthOrchestrationOperateScope,
   type ClientGuardedRpcTag,
   ORCHESTRATION_V2_WS_METHODS,
   WS_METHODS,
@@ -226,6 +228,95 @@ const authorizeRequest = Effect.fn("EnvironmentRpc.authorize")(function* (
   yield* guard.authorize(supervisor.target.environmentId, method, input);
 });
 
+// A user action captures this object before entering a scheduler. Never serialize
+// it into the command, outbox, attachment metadata or the connection catalog.
+export class HostedChatIntent extends Context.Reference<RpcSession | undefined>(
+  "@t3tools/client-runtime/rpc/HostedChatIntent",
+  { defaultValue: () => undefined },
+) {}
+
+// A grouped Undo must still own every original connection after waiting in a lane.
+export class HostedSettlementCurrent extends Context.Reference<(() => boolean) | undefined>(
+  "@t3tools/client-runtime/rpc/HostedSettlementCurrent",
+  { defaultValue: () => undefined },
+) {}
+
+export function hostedSettlementAllowed(
+  actions: HostedChatActions | undefined,
+  action: "settle" | "unsettle",
+) {
+  return actions?.unsettle === true && (action === "unsettle" || actions.settle);
+}
+
+export function hostedMessageAction(
+  launch: boolean,
+  text: string,
+  attachmentCount: number,
+): keyof HostedChatActions {
+  const signOut = attachmentCount === 0 && text.trim().toLowerCase() === "/logout";
+  if (launch) return signOut ? "launchSignOut" : "launchMessage";
+  return signOut ? "sendSignOut" : "send";
+}
+
+// Local preflight failures have the same schema as a server denial. Keep their UI
+// messages distinct without adding anything to the error on the wire.
+const hostedDenials = new WeakSet<EnvironmentAuthorizationError>();
+export function wasDeclinedByHostedServer(error: unknown): boolean {
+  return isEnvironmentAuthorizationError(error) && hostedDenials.has(error);
+}
+
+function hostedAction(
+  tag: EnvironmentUnaryRpcTag,
+  input: unknown,
+): keyof HostedChatActions | undefined {
+  switch (tag) {
+    case WS_METHODS.attachmentsCreateUploadUrl:
+      return "upload";
+    case WS_METHODS.assetsPersistChatAttachments:
+      return "persist";
+    case WS_METHODS.attachmentsDelete:
+      return "deleteAttachment";
+    case ORCHESTRATION_V2_WS_METHODS.launchThread: {
+      const { initialMessage } = input as EnvironmentRpcInput<typeof tag>;
+      return initialMessage
+        ? hostedMessageAction(true, initialMessage.text, initialMessage.attachments.length)
+        : "launch";
+    }
+    case ORCHESTRATION_V2_WS_METHODS.dispatchCommand: {
+      const command = input as EnvironmentRpcInput<typeof tag>;
+      switch (command.type) {
+        case "thread.create":
+          return "create";
+        case "thread.settle":
+          return "settle";
+        case "thread.unsettle":
+          return "unsettle";
+        case "message.dispatch":
+          return hostedMessageAction(false, command.text, command.attachments.length);
+      }
+    }
+  }
+  return undefined;
+}
+
+export const checkHostedAction = Effect.fnUntraced(function* (
+  session: RpcSession,
+  action: keyof HostedChatActions,
+) {
+  const owner = yield* HostedChatIntent;
+  if (!session.hostedChat && !owner) return;
+  const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
+  const current = yield* SubscriptionRef.get(supervisor.session);
+  const actions = session.hostedChat?.read();
+  const permitted =
+    action === "settle" || action === "unsettle"
+      ? hostedSettlementAllowed(actions, action) && (yield* HostedSettlementCurrent)?.()
+      : actions?.[action];
+  if (owner !== session || Option.getOrNull(current) !== session || !permitted) {
+    return yield* scopeRequiredError(AuthOrchestrationOperateScope);
+  }
+});
+
 export const requestInSession = Effect.fn("EnvironmentRpc.request")(function* <
   TTag extends EnvironmentUnaryRpcTag,
 >(session: RpcSession, tag: TTag, input: EnvironmentRpcInput<TTag>) {
@@ -244,7 +335,25 @@ export const requestInSession = Effect.fn("EnvironmentRpc.request")(function* <
     environmentLabel: supervisor.target.label,
     method: tag,
   });
-  return yield* method(input).pipe(Effect.ensuring(completeObservation));
+  // A queued request can outlive the session even when the UI was allowed at click time.
+  const action =
+    session.hostedChat || (yield* HostedChatIntent) ? hostedAction(tag, input) : undefined;
+  if (!action) return yield* method(input).pipe(Effect.ensuring(completeObservation));
+  return yield* checkHostedAction(session, action).pipe(
+    Effect.andThen(() =>
+      method(input).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (session.hostedChat && isEnvironmentAuthorizationError(error)) {
+              hostedDenials.add(error);
+              session.hostedChat.invalidate();
+            }
+          }),
+        ),
+      ),
+    ),
+    Effect.ensuring(completeObservation),
+  );
 });
 
 // The session-bound request owns the existing EnvironmentRpc.request span.

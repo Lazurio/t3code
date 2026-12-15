@@ -1,4 +1,7 @@
 {
+  "142af86b53021ec0": "U tohoto spojení se nepodařilo ověřit oprávnění odesílat zprávy.",
+  "c1f63e2a74994962": "Toto spojení neumožňuje odeslat tuto zprávu.",
+  "cf8378816ec22f44": "Server zprávu odmítl. Rozepsaný text zůstal v editoru.",
   "58340a699c9ec941": "Vedlejší chat",
   "ee478f4526b4ca8f": "Vlákno",
   "e059497cb4d3306a": ["Vlákno na ", ["machine"]],
