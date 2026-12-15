@@ -1,5 +1,10 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import {
+  CommandId,
+  EnvironmentId,
+  OrchestrationV2DispatchCommandError,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -14,9 +19,10 @@ import { LazurioControlPlaneForm } from "./LazurioControlPlaneForm";
 interface DispatchedTurn {
   readonly environmentId: string;
   readonly input: {
+    readonly commandId?: string;
     readonly threadId: string;
     readonly dispatchMode?: string;
-    readonly message: { readonly text: string };
+    readonly message: { readonly messageId?: string; readonly text: string };
   };
 }
 
@@ -804,18 +810,26 @@ describe("the Control Plane form in a real browser", () => {
     const threadId = "thread-buddy-batch-partial-queue";
     const sentKey = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
     const draftsKey = `lazurio:control-plane-drafts:v1:${environmentId}:${threadId}`;
+    const attemptsKey = `lazurio:control-plane-attempts:v1:${environmentId}:${threadId}`;
     using _cleanup = {
       [Symbol.dispose]: () => {
         localStorage.removeItem(sentKey);
         localStorage.removeItem(draftsKey);
+        localStorage.removeItem(attemptsKey);
       },
     };
     let attempt = 0;
-    using _turns = interceptTurns(async () => {
+    using _turns = interceptTurns(async (payload) => {
       attempt += 1;
       if (attempt === 2)
         return AsyncResult.failure(
-          Cause.fail(new Error("providerInstanceId does not support app-owned queued turns")),
+          Cause.fail(
+            new OrchestrationV2DispatchCommandError({
+              commandId: CommandId.make(payload.input.commandId ?? "cmd-queue-refusal"),
+              commandType: "message.dispatch",
+              message: "providerInstanceId does not support app-owned queued turns",
+            }),
+          ),
         );
       return { _tag: "Success" };
     });
@@ -908,36 +922,328 @@ describe("the Control Plane form in a real browser", () => {
         "Odesláno Buddymu (2 zprávy, 3 odpovědi).",
       ),
     );
-    // Total calls: 1 (s1 ok) + 1 (s2 failed) + 1 (s2 retry ok) + 1 (h1+h2 ok) = 4 calls, 3 distinct.
+    // Total calls: 1 (s1 ok) + 1 (s2 refused) + 1 (s2 retry ok) + 1 (h1+h2 ok) = 4 calls, 3 distinct.
     expect(dispatchedTurns).toHaveLength(4);
     expect(dispatchedTurns.filter((turn) => turn.input.message.text.includes("[s1]"))).toHaveLength(
       1,
     );
     expect(dispatchedTurns[2]!.input.message.text).toContain("[s2]");
+    // A definite server rejection clears the rejected commandId so retry allocates a fresh one.
+    expect(dispatchedTurns[2]!.input.commandId).toBeTruthy();
+    expect(dispatchedTurns[2]!.input.commandId).not.toBe(dispatchedTurns[1]!.input.commandId);
     expect(dispatchedTurns[3]!.input.message.text).toContain("[h1]");
+    expect(localStorage.getItem(attemptsKey)).toBeNull();
     expect(screen.container.querySelectorAll("article")).toHaveLength(0);
     await expect.element(screen.getByText("Vyřízeno (4)")).toBeVisible();
+  });
+
+  it("preserves commandId and messageId after a lost confirmation so retrying after server acceptance never duplicates an irreversible step", async () => {
+    const threadId = "thread-buddy-batch-lost-confirmation";
+    const sentKey = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
+    const draftsKey = `lazurio:control-plane-drafts:v1:${environmentId}:${threadId}`;
+    const attemptsKey = `lazurio:control-plane-attempts:v1:${environmentId}:${threadId}`;
+    using _cleanup = {
+      [Symbol.dispose]: () => {
+        localStorage.removeItem(sentKey);
+        localStorage.removeItem(draftsKey);
+        localStorage.removeItem(attemptsKey);
+      },
+    };
+    // Simulated server command receipt store: identical commandId replays acceptance once.
+    const acceptedByCommandId = new Map<
+      string,
+      { readonly messageId: string; readonly text: string }
+    >();
+    const queuedMessages: Array<{
+      readonly commandId: string;
+      readonly messageId: string;
+      readonly text: string;
+    }> = [];
+    let call = 0;
+    using _turns = interceptTurns(async (payload) => {
+      call += 1;
+      const commandId = payload.input.commandId!;
+      const messageId = payload.input.message.messageId!;
+      const text = payload.input.message.text;
+      if (acceptedByCommandId.has(commandId)) {
+        return { _tag: "Success" };
+      }
+      acceptedByCommandId.set(commandId, { messageId, text });
+      queuedMessages.push({ commandId, messageId, text });
+      if (call === 2) {
+        // Server already accepted & queued s2, then the transport dropped before confirmation.
+        return AsyncResult.failure(
+          Cause.fail(new Error("Host did not confirm the message within 60 seconds.")),
+        );
+      }
+      return { _tag: "Success" };
+    });
+
+    await page.viewport(390, 844);
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-00000019-0000-4000-8000-000000000019-form",
+        title: "Control Plane",
+        revision: "rev-lc",
+        lang: "cs",
+        form: {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "rev-lc",
+          sections: [
+            {
+              id: "ceka",
+              title: "Čeká na vás",
+              items: [
+                {
+                  id: "s1",
+                  kind: "irreversible",
+                  title: "Smazat zálohu",
+                  contentDigest: "ds1",
+                  action: "Smaže starou zálohu.",
+                  category: "delete",
+                },
+                {
+                  id: "s2",
+                  kind: "irreversible",
+                  title: "Zveřejnit vydání",
+                  contentDigest: "ds2",
+                  action: "Zveřejní verzi do produkce.",
+                  category: "publish",
+                },
+                {
+                  id: "h1",
+                  kind: "decision",
+                  title: "Pokračovat?",
+                  contentDigest: "dh1",
+                  options: [{ id: "a", label: "Ano" }],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    const mount = () =>
+      render(
+        <div style={{ height: 844, width: "100%" }}>
+          <LazurioControlPlaneForm
+            threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+          />
+        </div>,
+        { router: false },
+      );
+
+    let firstAttemptCommandId = "";
+    let firstAttemptMessageId = "";
+    {
+      await using screen = await mount();
+      await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(0));
+      await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(1));
+      await userEvent.click(screen.getByRole("button", { name: "Ano" }));
+      await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+      await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+
+      // Must report unknown/unconfirmed state honestly — never claim a safe failure.
+      await expect
+        .element(screen.getByRole("alert"))
+        .toHaveTextContent(
+          "Potvrzeno 1/3 zpráv (1 odpověď). U další zprávy nepřišlo potvrzení ze serveru (už může být zařazená): zbývají 2 odpovědi (2 zprávy). Potvrďte znovu pro ověření a dokončení pod stejným ID bez duplikace.",
+        );
+      await expect
+        .element(screen.getByRole("status"))
+        .toHaveTextContent("Potvrzeno 1/3 · čeká na ověření (2 odpovědi)");
+      expect(dispatchedTurns).toHaveLength(2);
+      firstAttemptCommandId = dispatchedTurns[1]!.input.commandId!;
+      firstAttemptMessageId = dispatchedTurns[1]!.input.message.messageId!;
+      expect(firstAttemptCommandId).toBeTruthy();
+      expect(firstAttemptMessageId).toBeTruthy();
+      expect(queuedMessages).toHaveLength(2);
+      // Pending attempt identity persists in localStorage for recovery across remounts/reloads.
+      expect(localStorage.getItem(attemptsKey)).toContain(firstAttemptCommandId);
+      expect(localStorage.getItem(attemptsKey)).toContain(firstAttemptMessageId);
+    }
+
+    // Reopen the panel, open review (clearing transient notice), and verify warning + same ID retry.
+    await using reopened = await mount();
+    await expect
+      .element(reopened.getByRole("alert"))
+      .toHaveTextContent(
+        "Potvrzeno 1/3 zpráv (1 odpověď). U další zprávy nepřišlo potvrzení ze serveru (už může být zařazená): zbývají 2 odpovědi (2 zprávy). Potvrďte znovu pro ověření a dokončení pod stejným ID bez duplikace.",
+      );
+    await userEvent.click(reopened.getByRole("button", { name: "Co se odešle" }));
+    await expect
+      .element(reopened.getByRole("alert"))
+      .toHaveTextContent(
+        "U části těchto zpráv dříve nepřišlo potvrzení ze serveru. Potvrzením se ověří pod původním ID bez duplikace.",
+      );
+    await userEvent.click(reopened.getByRole("button", { name: "Potvrdit" }));
+    await vi.waitFor(() =>
+      expect(reopened.getByRole("status").element().textContent?.trim()).toBe(
+        "Odesláno Buddymu (2 zprávy, 2 odpovědi).",
+      ),
+    );
+
+    // Retry reused exact commandId + messageId for s2, hitting server receipt replay without duplicating.
+    expect(dispatchedTurns).toHaveLength(4);
+    expect(dispatchedTurns[2]!.input.message.text).toContain("[s2]");
+    expect(dispatchedTurns[2]!.input.commandId).toBe(firstAttemptCommandId);
+    expect(dispatchedTurns[2]!.input.message.messageId).toBe(firstAttemptMessageId);
+    expect(dispatchedTurns[3]!.input.message.text).toContain("[h1]");
+    expect(dispatchedTurns[3]!.input.commandId).not.toBe(firstAttemptCommandId);
+    expect(queuedMessages).toHaveLength(3);
+    expect(queuedMessages.filter((entry) => entry.text.includes("[s2]"))).toHaveLength(1);
+    expect(localStorage.getItem(attemptsKey)).toBeNull();
+    await expect.element(reopened.getByText("Vyřízeno (3)")).toBeVisible();
+  });
+
+  it("keeps an unconfirmed irreversible step's commandId across an intermediate revision update when its digest is unchanged", async () => {
+    const threadId = "thread-buddy-batch-lost-confirmation-rev-bump";
+    const sentKey = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
+    const draftsKey = `lazurio:control-plane-drafts:v1:${environmentId}:${threadId}`;
+    const attemptsKey = `lazurio:control-plane-attempts:v1:${environmentId}:${threadId}`;
+    using _cleanup = {
+      [Symbol.dispose]: () => {
+        localStorage.removeItem(sentKey);
+        localStorage.removeItem(draftsKey);
+        localStorage.removeItem(attemptsKey);
+      },
+    };
+    const acceptedByCommandId = new Set<string>();
+    const queued: Array<{ readonly commandId: string; readonly text: string }> = [];
+    let calls = 0;
+    using _turns = interceptTurns(async (payload) => {
+      calls += 1;
+      const commandId = payload.input.commandId!;
+      if (acceptedByCommandId.has(commandId)) return { _tag: "Success" };
+      acceptedByCommandId.add(commandId);
+      queued.push({ commandId, text: payload.input.message.text });
+      if (calls === 2) {
+        return AsyncResult.failure(
+          Cause.fail(new Error("Host did not confirm the message within 60 seconds.")),
+        );
+      }
+      return { _tag: "Success" };
+    });
+
+    const publish = (revision: string, s1Done: boolean, s2Digest = "ds2") =>
+      act(() =>
+        receiveControlPlaneSnapshot(environmentId, {
+          threadId,
+          attachmentId: `buddy-0000001a-0000-4000-8000-00000000001a-${revision}-form`,
+          title: "Control Plane",
+          revision,
+          lang: "cs",
+          form: {
+            schema: 1,
+            title: "Ranní přehled",
+            revision,
+            sections: [
+              {
+                id: "ceka",
+                title: "Čeká na vás",
+                items: [
+                  {
+                    id: "s1",
+                    kind: "irreversible",
+                    title: "Krok 1",
+                    contentDigest: "ds1",
+                    action: "První krok.",
+                    category: "delete",
+                    ...(s1Done ? { state: "done" } : {}),
+                  },
+                  {
+                    id: "s2",
+                    kind: "irreversible",
+                    title: "Krok 2",
+                    contentDigest: s2Digest,
+                    action: "Druhý krok.",
+                    category: "publish",
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+
+    await page.viewport(390, 844);
+    await publish("rev-1", false);
+    await using screen = await render(
+      <div style={{ height: 844, width: "100%" }}>
+        <LazurioControlPlaneForm
+          threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+        />
+      </div>,
+      { router: false },
+    );
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(0));
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(1));
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent(
+        "Potvrzeno 1/2 zpráv (1 odpověď). U další zprávy nepřišlo potvrzení ze serveru (už může být zařazená): zbývá 1 odpověď (1 zpráva). Potvrďte znovu pro ověření a dokončení pod stejným ID bez duplikace.",
+      );
+    const originalCommandId = dispatchedTurns[1]!.input.commandId!;
+    const originalMessageId = dispatchedTurns[1]!.input.message.messageId!;
+
+    // Buddy processes s1 and publishes rev-2 while s2 stays open with unchanged digest ds2.
+    await publish("rev-2", true, "ds2");
+    await userEvent.click(screen.getByRole("button", { name: "Zpět" }));
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent(
+        "U části těchto zpráv dříve nepřišlo potvrzení ze serveru. Potvrzením se ověří pod původním ID bez duplikace.",
+      );
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+    await vi.waitFor(() =>
+      expect(screen.getByRole("status").element().textContent?.trim()).toBe("Odesláno Buddymu."),
+    );
+
+    // Even under rev-2, retrying s2 sent the exact original commandId + messageId -> 0 duplicates.
+    expect(dispatchedTurns).toHaveLength(3);
+    expect(dispatchedTurns[2]!.input.commandId).toBe(originalCommandId);
+    expect(dispatchedTurns[2]!.input.message.messageId).toBe(originalMessageId);
+    expect(queued).toHaveLength(2);
+    expect(localStorage.getItem(attemptsKey)).toBeNull();
   });
 
   it("survives closing and reopening the panel both mid-send and after partial failure", async () => {
     const threadId = "thread-buddy-batch-remount";
     const sentKey = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
     const draftsKey = `lazurio:control-plane-drafts:v1:${environmentId}:${threadId}`;
+    const attemptsKey = `lazurio:control-plane-attempts:v1:${environmentId}:${threadId}`;
     using _cleanup = {
       [Symbol.dispose]: () => {
         localStorage.removeItem(sentKey);
         localStorage.removeItem(draftsKey);
+        localStorage.removeItem(attemptsKey);
       },
     };
     let resolveFirst!: (value: unknown) => void;
     let call = 0;
-    using _turns = interceptTurns(() => {
+    using _turns = interceptTurns((payload) => {
       call += 1;
       if (call === 1)
         return new Promise((resolve) => {
           resolveFirst = resolve;
         });
-      if (call === 2) return Promise.resolve({ _tag: "Failure" });
+      if (call === 2)
+        return Promise.resolve(
+          AsyncResult.failure(
+            Cause.fail(
+              new OrchestrationV2DispatchCommandError({
+                commandId: CommandId.make(payload.input.commandId ?? "cmd-reject"),
+                commandType: "message.dispatch",
+                message: "Server rejected command",
+              }),
+            ),
+          ),
+        );
       return Promise.resolve({ _tag: "Success" });
     });
     await page.viewport(390, 844);

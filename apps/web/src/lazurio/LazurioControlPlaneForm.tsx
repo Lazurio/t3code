@@ -7,7 +7,7 @@
 import * as Cause from "effect/Cause";
 import { ExternalLinkIcon } from "lucide-react";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import { CommandId, MessageId, type ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
@@ -15,7 +15,7 @@ import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { newMessageId } from "~/lib/utils";
+import { newMessageId, randomUUID } from "~/lib/utils";
 import { threadEnvironment } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 
@@ -58,12 +58,19 @@ import {
 } from "./controlPlaneForm.logic";
 import { getControlPlaneSnapshot, useControlPlaneSnapshot } from "./LazurioControlPlane";
 import {
+  NO_PENDING_ATTEMPTS,
+  type PendingSendAttempt,
   type SendNotice,
   type SendProgress,
   beginSend,
+  clearSendAttempt,
   clearSendNotice,
   endSend,
+  getOrCreateSendAttempt,
   isSending,
+  pendingAttemptsOf,
+  pruneSendAttempts,
+  sendAttemptKey,
   sendNoticeOf,
   sendProgressOf,
   setSendNotice,
@@ -90,11 +97,60 @@ const messagesEn = (n: number) => `${n} ${n === 1 ? "message" : "messages"}`;
 
 const QUEUE_REJECTION = /queue|queued_messages|front|limit|full|capacity|merge-back|worktree/i;
 
+// Errors where the server or auth layer explicitly refused the command before acceptance.
+// Any transport/timeout/unknown error stays unconfirmed so retries reuse the same commandId.
+const DEFINITE_REJECTION_TAGS: ReadonlySet<string> = new Set([
+  "OrchestrationV2DispatchCommandError",
+  "OrchestratorCommandRejectedError",
+  "OrchestratorDispatchError",
+  "OrchestratorCommandPreviouslyRejectedError",
+  "OrchestratorCommandIdConflictError",
+  "OrchestratorProviderAdapterError",
+  "OrchestratorThreadAboveModeLimitError",
+  "OrchestratorRuntimeModeAboveCeilingError",
+  "OrchestratorSubagentThreadReadOnlyError",
+  "OrchestratorThreadMovedError",
+  "CommandPolicyCapabilityUnsupportedError",
+  "EnvironmentAuthorizationError",
+  "HostedChatActionBlockedError",
+  "HostedChatActionRefusedError",
+]);
+
+function hasDefiniteRejectionTag(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  if ("_tag" in value && typeof value._tag === "string" && DEFINITE_REJECTION_TAGS.has(value._tag))
+    return true;
+  if ("name" in value && typeof value.name === "string" && DEFINITE_REJECTION_TAGS.has(value.name))
+    return true;
+  return false;
+}
+
+function isDefiniteRejection(value: unknown, depth = 0): boolean {
+  if (depth > 4 || typeof value !== "object" || value === null) return false;
+  if (hasDefiniteRejectionTag(value)) return true;
+  if ("cause" in value && value.cause !== undefined) {
+    const cause = value.cause;
+    if (Cause.isCause(cause)) {
+      if (Cause.hasInterruptsOnly(cause)) return false;
+      return isDefiniteRejection(Cause.squash(cause), depth + 1);
+    }
+    return isDefiniteRejection(cause, depth + 1);
+  }
+  if ("error" in value && value.error !== undefined)
+    return isDefiniteRejection(value.error, depth + 1);
+  return false;
+}
+
 function describeFailure(value: unknown): string {
   if (typeof value === "string") return value;
   if (value instanceof Error) {
-    const inner = "cause" in value && value.cause !== undefined ? describeFailure(value.cause) : "";
-    return inner ? `${value.message} ${inner}` : value.message;
+    const parts: Array<string> = [value.message];
+    if ("detail" in value && typeof value.detail === "string") parts.push(value.detail);
+    if ("cause" in value && value.cause !== undefined) {
+      const inner = describeFailure(value.cause);
+      if (inner) parts.push(inner);
+    }
+    return parts.join(" ");
   }
   if (typeof value !== "object" || value === null) return "";
   if ("cause" in value && value.cause !== undefined) {
@@ -104,6 +160,7 @@ function describeFailure(value: unknown): string {
   if ("error" in value && value.error !== undefined) return describeFailure(value.error);
   const parts: Array<string> = [];
   if ("capability" in value && typeof value.capability === "string") parts.push(value.capability);
+  if ("detail" in value && typeof value.detail === "string") parts.push(value.detail);
   if ("message" in value && typeof value.message === "string") parts.push(value.message);
   return parts.join(" ");
 }
@@ -216,6 +273,11 @@ const TEXT = {
           ? `Odesláno ${entry.deliveredMessages}/${entry.totalMessages} zpráv (${answersCs(entry.deliveredAnswers)}). Fronta odmítla další zprávu: ${remainingCs(entry.remainingAnswers)} (${messagesCs(entry.remainingMessages)}), zůstaly vyplněné. Až se fronta uvolní, potvrďte zbytek znovu.`
           : `Odesláno ${entry.deliveredMessages}/${entry.totalMessages} zpráv (${answersCs(entry.deliveredAnswers)}). Další zprávu se nepovedlo odeslat: ${remainingCs(entry.remainingAnswers)} (${messagesCs(entry.remainingMessages)}), zůstaly vyplněné. Zkuste potvrdit zbytek znovu.`;
       }
+      if (entry.kind === "unconfirmed") {
+        if (entry.deliveredMessages === 0)
+          return "Nepřišlo potvrzení ze serveru; zpráva už může být zařazená. Potvrzením znovu se výsledek ověří pod stejným ID bez duplikace.";
+        return `Potvrzeno ${entry.deliveredMessages}/${entry.totalMessages} zpráv (${answersCs(entry.deliveredAnswers)}). U další zprávy nepřišlo potvrzení ze serveru (už může být zařazená): ${remainingCs(entry.remainingAnswers)} (${messagesCs(entry.remainingMessages)}). Potvrďte znovu pro ověření a dokončení pod stejným ID bez duplikace.`;
+      }
       if (entry.deliveredMessages === 0)
         return "Zpráva se mezitím změnila. Zkontrolujte přehled a potvrďte znovu.";
       return entry.remainingAnswers > 0
@@ -223,6 +285,10 @@ const TEXT = {
         : `Odesláno ${entry.deliveredMessages}/${entry.totalMessages} zpráv (${answersCs(entry.deliveredAnswers)}). Control Plane se mezitím změnil a ze zbývajících odpovědí nezbylo nic k odeslání.`;
     },
     noticeShort: (entry: Exclude<SendNotice, { readonly kind: "sent" }>) => {
+      if (entry.kind === "unconfirmed")
+        return entry.deliveredMessages > 0
+          ? `Potvrzeno ${entry.deliveredMessages}/${entry.totalMessages} · čeká na ověření (${answersCs(entry.remainingAnswers)})`
+          : "Nepřišlo potvrzení · zkuste ověřit znovu";
       if (entry.deliveredMessages > 0)
         return entry.remainingAnswers > 0
           ? `Odesláno ${entry.deliveredMessages}/${entry.totalMessages} · ${remainingCs(entry.remainingAnswers)}`
@@ -231,6 +297,8 @@ const TEXT = {
         return entry.queueBlocked ? "Fronta odmítla odeslání" : "Odeslání se nepovedlo";
       return "Přehled se mezitím změnil";
     },
+    retryingUnconfirmed:
+      "U části těchto zpráv dříve nepřišlo potvrzení ze serveru. Potvrzením se ověří pod původním ID bez duplikace.",
     expired:
       "Vrátit už nejde, lhůta vypršela. Tato volba se neodešle; zvolte Ponechat, nebo ji zrušte.",
     loading: "Control Plane se načítá.",
@@ -340,6 +408,11 @@ const TEXT = {
           ? `Sent ${entry.deliveredMessages}/${entry.totalMessages} messages (${answersEn(entry.deliveredAnswers)}). The queue refused the next message: ${answersEn(entry.remainingAnswers)} (${messagesEn(entry.remainingMessages)}) remain filled in. Confirm the rest once the queue clears.`
           : `Sent ${entry.deliveredMessages}/${entry.totalMessages} messages (${answersEn(entry.deliveredAnswers)}). Sending the next message failed: ${answersEn(entry.remainingAnswers)} (${messagesEn(entry.remainingMessages)}) remain filled in. Try confirming the rest again.`;
       }
+      if (entry.kind === "unconfirmed") {
+        if (entry.deliveredMessages === 0)
+          return "No confirmation arrived from the server; the message may already be queued. Confirm again to verify and finish under the same ID without duplicating it.";
+        return `Confirmed ${entry.deliveredMessages}/${entry.totalMessages} messages (${answersEn(entry.deliveredAnswers)}). No confirmation arrived for the next message (it may already be queued): ${answersEn(entry.remainingAnswers)} (${messagesEn(entry.remainingMessages)}) remain. Confirm again to verify and finish under the same ID without duplicating it.`;
+      }
       if (entry.deliveredMessages === 0)
         return "What will be sent changed meanwhile. Review the summary and confirm again.";
       return entry.remainingAnswers > 0
@@ -347,6 +420,10 @@ const TEXT = {
         : `Sent ${entry.deliveredMessages}/${entry.totalMessages} messages (${answersEn(entry.deliveredAnswers)}). The Control Plane changed meanwhile and none of the remaining answers apply anymore.`;
     },
     noticeShort: (entry: Exclude<SendNotice, { readonly kind: "sent" }>) => {
+      if (entry.kind === "unconfirmed")
+        return entry.deliveredMessages > 0
+          ? `Confirmed ${entry.deliveredMessages}/${entry.totalMessages} · unconfirmed (${answersEn(entry.remainingAnswers)})`
+          : "No confirmation · confirm again to verify";
       if (entry.deliveredMessages > 0)
         return entry.remainingAnswers > 0
           ? `Sent ${entry.deliveredMessages}/${entry.totalMessages} · ${answersEn(entry.remainingAnswers)} left`
@@ -355,6 +432,8 @@ const TEXT = {
         return entry.queueBlocked ? "Queue refused send" : "Sending failed";
       return "Summary changed meanwhile";
     },
+    retryingUnconfirmed:
+      "No confirmation arrived earlier for part of these messages. Confirming verifies them under the original ID without duplicating anything.",
     expired:
       "Revert is no longer possible: its time ran out. This choice will not be sent; pick Keep or clear it.",
     loading: "The Control Plane is loading.",
@@ -469,7 +548,10 @@ async function dispatchControlPlaneBatch(input: {
   readonly batch: OutgoingBatch;
   readonly batchCzech: boolean;
   readonly windowCzech: boolean;
-  readonly dispatchTurn: (text: string) => Promise<{ readonly _tag: string }>;
+  readonly dispatchTurn: (
+    text: string,
+    attempt: PendingSendAttempt,
+  ) => Promise<{ readonly _tag: string }>;
   readonly onFinish: (reviewed: OutgoingBatch | null, scrollToTop: boolean) => void;
 }): Promise<void> {
   const { thread, batch, batchCzech, windowCzech, dispatchTurn, onFinish } = input;
@@ -517,10 +599,23 @@ async function dispatchControlPlaneBatch(input: {
       return;
     }
 
+    // Reuse the same commandId and messageId across retries of an unconfirmed send so the
+    // server's command receipt replays an already-accepted message without queueing a duplicate.
+    const attemptKey = sendAttemptKey(part);
+    const attemptDigests: Record<string, string> = {};
+    for (const id of part.ids) {
+      const digest = part.drafts[id]?.digest;
+      if (digest) attemptDigests[id] = digest;
+    }
+    const attempt = getOrCreateSendAttempt(thread, attemptKey, () => ({
+      commandId: CommandId.make(randomUUID()),
+      messageId: newMessageId(),
+      digests: attemptDigests,
+    }));
     let failed: unknown = null;
     let succeeded = false;
     try {
-      const result = await dispatchTurn(part.text);
+      const result = await dispatchTurn(part.text, attempt);
       if (result._tag === "Failure") failed = result;
       else succeeded = true;
     } catch (error) {
@@ -528,22 +623,38 @@ async function dispatchControlPlaneBatch(input: {
     }
 
     if (!succeeded) {
+      const definiteRejection = isDefiniteRejection(failed);
+      // Clear identity only when the server or auth definitely rejected the command (avoiding a
+      // permanent PreviouslyRejected collision on retry); keep it when confirmation was lost.
+      if (definiteRejection) clearSendAttempt(thread, attemptKey);
       const remaining = rebuildRemaining();
       onFinish(remaining, true);
-      setSendNotice(thread, {
-        kind: "failed",
-        queueBlocked: isQueueBlockedFailure(failed),
-        deliveredMessages,
-        totalMessages,
-        deliveredAnswers,
-        remainingAnswers: remaining?.ids.length ?? 0,
-        remainingMessages: remaining?.messages.length ?? 0,
-      });
+      setSendNotice(
+        thread,
+        definiteRejection
+          ? {
+              kind: "failed",
+              queueBlocked: isQueueBlockedFailure(failed),
+              deliveredMessages,
+              totalMessages,
+              deliveredAnswers,
+              remainingAnswers: remaining?.ids.length ?? 0,
+              remainingMessages: remaining?.messages.length ?? 0,
+            }
+          : {
+              kind: "unconfirmed",
+              deliveredMessages,
+              totalMessages,
+              deliveredAnswers,
+              remainingAnswers: remaining?.ids.length ?? 0,
+              remainingMessages: remaining?.messages.length ?? 0,
+            },
+      );
       return;
     }
 
-    // Persist each delivered message right away so partial failure or closing the panel never
-    // sends it twice on retry.
+    // Persist each confirmed message right away and clear its pending attempt identity.
+    clearSendAttempt(thread, attemptKey);
     setSent(thread, sentAfter(sentOf(thread), part, new Date().toISOString()));
     setDrafts(thread, draftsAfterSend(draftsOf(thread), part));
     deliveredMessages += 1;
@@ -586,9 +697,14 @@ export function LazurioControlPlaneForm(props: {
   // settle the item again if its old content comes back.
   const pruned =
     split !== null && Object.keys(split.sent).length !== Object.keys(storedSent).length;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stores the pruned answers in the browser's storage, outside React
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stores the pruned answers and attempts in the browser's storage, outside React
   useEffect(() => {
-    if (thread !== null && split !== null && pruned) setSent(thread, split.sent);
+    if (thread === null || split === null) return;
+    if (pruned) setSent(thread, split.sent);
+    const openDigests: Record<string, string> = {};
+    for (const section of split.open.sections)
+      for (const item of section.items) openDigests[item.id] = item.contentDigest;
+    pruneSendAttempts(thread, openDigests);
   }, [thread, split, pruned]);
   // Only answers to exactly the content shown now count; the rest is dropped on the next change.
   const drafts = open === null ? EMPTY : draftsFor(open, stored);
@@ -607,6 +723,9 @@ export function LazurioControlPlaneForm(props: {
   );
   const notice = useSyncExternalStore(subscribeSending, () =>
     thread === null ? null : sendNoticeOf(thread),
+  );
+  const pendingAttempts = useSyncExternalStore(subscribeSending, () =>
+    thread === null ? NO_PENDING_ATTEMPTS : pendingAttemptsOf(thread),
   );
   // The form's clock: it moves on at the next moment the form looks different by the clock alone
   // ("Vrátit" running out, an item becoming due today or overdue), and with every new revision.
@@ -676,13 +795,14 @@ export function LazurioControlPlaneForm(props: {
       batch,
       batchCzech: czech,
       windowCzech,
-      dispatchTurn: (text) =>
+      dispatchTurn: (text, attempt) =>
         startTurn({
           environmentId: threadRef.environmentId,
           input: {
+            commandId: CommandId.make(attempt.commandId),
             threadId: threadRef.threadId,
             message: {
-              messageId: newMessageId(),
+              messageId: MessageId.make(attempt.messageId),
               role: "user",
               text,
               attachments: [],
@@ -739,12 +859,21 @@ export function LazurioControlPlaneForm(props: {
   };
   const alertNotice =
     notice !== null &&
-    (notice.kind === "failed" || notice.kind === "changed") &&
+    (notice.kind === "failed" || notice.kind === "unconfirmed" || notice.kind === "changed") &&
     (activeReviewed !== null ||
+      notice.kind === "unconfirmed" ||
       notice.deliveredMessages > 0 ||
       (notice.kind === "failed" && notice.queueBlocked))
       ? notice
       : null;
+  const visibleBatch = activeReviewed ?? outgoing;
+  const hasUnconfirmedAttempt =
+    visibleBatch !== null &&
+    visibleBatch.messages.some((part) => pendingAttempts[sendAttemptKey(part)] !== undefined);
+  const alertClass =
+    alertNotice?.kind === "unconfirmed"
+      ? "rounded-md border border-warning/40 bg-warning/10 p-3 text-warning-foreground text-sm tabular-nums wrap-anywhere"
+      : "rounded-md border border-destructive/40 bg-destructive/8 p-3 text-destructive text-sm tabular-nums wrap-anywhere";
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background" data-lazurio-control-plane-form>
@@ -762,11 +891,15 @@ export function LazurioControlPlaneForm(props: {
               </p>
             </div>
             {alertNotice !== null ? (
+              <p className={alertClass} role="alert">
+                {words.notice(alertNotice)}
+              </p>
+            ) : hasUnconfirmedAttempt ? (
               <p
-                className="rounded-md border border-destructive/40 bg-destructive/8 p-3 text-destructive text-sm tabular-nums wrap-anywhere"
+                className="rounded-md border border-warning/40 bg-warning/10 p-3 text-warning-foreground text-sm wrap-anywhere"
                 role="alert"
               >
-                {words.notice(alertNotice)}
+                {words.retryingUnconfirmed}
               </p>
             ) : null}
             {activeReviewed.steps.map((step) => (
@@ -833,11 +966,17 @@ export function LazurioControlPlaneForm(props: {
           <>
             {alertNotice !== null ? (
               <div className="px-4 pt-4">
+                <p className={alertClass} role="alert">
+                  {words.notice(alertNotice)}
+                </p>
+              </div>
+            ) : hasUnconfirmedAttempt ? (
+              <div className="px-4 pt-4">
                 <p
-                  className="rounded-md border border-destructive/40 bg-destructive/8 p-3 text-destructive text-sm tabular-nums wrap-anywhere"
+                  className="rounded-md border border-warning/40 bg-warning/10 p-3 text-warning-foreground text-sm wrap-anywhere"
                   role="alert"
                 >
-                  {words.notice(alertNotice)}
+                  {words.retryingUnconfirmed}
                 </p>
               </div>
             ) : null}

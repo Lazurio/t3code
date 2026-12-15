@@ -2,9 +2,15 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   beginSend,
+  clearSendAttempt,
   clearSendNotice,
   endSend,
+  getOrCreateSendAttempt,
+  hasPendingSendAttempt,
   isSending,
+  pendingAttemptsOf,
+  pruneSendAttempts,
+  sendAttemptKey,
   sendNoticeOf,
   sendProgressOf,
   setSendNotice,
@@ -61,7 +67,20 @@ describe("the Control Plane form's send guard", () => {
         remainingAnswers: 4,
       });
       expect(sendNoticeOf("env:other")).toBeNull();
-      // Starting the next retry clears the previous failure notice.
+      setSendNotice("env:batch", {
+        kind: "unconfirmed",
+        deliveredMessages: 1,
+        totalMessages: 3,
+        deliveredAnswers: 1,
+        remainingAnswers: 4,
+        remainingMessages: 2,
+      });
+      expect(sendNoticeOf("env:batch")).toMatchObject({
+        kind: "unconfirmed",
+        deliveredMessages: 1,
+        remainingAnswers: 4,
+      });
+      // Starting the next retry clears the previous notice.
       expect(beginSend("env:batch", 2, 4)).toBe(true);
       expect(sendNoticeOf("env:batch")).toBeNull();
       endSend("env:batch");
@@ -72,5 +91,58 @@ describe("the Control Plane form's send guard", () => {
     } finally {
       stop();
     }
+  });
+
+  it("persists commandId and messageId per semantic attempt key and prunes closed or changed items", () => {
+    const thread = "env:attempts-unit";
+    const key1 = sendAttemptKey({
+      ids: ["s1"],
+      drafts: { s1: { digest: "ds1" } },
+      said: { s1: "- [s1] Krok: Schválit nevratný krok (otisk ds1)." },
+    });
+    const key1SameDigest = sendAttemptKey({
+      ids: ["s1"],
+      drafts: { s1: { digest: "ds1" } },
+      said: { s1: "- [s1] Krok: Schválit nevratný krok (otisk ds1)." },
+    });
+    const key1ChangedDigest = sendAttemptKey({
+      ids: ["s1"],
+      drafts: { s1: { digest: "ds1-v2" } },
+      said: { s1: "- [s1] Krok: Schválit nevratný krok (otisk ds1-v2)." },
+    });
+    expect(key1).toBe(key1SameDigest);
+    expect(key1).not.toBe(key1ChangedDigest);
+
+    let seq = 0;
+    const makeAttempt = (digests: Readonly<Record<string, string>>) => () => {
+      seq += 1;
+      return {
+        commandId: `cmd-${seq}`,
+        messageId: `msg-${seq}`,
+        digests,
+      };
+    };
+
+    const first = getOrCreateSendAttempt(thread, key1, makeAttempt({ s1: "ds1" }));
+    const reused = getOrCreateSendAttempt(thread, key1, makeAttempt({ s1: "ds1" }));
+    expect(reused).toEqual(first);
+    expect(seq).toBe(1);
+    expect(hasPendingSendAttempt(thread, key1)).toBe(true);
+    expect(pendingAttemptsOf(thread)[key1]).toEqual(first);
+
+    // Pruning while s1 still has digest ds1 keeps the attempt intact.
+    pruneSendAttempts(thread, { s1: "ds1", h1: "dh1" });
+    expect(hasPendingSendAttempt(thread, key1)).toBe(true);
+
+    // Pruning once s1's digest changes drops the stale attempt so a changed step gets a fresh id.
+    pruneSendAttempts(thread, { s1: "ds1-v2" });
+    expect(hasPendingSendAttempt(thread, key1)).toBe(false);
+
+    const fresh = getOrCreateSendAttempt(thread, key1ChangedDigest, makeAttempt({ s1: "ds1-v2" }));
+    expect(fresh.commandId).not.toBe(first.commandId);
+    expect(fresh.messageId).not.toBe(first.messageId);
+    clearSendAttempt(thread, key1ChangedDigest);
+    expect(hasPendingSendAttempt(thread, key1ChangedDigest)).toBe(false);
+    expect(pendingAttemptsOf(thread)).toEqual({});
   });
 });
