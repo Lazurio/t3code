@@ -249,7 +249,8 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       active = false;
       actions = undefined;
       // A listener can unsubscribe and subscribe again while refreshing the sidebar.
-      for (const listener of [...listeners]) listener();
+      const subscribed = [...listeners];
+      for (const listener of subscribed) listener();
     };
     const read = () => {
       if (active && !registration?.()) invalidate();
