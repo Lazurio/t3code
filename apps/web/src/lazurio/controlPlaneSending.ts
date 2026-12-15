@@ -36,9 +36,10 @@ export type SendNotice =
       readonly totalAnswers: number;
     }
   | {
-      readonly kind: "notDeliveredOriginal";
+      readonly kind: "stillUnproven";
       readonly confirmedMessages: number;
       readonly confirmedAnswers: number;
+      readonly remainingMessages: number;
     }
   | {
       readonly kind: "verifyFailed";

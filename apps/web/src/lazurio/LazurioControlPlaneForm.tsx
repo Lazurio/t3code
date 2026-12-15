@@ -213,10 +213,10 @@ const TEXT = {
         return entry.totalMessages <= 1
           ? "Ověřeno na serveru: původní odeslání už bylo přijato a nic dalšího se neodeslalo."
           : `Ověřeno na serveru: původní odeslání (${messagesCs(entry.totalMessages)}, ${answersCs(entry.totalAnswers)}) už bylo přijato a nic dalšího se neodeslalo.`;
-      if (entry.kind === "notDeliveredOriginal")
+      if (entry.kind === "stillUnproven")
         return entry.confirmedMessages > 0
-          ? `Ověřeno na serveru: ${messagesCs(entry.confirmedMessages)} (${answersCs(entry.confirmedAnswers)}) už bylo přijato, další původní odeslání nedorazilo a nic se nezařadilo. Zkontrolujte aktuální odpovědi a podle potřeby je potvrďte.`
-          : "Ověřeno na serveru: původní odeslání nedorazilo a nic se nezařadilo. Zkontrolujte aktuální odpověď a podle potřeby ji potvrďte.";
+          ? `Ověřeno na serveru: ${messagesCs(entry.confirmedMessages)} (${answersCs(entry.confirmedAnswers)}) už bylo přijato. Další původní odeslání (${messagesCs(entry.remainingMessages)}) se v aktuálním okně vlákna nenašlo, ale nelze vyloučit pozdní přijetí ani starší zprávu mimo okno historie. Změněná odpověď proto zůstává zablokovaná; zkontrolujte vlákno s Buddym, počkejte na novou revizi Control Plane, nebo potvrďte původní nezměněnou volbu pod stejným ID.`
+          : "V aktuálním okně vlákna se původní odeslání nenašlo, ale nelze vyloučit pozdní přijetí ani starší zprávu mimo okno historie. Změněná odpověď proto zůstává zablokovaná; zkontrolujte vlákno s Buddym, počkejte na novou revizi Control Plane, nebo potvrďte původní nezměněnou volbu pod stejným ID.";
       if (entry.kind === "verifyFailed")
         return "Nepodařilo se ověřit stav na serveru. Původní pokus zůstává blokovaný, nic se neodeslalo; zkuste ověření za chvíli znovu.";
       if (entry.kind === "storageBlocked") {
@@ -245,7 +245,8 @@ const TEXT = {
         : `Odesláno ${entry.deliveredMessages}/${entry.totalMessages} zpráv (${answersCs(entry.deliveredAnswers)}). Control Plane se mezitím změnil a ze zbývajících odpovědí nezbylo nic k odeslání.`;
     },
     noticeShort: (entry: Exclude<SendNotice, { readonly kind: "sent" | "verified" }>) => {
-      if (entry.kind === "notDeliveredOriginal") return "Původní pokus nedorazil · můžete potvrdit";
+      if (entry.kind === "stillUnproven")
+        return "Výsledek nelze prokázat · původní pokus zůstává blokovaný";
       if (entry.kind === "verifyFailed") return "Stav na serveru se nepodařilo ověřit";
       if (entry.kind === "storageBlocked")
         return entry.deliveredMessages > 0
@@ -373,10 +374,10 @@ const TEXT = {
         return entry.totalMessages <= 1
           ? "Verified on the server: the original send was already accepted and nothing else was sent."
           : `Verified on the server: the original sends (${messagesEn(entry.totalMessages)}, ${answersEn(entry.totalAnswers)}) were already accepted and nothing else was sent.`;
-      if (entry.kind === "notDeliveredOriginal")
+      if (entry.kind === "stillUnproven")
         return entry.confirmedMessages > 0
-          ? `Verified on the server: ${messagesEn(entry.confirmedMessages)} (${answersEn(entry.confirmedAnswers)}) were already accepted, and the remaining original send did not arrive. Review your current answers and confirm if you still want to send them.`
-          : "Verified on the server: the original send did not arrive and nothing was queued. Review your current answer and confirm if you still want to send it.";
+          ? `Verified on the server: ${messagesEn(entry.confirmedMessages)} (${answersEn(entry.confirmedAnswers)}) were already accepted. The remaining original send (${messagesEn(entry.remainingMessages)}) was not found in the current thread window, which cannot rule out late acceptance or an older message outside the history window. The edited answer stays blocked; check the Buddy thread, wait for a new Control Plane revision, or confirm the original unchanged answer under the same ID.`
+          : "The original send was not found in the current thread window, which cannot rule out late acceptance or an older message outside the history window. The edited answer stays blocked; check the Buddy thread, wait for a new Control Plane revision, or confirm the original unchanged answer under the same ID.";
       if (entry.kind === "verifyFailed")
         return "Could not check the live server state. Nothing was sent and the earlier attempt stays blocked; try verifying again shortly.";
       if (entry.kind === "storageBlocked") {
@@ -405,8 +406,7 @@ const TEXT = {
         : `Sent ${entry.deliveredMessages}/${entry.totalMessages} messages (${answersEn(entry.deliveredAnswers)}). The Control Plane changed meanwhile and none of the remaining answers apply anymore.`;
     },
     noticeShort: (entry: Exclude<SendNotice, { readonly kind: "sent" | "verified" }>) => {
-      if (entry.kind === "notDeliveredOriginal")
-        return "Original send did not arrive · ready to confirm";
+      if (entry.kind === "stillUnproven") return "Outcome unproven · earlier send stays blocked";
       if (entry.kind === "verifyFailed") return "Could not verify server state";
       if (entry.kind === "storageBlocked")
         return entry.deliveredMessages > 0
@@ -779,29 +779,30 @@ async function verifyControlPlaneAttempts(input: {
 
   let confirmedMessages = 0;
   let confirmedAnswers = 0;
-  let notDelivered = 0;
+  let unprovenMessages = 0;
   for (const attempt of attempts) {
     if (projectionHasMessageId(projection, attempt.messageId)) {
       settleConfirmedPart(thread, attempt, attempt.commandId);
       confirmedMessages += 1;
       confirmedAnswers += attempt.ids.length;
     } else {
-      // Server live projection confirms this messageId never landed: release the lock without sending.
-      clearSendAttempt(thread, attempt.commandId);
-      notDelivered += 1;
+      // Absence in a bounded projection window cannot rule out a late-arriving request or an
+      // older accepted message outside the window, so keep the attempt locked and never clear it.
+      unprovenMessages += 1;
     }
-    updateSendProgress(thread, confirmedMessages + notDelivered, confirmedAnswers);
+    updateSendProgress(thread, confirmedMessages + unprovenMessages, confirmedAnswers);
   }
 
   const remaining = stayInReview ? rebuildRemainingBatch(thread, windowCzech) : null;
-  onFinish(remaining, notDelivered > 0);
+  onFinish(remaining, unprovenMessages > 0);
   setSendNotice(
     thread,
-    notDelivered > 0
+    unprovenMessages > 0
       ? {
-          kind: "notDeliveredOriginal",
+          kind: "stillUnproven",
           confirmedMessages,
           confirmedAnswers,
+          remainingMessages: unprovenMessages,
         }
       : {
           kind: "verified",
@@ -1039,12 +1040,12 @@ export function LazurioControlPlaneForm(props: {
       notice.kind === "storageBlocked" ||
       notice.kind === "unconfirmed" ||
       notice.kind === "changed" ||
-      notice.kind === "notDeliveredOriginal" ||
+      notice.kind === "stillUnproven" ||
       notice.kind === "verifyFailed") &&
     (activeReviewed !== null ||
       notice.kind === "unconfirmed" ||
       notice.kind === "storageBlocked" ||
-      notice.kind === "notDeliveredOriginal" ||
+      notice.kind === "stillUnproven" ||
       notice.kind === "verifyFailed" ||
       notice.deliveredMessages > 0 ||
       (notice.kind === "failed" && notice.queueBlocked))
@@ -1074,7 +1075,7 @@ export function LazurioControlPlaneForm(props: {
     activeReviewed !== null ? hasExactUnconfirmedAttempt : openUnresolvedAttempts.length > 0;
   const alertClass =
     alertNotice?.kind === "unconfirmed" ||
-    alertNotice?.kind === "notDeliveredOriginal" ||
+    alertNotice?.kind === "stillUnproven" ||
     alertNotice?.kind === "verifyFailed"
       ? "rounded-md border border-warning/40 bg-warning/10 p-3 text-warning-foreground text-sm tabular-nums wrap-anywhere"
       : "rounded-md border border-destructive/40 bg-destructive/8 p-3 text-destructive text-sm tabular-nums wrap-anywhere";
@@ -1100,7 +1101,9 @@ export function LazurioControlPlaneForm(props: {
                 role="alert"
               >
                 <p>{words.blockedByUnconfirmed(blockingIds)}</p>
-                {alertNotice?.kind === "verifyFailed" ? <p>{words.notice(alertNotice)}</p> : null}
+                {alertNotice?.kind === "verifyFailed" || alertNotice?.kind === "stillUnproven" ? (
+                  <p>{words.notice(alertNotice)}</p>
+                ) : null}
                 <Button
                   disabled={sending}
                   onClick={() => void verifyOriginal(blockingAttempts)}
@@ -1205,7 +1208,9 @@ export function LazurioControlPlaneForm(props: {
               <div className="px-4 pt-4">
                 <div className={`flex flex-col items-start gap-2 ${alertClass}`} role="alert">
                   <p>{words.notice(alertNotice)}</p>
-                  {(alertNotice.kind === "unconfirmed" || alertNotice.kind === "verifyFailed") &&
+                  {(alertNotice.kind === "unconfirmed" ||
+                    alertNotice.kind === "verifyFailed" ||
+                    alertNotice.kind === "stillUnproven") &&
                   openUnresolvedAttempts.length > 0 ? (
                     <Button
                       disabled={sending}

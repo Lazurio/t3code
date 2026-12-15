@@ -1258,7 +1258,7 @@ describe("the Control Plane form in a real browser", () => {
     await expect.element(screen.getByText("Vyřízeno (1)")).toBeVisible();
   });
 
-  it("verifies unconfirmed attempts read-only against live server state without re-sending revoked or edited approvals", async () => {
+  it("verifies unconfirmed attempts read-only and keeps the block on unproven absence across late arrival, out-of-window accepted messages, and cancelled choices", async () => {
     const threadId = "thread-buddy-batch-edit-after-lost-confirm";
     const sentKey = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
     const draftsKey = `lazurio:control-plane-drafts:v1:${environmentId}:${threadId}`;
@@ -1270,92 +1270,135 @@ describe("the Control Plane form in a real browser", () => {
         localStorage.removeItem(attemptsKey);
       },
     };
+    const acceptedReceipts = new Set<string>();
     const queued: Array<{
       readonly commandId: string;
       readonly messageId: string;
       readonly text: string;
     }> = [];
+    // Tracks which accepted messageIds are still visible inside getThreadProjection's bounded window.
+    const visibleWindowMessageIds = new Set<string>();
+    let pendingLateArrival: {
+      readonly commandId: string;
+      readonly messageId: string;
+      readonly text: string;
+    } | null = null;
+
     using _turns = interceptTurns(async (payload) => {
       const commandId = payload.input.commandId!;
       const messageId = payload.input.message.messageId!;
       const text = payload.input.message.text;
+      if (acceptedReceipts.has(commandId)) return { _tag: "Success" };
       if (text.includes("[s1]")) {
-        // Part A: Server accepted s1 with Poznámka A, then confirmation was lost.
+        // Part A: Accepted immediately and visible in projection window; confirmation dropped.
+        acceptedReceipts.add(commandId);
         queued.push({ commandId, messageId, text });
+        visibleWindowMessageIds.add(messageId);
         return AsyncResult.failure(
           Cause.fail(new Error("Host did not confirm the message within 60 seconds.")),
         );
       }
-      if (text.includes("[s2]") && text.includes("Schválit nevratný krok")) {
-        // Part B: First approval request for s2 NEVER reached the server (network lost before arrival).
+      if (text.includes("[s2]")) {
+        // Part B: Still in flight when client times out; will arrive LATE after first verify read.
+        pendingLateArrival = { commandId, messageId, text };
         return AsyncResult.failure(
           Cause.fail(new Error("Host did not confirm the message within 60 seconds.")),
         );
       }
       if (text.includes("[s3]")) {
-        // Part C: Approval request for s3 NEVER reached the server either.
+        // Part C: Accepted on server (receipt recorded), then pushed OUTSIDE the bounded projection
+        // history window by subsequent turns before the client verifies.
+        acceptedReceipts.add(commandId);
+        queued.push({ commandId, messageId, text });
         return AsyncResult.failure(
           Cause.fail(new Error("Host did not confirm the message within 60 seconds.")),
         );
       }
+      if (text.includes("[s4]")) {
+        // Part D: Never arrives on server; user cancels choice completely.
+        return AsyncResult.failure(
+          Cause.fail(new Error("Host did not confirm the message within 60 seconds.")),
+        );
+      }
+      acceptedReceipts.add(commandId);
       queued.push({ commandId, messageId, text });
+      visibleWindowMessageIds.add(messageId);
       return { _tag: "Success" };
     });
+
     using _projection = interceptProjectionReads(async () => ({
       _tag: "Success",
       value: {
-        messages: queued.map((entry) => ({ id: entry.messageId })),
-        runs: queued.map((entry) => ({ userMessageId: entry.messageId })),
+        messages: [
+          ...[...visibleWindowMessageIds].map((id) => ({ id })),
+          { id: "newer-turn-in-window" },
+        ],
+        runs: [
+          ...[...visibleWindowMessageIds].map((userMessageId) => ({ userMessageId })),
+          { userMessageId: "newer-turn-in-window" },
+        ],
       },
     }));
 
+    const publish = (revision: string, s4Done = false) =>
+      act(() =>
+        receiveControlPlaneSnapshot(environmentId, {
+          threadId,
+          attachmentId: `buddy-0000001c-0000-4000-8000-00000000001c-${revision}-form`,
+          title: "Control Plane",
+          revision,
+          lang: "cs",
+          form: {
+            schema: 1,
+            title: "Ranní přehled",
+            revision,
+            sections: [
+              {
+                id: "ceka",
+                title: "Čeká na vás",
+                items: [
+                  {
+                    id: "s1",
+                    kind: "irreversible",
+                    title: "Smazat zálohu",
+                    contentDigest: "ds1",
+                    action: "Smaže starou zálohu.",
+                    category: "delete",
+                  },
+                  {
+                    id: "s2",
+                    kind: "irreversible",
+                    title: "Zveřejnit vydání",
+                    contentDigest: "ds2",
+                    action: "Zveřejní verzi do produkce.",
+                    category: "publish",
+                  },
+                  {
+                    id: "s3",
+                    kind: "irreversible",
+                    title: "Schválit platbu",
+                    contentDigest: "ds3",
+                    action: "Odešle platbu dodavateli.",
+                    category: "payment",
+                  },
+                  {
+                    id: "s4",
+                    kind: "irreversible",
+                    title: "Udělit přístup",
+                    contentDigest: "ds4",
+                    action: "Udělí dočasný přístup.",
+                    category: "access",
+                    ...(s4Done ? { state: "done" } : {}),
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+
     await page.viewport(390, 844);
-    await act(() =>
-      receiveControlPlaneSnapshot(environmentId, {
-        threadId,
-        attachmentId: "buddy-0000001c-0000-4000-8000-00000000001c-form",
-        title: "Control Plane",
-        revision: "rev-ed",
-        lang: "cs",
-        form: {
-          schema: 1,
-          title: "Ranní přehled",
-          revision: "rev-ed",
-          sections: [
-            {
-              id: "ceka",
-              title: "Čeká na vás",
-              items: [
-                {
-                  id: "s1",
-                  kind: "irreversible",
-                  title: "Smazat zálohu",
-                  contentDigest: "ds1",
-                  action: "Smaže starou zálohu.",
-                  category: "delete",
-                },
-                {
-                  id: "s2",
-                  kind: "irreversible",
-                  title: "Zveřejnit vydání",
-                  contentDigest: "ds2",
-                  action: "Zveřejní verzi do produkce.",
-                  category: "publish",
-                },
-                {
-                  id: "s3",
-                  kind: "irreversible",
-                  title: "Udělit přístup",
-                  contentDigest: "ds3",
-                  action: "Udělí dočasný přístup.",
-                  category: "access",
-                },
-              ],
-            },
-          ],
-        },
-      }),
-    );
+    await publish("rev-ed-1");
     await using screen = await render(
       <div style={{ height: 844, width: "100%" }}>
         <LazurioControlPlaneForm
@@ -1365,18 +1408,17 @@ describe("the Control Plane form in a real browser", () => {
       { router: false },
     );
 
-    // Part A: Approve s1 with Poznámka A -> server accepts, confirmation drops.
+    // Part A: Approve s1 with Poznámka A -> accepted & in window -> user edits to Poznámka B.
     await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(0));
     await userEvent.click(screen.getByRole("button", { name: "Přidat poznámku" }));
-    const note1 = screen.getByRole("textbox", {
-      name: "Vlastní odpověď nebo poznámka: Smazat zálohu",
-    });
-    await userEvent.fill(note1, "Poznámka A");
+    await userEvent.fill(
+      screen.getByRole("textbox", { name: "Vlastní odpověď nebo poznámka: Smazat zálohu" }),
+      "Poznámka A",
+    );
     await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
     await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
     expect(dispatchedTurns).toHaveLength(1);
 
-    // Go back, edit note to Poznámka B, reopen review: Confirm MUST be disabled.
     await userEvent.click(screen.getByRole("button", { name: "Zpět" }));
     await userEvent.fill(
       screen.getByRole("textbox", { name: "Vlastní odpověď nebo poznámka: Smazat zálohu" }),
@@ -1384,14 +1426,6 @@ describe("the Control Plane form in a real browser", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
     await expect.element(screen.getByRole("button", { name: "Potvrdit" })).toBeDisabled();
-    await vi.waitFor(() =>
-      expect(screen.getByRole("alert").element().textContent).toContain(
-        "U položky [s1] čeká předchozí neověřené odeslání (už může být zařazené). Před odesláním upravené odpovědi nejdřív ověřte výsledek původního pokusu.",
-      ),
-    );
-
-    // Verify original send: purely read-only projection check (ZERO new startTurn call!) sees s1
-    // already accepted on the server and settles it into Vyřízeno without duplicating.
     await userEvent.click(screen.getByRole("button", { name: "Ověřit původní odeslání" }));
     await vi.waitFor(() =>
       expect(screen.getByRole("status").element().textContent?.trim()).toBe(
@@ -1400,10 +1434,10 @@ describe("the Control Plane form in a real browser", () => {
     );
     expect(projectionReads).toHaveLength(1);
     expect(dispatchedTurns).toHaveLength(1);
-    expect(queued).toHaveLength(1);
     await expect.element(screen.getByText("Vyřízeno (1)")).toBeVisible();
 
-    // Part B: Approve s2 with Poznámka A -> request NEVER reaches the server -> confirmation drops.
+    // Part B (late arrival): Approve s2 with Poznámka A -> client times out while request is still
+    // in flight; user edits to Zamítnout + Poznámka B and verifies BEFORE the late arrival lands.
     await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(0));
     await userEvent.click(screen.getByRole("button", { name: "Přidat poznámku" }));
     await userEvent.fill(
@@ -1414,9 +1448,7 @@ describe("the Control Plane form in a real browser", () => {
     await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
     const s2OriginalCmd = dispatchedTurns[1]!.input.commandId!;
     expect(dispatchedTurns).toHaveLength(2);
-    expect(queued).toHaveLength(1);
 
-    // User changes their mind: goes back, switches s2 from Schválit to Zamítnout + Poznámka B!
     await userEvent.click(screen.getByRole("button", { name: "Zpět" }));
     await userEvent.click(screen.getByRole("radio", { name: "Zamítnout" }).nth(0));
     await userEvent.fill(
@@ -1426,53 +1458,104 @@ describe("the Control Plane form in a real browser", () => {
     await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
     await expect.element(screen.getByRole("button", { name: "Potvrdit" })).toBeDisabled();
 
-    // Verify original send: read-only check sees s2 never reached the server -> releases lock
-    // WITHOUT sending the old revoked Schválit + Poznámka A approval!
+    // First read-only verify runs BEFORE late arrival lands -> MUST keep block & retain commandId!
     await userEvent.click(screen.getByRole("button", { name: "Ověřit původní odeslání" }));
-    await expect
-      .element(screen.getByRole("alert"))
-      .toHaveTextContent(
-        "Ověřeno na serveru: původní odeslání nedorazilo a nic se nezařadilo. Zkontrolujte aktuální odpověď a podle potřeby ji potvrďte.",
-      );
+    await vi.waitFor(() =>
+      expect(screen.getByRole("alert").element().textContent).toContain(
+        "V aktuálním okně vlákna se původní odeslání nenašlo, ale nelze vyloučit pozdní přijetí ani starší zprávu mimo okno historie.",
+      ),
+    );
     expect(projectionReads).toHaveLength(2);
     expect(dispatchedTurns).toHaveLength(2);
-    expect(queued).toHaveLength(1);
-    await expect.element(screen.getByRole("button", { name: "Potvrdit" })).toBeEnabled();
+    expect(localStorage.getItem(attemptsKey)).toContain(s2OriginalCmd);
+    await expect.element(screen.getByRole("button", { name: "Potvrdit" })).toBeDisabled();
 
-    // Only when the user explicitly clicks Confirm does the current Zamítnout + Poznámka B go out.
+    // Now the delayed original s2 request arrives LATE and commits on the server.
+    expect(pendingLateArrival).not.toBeNull();
+    acceptedReceipts.add(pendingLateArrival!.commandId);
+    queued.push(pendingLateArrival!);
+    visibleWindowMessageIds.add(pendingLateArrival!.messageId);
+
+    // Second read-only verify now observes the late-arrived s2 message -> settles cleanly with 0 dupes.
+    await userEvent.click(screen.getByRole("button", { name: "Ověřit původní odeslání" }));
+    await vi.waitFor(() =>
+      expect(screen.getByRole("status").element().textContent?.trim()).toBe(
+        "Ověřeno na serveru: původní odeslání už bylo přijato a nic dalšího se neodeslalo.",
+      ),
+    );
+    expect(projectionReads).toHaveLength(3);
+    expect(dispatchedTurns).toHaveLength(2);
+    expect(queued.filter((entry) => entry.text.includes("[s2]"))).toHaveLength(1);
+    await expect.element(screen.getByText("Vyřízeno (2)")).toBeVisible();
+
+    // Part C (already accepted outside bounded history window): Approve s3 with Poznámka A ->
+    // server accepted & recorded receipt, then s3 fell outside getThreadProjection's window.
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(0));
+    await userEvent.click(screen.getByRole("button", { name: "Přidat poznámku" }));
+    await userEvent.fill(
+      screen.getByRole("textbox", { name: "Vlastní odpověď nebo poznámka: Schválit platbu" }),
+      "Poznámka A",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+    const s3OriginalCmd = dispatchedTurns[2]!.input.commandId!;
+    const s3OriginalMsg = dispatchedTurns[2]!.input.message.messageId!;
+    expect(queued.filter((entry) => entry.text.includes("[s3]"))).toHaveLength(1);
+
+    // User edits note to Poznámka B and verifies: s3 is outside the projection window, so the
+    // form MUST keep the block and retain s3OriginalCmd (never allowing a duplicate send under new ID).
+    await userEvent.click(screen.getByRole("button", { name: "Zpět" }));
+    await userEvent.fill(
+      screen.getByRole("textbox", { name: "Vlastní odpověď nebo poznámka: Schválit platbu" }),
+      "Poznámka B",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    await expect.element(screen.getByRole("button", { name: "Potvrdit" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Ověřit původní odeslání" }));
+    await vi.waitFor(() =>
+      expect(screen.getByRole("alert").element().textContent).toContain(
+        "V aktuálním okně vlákna se původní odeslání nenašlo, ale nelze vyloučit pozdní přijetí ani starší zprávu mimo okno historie.",
+      ),
+    );
+    expect(localStorage.getItem(attemptsKey)).toContain(s3OriginalCmd);
+    await expect.element(screen.getByRole("button", { name: "Potvrdit" })).toBeDisabled();
+
+    // Reverting to the exact original answer (Poznámka A) lets Confirm replay the exact original
+    // s3OriginalCmd -> server's authoritative receipt store replays acceptance with 0 duplicates!
+    await userEvent.click(screen.getByRole("button", { name: "Zpět" }));
+    await userEvent.fill(
+      screen.getByRole("textbox", { name: "Vlastní odpověď nebo poznámka: Schválit platbu" }),
+      "Poznámka A",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    await expect.element(screen.getByRole("button", { name: "Potvrdit" })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
     await vi.waitFor(() =>
       expect(screen.getByRole("status").element().textContent?.trim()).toBe("Odesláno Buddymu."),
     );
-    expect(dispatchedTurns).toHaveLength(3);
-    expect(dispatchedTurns[2]!.input.commandId).not.toBe(s2OriginalCmd);
-    expect(dispatchedTurns[2]!.input.message.text).toContain("Zamítnout nevratný krok");
-    expect(dispatchedTurns[2]!.input.message.text).toContain("Poznámka B");
-    expect(queued).toHaveLength(2);
-    expect(
-      queued.some((entry) => entry.text.includes("[s2]") && entry.text.includes("Schválit")),
-    ).toBe(false);
+    expect(dispatchedTurns[3]!.input.commandId).toBe(s3OriginalCmd);
+    expect(dispatchedTurns[3]!.input.message.messageId).toBe(s3OriginalMsg);
+    expect(queued.filter((entry) => entry.text.includes("[s3]"))).toHaveLength(1);
+    await expect.element(screen.getByText("Vyřízeno (3)")).toBeVisible();
 
-    // Part C: Approve s3 -> never reaches server -> user cancels choice completely and verifies
-    // from the form view -> read-only check clears lock and NOTHING is sent.
+    // Part D (cancelled choice): Approve s4 -> never arrives -> user cancels choice completely ->
+    // read-only verify keeps block without sending revoked approval; closing s4 in rev-2 prunes it.
     await userEvent.click(screen.getByRole("radio", { name: "Schválit" }));
     await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
     await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
-    expect(dispatchedTurns).toHaveLength(4);
+    expect(dispatchedTurns).toHaveLength(5);
     await userEvent.click(screen.getByRole("button", { name: "Zpět" }));
-    // Deselect s3 completely (clicking the active radio clears it).
     await userEvent.click(screen.getByRole("radio", { name: "Schválit" }));
     await userEvent.click(screen.getByRole("button", { name: "Ověřit původní odeslání" }));
-    await expect
-      .element(screen.getByRole("alert"))
-      .toHaveTextContent(
-        "Ověřeno na serveru: původní odeslání nedorazilo a nic se nezařadilo. Zkontrolujte aktuální odpověď a podle potřeby ji potvrďte.",
-      );
-    expect(projectionReads).toHaveLength(3);
-    expect(dispatchedTurns).toHaveLength(4);
-    expect(queued).toHaveLength(2);
-    expect(localStorage.getItem(attemptsKey)).toBeNull();
-    await expect.element(screen.getByText("Vyřízeno (2)")).toBeVisible();
+    await vi.waitFor(() =>
+      expect(screen.getByRole("alert").element().textContent).toContain(
+        "V aktuálním okně vlákna se původní odeslání nenašlo, ale nelze vyloučit pozdní přijetí ani starší zprávu mimo okno historie.",
+      ),
+    );
+    expect(dispatchedTurns).toHaveLength(5);
+    expect(queued.filter((entry) => entry.text.includes("[s4]"))).toHaveLength(0);
+    await publish("rev-ed-2", true);
+    await vi.waitFor(() => expect(localStorage.getItem(attemptsKey)).toBeNull());
   });
 
   it("refuses to dispatch when saving the attempt identity to localStorage fails, and recovers cleanly across reload", async () => {
