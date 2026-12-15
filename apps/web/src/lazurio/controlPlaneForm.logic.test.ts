@@ -3,13 +3,16 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   type Drafts,
   awaitsBuddy,
+  canDispatchBatchPart,
   confirmable,
+  confirmableBatch,
   draftsAfterSend,
   draftsFor,
   EXPIRY_STEP_MS,
   expiryTimerDelay,
   formTime,
   groupedItems,
+  outgoingBatch,
   outgoingMessage,
   normalizeDrafts,
   nextBoundary,
@@ -582,5 +585,238 @@ describe("the Control Plane form", () => {
     expect(unfoldedFor(["noc", "ceka"], view, "c1")).toEqual(["noc"]);
     // An item no section holds leaves every fold as it is.
     expect(unfoldedFor(["noc"], view, "gone")).toEqual(["noc"]);
+  });
+
+  it("batches every answered irreversible step as its own standalone message before regular answers", () => {
+    const rawItems = [
+      decision,
+      {
+        id: "s1",
+        kind: "irreversible",
+        title: "Smazat zálohy Chatu",
+        contentDigest: "ds1",
+        action: "Smaže zálohy Chatu z 27. 11.",
+        category: "delete",
+      },
+      {
+        id: "m1",
+        kind: "message",
+        title: "Zpráva týmu",
+        contentDigest: "dm1",
+        to: "Tým",
+        toKind: "group",
+        channel: "email",
+        text: "Ahoj týme, zítra v 9.",
+        messageDigest: "mw1",
+      },
+      {
+        id: "s2",
+        kind: "irreversible",
+        title: "Vydat novou verzi",
+        contentDigest: "ds2",
+        action: "Zveřejní verzi pro uživatele.",
+        category: "publish",
+      },
+      {
+        id: "s3",
+        kind: "irreversible",
+        title: "Udělit přístup",
+        contentDigest: "ds3",
+        action: "Přidá účet do týmu.",
+        category: "access",
+      },
+    ];
+    const view = form(rawItems);
+    const drafts = {
+      "2026-11-28-a1": { digest: "d1", value: { kind: "decision", option: "ano" } },
+      s1: {
+        digest: "ds1",
+        value: { kind: "irreversible", choice: "approve" },
+        own: "Zkontrolováno",
+      },
+      m1: { digest: "dm1", value: { kind: "message", choice: "approve", text: "" } },
+      s2: { digest: "ds2", value: { kind: "irreversible", choice: "reject" } },
+      // Own text without a choice on an irreversible step is never consent.
+      s3: { digest: "ds3", own: "Komu přesně?" },
+    } as unknown as Drafts;
+
+    const batchCs = outgoingBatch(view, "rev-1", drafts, true, 0)!;
+    expect(batchCs.messages).toHaveLength(3);
+    expect(batchCs.ids).toEqual(["s1", "s2", "2026-11-28-a1", "m1", "s3"]);
+    expect(batchCs.steps).toEqual([
+      expect.objectContaining({
+        id: "s1",
+        digest: "ds1",
+        approved: true,
+        own: "Zkontrolováno",
+      }),
+      expect.objectContaining({ id: "s2", digest: "ds2", approved: false }),
+    ]);
+    expect(batchCs.wordings).toEqual([expect.objectContaining({ id: "m1", edited: false })]);
+    expect(batchCs.messages[0]!.ids).toEqual(["s1"]);
+    expect(batchCs.messages[0]!.text).toContain(
+      "- [s1] Smazat zálohy Chatu: Schválit nevratný krok (otisk ds1). Krok:\n    Smaže zálohy Chatu z 27. 11.\n  Vlastní text: Zkontrolováno",
+    );
+    expect(batchCs.messages[0]!.text).not.toContain("[s2]");
+    expect(batchCs.messages[0]!.text).not.toContain("[m1]");
+    expect(batchCs.messages[1]!.ids).toEqual(["s2"]);
+    expect(batchCs.messages[1]!.text).toContain(
+      "- [s2] Vydat novou verzi: Zamítnout nevratný krok (otisk ds2).",
+    );
+    expect(batchCs.messages[2]!.ids).toEqual(["2026-11-28-a1", "m1", "s3"]);
+    expect(batchCs.messages[2]!.step).toBeNull();
+    expect(batchCs.messages[2]!.text).toContain(
+      "- [s3] Udělit přístup: bez volby, jen vlastní text.\n  Vlastní text: Komu přesně?",
+    );
+
+    const batchEn = outgoingBatch(view, "rev-1", drafts, false, 0)!;
+    expect(batchEn.messages).toHaveLength(3);
+    expect(batchEn.messages[0]!.text).toContain(
+      "Answers from the Control Plane (Ranní přehled, revision r7, rev-1):",
+    );
+    expect(batchEn.messages[0]!.text).toContain("Approve the irreversible step (digest ds1)");
+    expect(batchEn.messages[1]!.text).toContain("Reject the irreversible step (digest ds2)");
+    expect(batchEn.messages[2]!.text).toContain(
+      "- [s3] Udělit přístup: no option, own text only.\n  Own text: Komu přesně?",
+    );
+
+    expect(confirmableBatch(batchCs, outgoingBatch(view, "rev-1", drafts, true, 0))).toBe(true);
+    expect(confirmableBatch(batchCs, outgoingBatch(view, "rev-2", drafts, true, 0))).toBe(false);
+    expect(confirmableBatch(batchCs, null)).toBe(false);
+  });
+
+  it("re-validates each batch part before dispatch and blocks duplicates, revision drift, digest drift, and expired reverts", () => {
+    const rawForm = (revision: string, s2Digest = "ds2", until = "2026-12-01T12:00:00Z") => ({
+      schema: 1,
+      title: "Ranní přehled",
+      revision,
+      sections: [
+        {
+          id: "ceka",
+          title: "Čeká na vás",
+          items: [
+            {
+              id: "s1",
+              kind: "irreversible",
+              title: "Krok 1",
+              contentDigest: "ds1",
+              action: "První nevratný krok.",
+              category: "delete",
+            },
+            {
+              id: "s2",
+              kind: "irreversible",
+              title: "Krok 2",
+              contentDigest: s2Digest,
+              action: "Druhý nevratný krok.",
+              category: "publish",
+            },
+            {
+              id: "r1",
+              kind: "reversible",
+              title: "Vratný krok",
+              contentDigest: "dr1",
+              what: "Přesunutý termín.",
+              revertibleUntil: until,
+            },
+          ],
+        },
+      ],
+    });
+    const beforeExpiry = Date.parse("2026-12-01T11:00:00Z");
+    const afterExpiry = Date.parse("2026-12-01T13:00:00Z");
+    const live1 = { revision: "rev-1", form: rawForm("r7") };
+    const view = parseControlPlaneForm(live1.form)!;
+    const drafts = {
+      s1: { digest: "ds1", value: { kind: "irreversible", choice: "approve" } },
+      s2: { digest: "ds2", value: { kind: "irreversible", choice: "approve" } },
+      r1: { digest: "dr1", value: { kind: "reversible", keep: false } },
+    } as unknown as Drafts;
+    const batch = outgoingBatch(view, "rev-1", drafts, true, beforeExpiry)!;
+    expect(batch.messages).toHaveLength(3);
+
+    // Part 0 is valid before send.
+    expect(
+      canDispatchBatchPart(
+        batch.messages[0]!,
+        "rev-1",
+        "r7",
+        live1,
+        drafts,
+        {},
+        true,
+        beforeExpiry,
+      ),
+    ).toBe(true);
+
+    // After part 0 succeeds and is recorded as sent, part 0 cannot be sent again while part 1 can.
+    const sent1 = sentAfter({}, batch.messages[0]!, "2026-12-01T11:01:00Z");
+    const drafts1 = draftsAfterSend(drafts, batch.messages[0]!);
+    expect(
+      canDispatchBatchPart(
+        batch.messages[0]!,
+        "rev-1",
+        "r7",
+        live1,
+        drafts,
+        sent1,
+        true,
+        beforeExpiry,
+      ),
+    ).toBe(false);
+    expect(
+      canDispatchBatchPart(
+        batch.messages[1]!,
+        "rev-1",
+        "r7",
+        live1,
+        drafts1,
+        sent1,
+        true,
+        beforeExpiry,
+      ),
+    ).toBe(true);
+
+    // A revision change mid-send blocks part 1 even if contentDigest stayed the same.
+    expect(
+      canDispatchBatchPart(
+        batch.messages[1]!,
+        "rev-1",
+        "r7",
+        { revision: "rev-2", form: rawForm("r7") },
+        drafts1,
+        sent1,
+        true,
+        beforeExpiry,
+      ),
+    ).toBe(false);
+
+    // Changed contentDigest blocks part 1 (never transfer consent).
+    expect(
+      canDispatchBatchPart(
+        batch.messages[1]!,
+        "rev-1",
+        "r7",
+        { revision: "rev-1", form: rawForm("r7", "ds2-changed") },
+        drafts1,
+        sent1,
+        true,
+        beforeExpiry,
+      ),
+    ).toBe(false);
+
+    // An expired revert deadline mid-send blocks the regular part.
+    expect(
+      canDispatchBatchPart(
+        batch.messages[2]!,
+        "rev-1",
+        "r7",
+        live1,
+        drafts1,
+        sent1,
+        true,
+        afterExpiry,
+      ),
+    ).toBe(false);
   });
 });

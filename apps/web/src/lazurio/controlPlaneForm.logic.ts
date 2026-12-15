@@ -1,8 +1,8 @@
 /**
  * Lazurio overlay (plan LZD-0051, C7): the Control Plane form as the app reads it. The server checked
  * the description (apps/server/src/lazurio/controlPlaneForm.ts); this side still trusts nothing it
- * draws, keeps answers in progress by item id and content digest, and writes the one message
- * "Potvrdit" sends.
+ * draws, keeps answers in progress by item id and content digest, and builds the exact messages
+ * "Potvrdit" queues in order.
  */
 
 export interface FormLink {
@@ -499,10 +499,25 @@ export interface Outgoing {
 export interface AnsweredStep {
   readonly id: string;
   readonly title: string;
+  readonly digest: string;
   readonly action: string;
   readonly category: IrreversibleCategory;
   readonly expiresAt?: string;
   readonly approved: boolean;
+  readonly own?: string;
+}
+
+/**
+ * Everything "Co se odešle" shows and one "Potvrdit" queues in order: each answered irreversible
+ * step as its own standalone message first, then one message for all remaining answers.
+ */
+export interface OutgoingBatch {
+  readonly revision: string;
+  readonly formRevision: string;
+  readonly messages: ReadonlyArray<Outgoing>;
+  readonly ids: ReadonlyArray<string>;
+  readonly steps: ReadonlyArray<AnsweredStep>;
+  readonly wordings: ReadonlyArray<ApprovedWording>;
 }
 
 export interface ApprovedWording {
@@ -525,6 +540,17 @@ export interface ApprovedWording {
 export const confirmable = (reviewed: Outgoing, now: Outgoing | null): boolean =>
   now !== null && now.text === reviewed.text;
 
+/**
+ * What one "Potvrdit" may queue: the whole reviewed batch only while revision and every outgoing
+ * message match verbatim now.
+ */
+export const confirmableBatch = (reviewed: OutgoingBatch, now: OutgoingBatch | null): boolean =>
+  now !== null &&
+  now.revision === reviewed.revision &&
+  now.formRevision === reviewed.formRevision &&
+  now.messages.length === reviewed.messages.length &&
+  reviewed.messages.every((part, index) => now.messages[index]?.text === part.text);
+
 /** The drafts after a send: a sent answer goes, one the person changed since stays. */
 export function draftsAfterSend(current: Drafts, sent: Outgoing): Drafts {
   const left: Record<string, Draft> = { ...current };
@@ -543,45 +569,15 @@ const ownOnly = (item: FormItem, czech: boolean) =>
 const ownLine = (own: string, czech: boolean) =>
   `  ${czech ? "Vlastní text" : "Own text"}: ${own.split("\n").join("\n    ")}`;
 
-/**
- * The one message "Potvrdit" sends: the revision, then a line per answered item with its id and
- * answer, and the person's own text on a line under it. An answered irreversible step goes alone,
- * the first in reading order, and the other answers wait for the next send. Null while nothing is
- * answered.
- */
-export function outgoingMessage(
-  form: ControlPlaneFormView,
-  revision: string,
-  drafts: Drafts,
-  czech: boolean,
-  now: number,
-): Outgoing | null {
-  const answered: Array<{
-    readonly item: FormItem;
-    readonly draft: Draft;
-    readonly answer: string | null;
-    readonly lines: string;
-  }> = [];
-  // In reading order, as the form draws it: the irreversible step that goes alone is the first seen.
-  for (const section of form.sections)
-    for (const { item } of groupedItems(section)) {
-      if (!isAnswerable(item)) continue;
-      const draft = drafts[item.id];
-      if (!draft || draft.digest !== item.contentDigest) continue;
-      const answer = answerOf(item, draft.value, czech, now);
-      // The person's words go as written; trimming only decides whether there are any.
-      const own = draft.own ?? "";
-      const said = own.trim() !== "";
-      if (answer === null && !said) continue;
-      const itemLines = [`- [${item.id}] ${answer ?? ownOnly(item, czech)}`];
-      if (said) itemLines.push(ownLine(own, czech));
-      answered.push({ item, draft, answer, lines: itemLines.join("\n") });
-    }
-  if (answered.length === 0) return null;
-  const irreversible = answered.find(
-    ({ item, answer }) => item.kind === "irreversible" && answer !== null,
-  );
-  const going = irreversible ? [irreversible] : answered;
+interface AnsweredEntry {
+  readonly item: FormItem;
+  readonly draft: Draft;
+  readonly answer: string | null;
+  readonly own: string | undefined;
+  readonly lines: string;
+}
+
+function buildOutgoing(head: string, going: ReadonlyArray<AnsweredEntry>, held: number): Outgoing {
   const wordings: Array<ApprovedWording> = [];
   const saidOf: Record<string, string> = {};
   const used: Record<string, Draft> = {};
@@ -605,21 +601,23 @@ export function outgoingMessage(
         });
     }
   }
-  const stepItem = irreversible?.item;
+  const single = going.length === 1 ? going[0] : undefined;
   const step: AnsweredStep | null =
-    stepItem?.kind === "irreversible" && irreversible?.draft.value?.kind === "irreversible"
+    single !== undefined &&
+    single.item.kind === "irreversible" &&
+    single.draft.value?.kind === "irreversible" &&
+    single.answer !== null
       ? {
-          id: stepItem.id,
-          title: stepItem.title,
-          action: stepItem.action,
-          category: stepItem.category,
-          ...(stepItem.expiresAt ? { expiresAt: stepItem.expiresAt } : {}),
-          approved: irreversible.draft.value.choice === "approve",
+          id: single.item.id,
+          title: single.item.title,
+          digest: single.item.contentDigest,
+          action: single.item.action,
+          category: single.item.category,
+          ...(single.item.expiresAt ? { expiresAt: single.item.expiresAt } : {}),
+          approved: single.draft.value.choice === "approve",
+          ...(single.own !== undefined ? { own: single.own } : {}),
         }
       : null;
-  const head = czech
-    ? `Odpovědi z Control Plane (${form.title}, revize ${form.revision}, ${revision}):`
-    : `Answers from the Control Plane (${form.title}, revision ${form.revision}, ${revision}):`;
   return {
     text: [head, ...going.map(({ lines }) => lines)].join("\n"),
     ids: going.map(({ item }) => item.id),
@@ -627,8 +625,119 @@ export function outgoingMessage(
     drafts: used,
     wordings,
     step,
-    held: answered.length - going.length,
+    held,
   };
+}
+
+/**
+ * All messages one "Potvrdit" queues in order: each answered irreversible step goes as its own
+ * standalone message first (in reading order), followed by one message with all remaining answers.
+ * Own text without an approve/reject choice on an irreversible step is not consent and stays in
+ * the regular message. Null while nothing is answered.
+ */
+export function outgoingBatch(
+  form: ControlPlaneFormView,
+  revision: string,
+  drafts: Drafts,
+  czech: boolean,
+  now: number,
+): OutgoingBatch | null {
+  const answered: Array<AnsweredEntry> = [];
+  // In reading order, as the form draws it.
+  for (const section of form.sections)
+    for (const { item } of groupedItems(section)) {
+      if (!isAnswerable(item)) continue;
+      const draft = drafts[item.id];
+      if (!draft || draft.digest !== item.contentDigest) continue;
+      const answer = answerOf(item, draft.value, czech, now);
+      // The person's words go as written; trimming only decides whether there are any.
+      const own = draft.own ?? "";
+      const said = own.trim() !== "";
+      if (answer === null && !said) continue;
+      const itemLines = [`- [${item.id}] ${answer ?? ownOnly(item, czech)}`];
+      if (said) itemLines.push(ownLine(own, czech));
+      answered.push({
+        item,
+        draft,
+        answer,
+        own: said ? own : undefined,
+        lines: itemLines.join("\n"),
+      });
+    }
+  if (answered.length === 0) return null;
+  const head = czech
+    ? `Odpovědi z Control Plane (${form.title}, revize ${form.revision}, ${revision}):`
+    : `Answers from the Control Plane (${form.title}, revision ${form.revision}, ${revision}):`;
+  const irreversibleSteps: Array<AnsweredEntry> = [];
+  const regular: Array<AnsweredEntry> = [];
+  for (const entry of answered) {
+    if (entry.item.kind === "irreversible" && entry.answer !== null) irreversibleSteps.push(entry);
+    else regular.push(entry);
+  }
+  const messages: Array<Outgoing> = [];
+  let remaining = answered.length;
+  for (const entry of irreversibleSteps) {
+    remaining -= 1;
+    messages.push(buildOutgoing(head, [entry], remaining));
+  }
+  if (regular.length > 0) messages.push(buildOutgoing(head, regular, 0));
+  return {
+    revision,
+    formRevision: form.revision,
+    messages,
+    ids: messages.flatMap((part) => part.ids),
+    steps: messages.flatMap((part) => (part.step === null ? [] : [part.step])),
+    wordings: messages.flatMap((part) => part.wordings),
+  };
+}
+
+/**
+ * Before dispatching one message of a reviewed batch, verify against live state that the revision
+ * did not change, none of its items were already sent, the drafts still match verbatim, and
+ * rebuilding only its items at `now` yields the exact reviewed text (catching expired reverts or
+ * changed item content mid-send).
+ */
+export function canDispatchBatchPart(
+  part: Outgoing,
+  expectedRevision: string,
+  expectedFormRevision: string,
+  liveSnapshot: { readonly revision: string; readonly form?: unknown } | null,
+  currentDrafts: Drafts,
+  currentSent: SentAnswers,
+  czech: boolean,
+  now: number,
+): boolean {
+  if (liveSnapshot === null || liveSnapshot.revision !== expectedRevision) return false;
+  const liveForm = parseControlPlaneForm(liveSnapshot.form);
+  if (liveForm === null || liveForm.revision !== expectedFormRevision) return false;
+  const onlyPartDrafts: Record<string, Draft> = {};
+  for (const id of part.ids) {
+    const draft = part.drafts[id];
+    if (!draft) return false;
+    if (currentSent[id]?.digest === draft.digest) return false;
+    if (JSON.stringify(currentDrafts[id]) !== JSON.stringify(draft)) return false;
+    onlyPartDrafts[id] = draft;
+  }
+  const { open } = settledItems(liveForm, currentSent);
+  const rebuilt = outgoingBatch(open, liveSnapshot.revision, onlyPartDrafts, czech, now);
+  return (
+    rebuilt !== null && rebuilt.messages.length === 1 && rebuilt.messages[0]?.text === part.text
+  );
+}
+
+/**
+ * The next message "Potvrdit" would send alone: kept for callers inspecting one message at a time
+ * (first answered irreversible step in reading order, or all regular answers). Null while nothing
+ * is answered.
+ */
+export function outgoingMessage(
+  form: ControlPlaneFormView,
+  revision: string,
+  drafts: Drafts,
+  czech: boolean,
+  now: number,
+): Outgoing | null {
+  return outgoingBatch(form, revision, drafts, czech, now)?.messages[0] ?? null;
 }
 
 /** The next moment a reversible item stops offering "Vrátit", so the open form updates then. */

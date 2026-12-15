@@ -1,13 +1,14 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Lazurio overlay maintains its own Czech/English copy */
 /**
- * Lazurio overlay (plan LZD-0051, C7): the Control Plane form in the right panel, drawn by the app
- * from Buddy's description, phone width first. Answers in progress stay per item id and content
- * digest; "Co se odešle" shows the exact message and one "Potvrdit" sends it to Buddy's thread.
- * Nothing of the description runs: every text is shown as text.
+ * Lazurio overlay (plan LZD-0051, C7): phone-first Control Plane form in the right panel.
+ * Answers bind to item id and content digest; one "Potvrdit" queues standalone irreversible steps
+ * and regular answers in order. Every text from the description is rendered as plain text.
  */
+import * as Cause from "effect/Cause";
 import { ExternalLinkIcon } from "lucide-react";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
 import { Badge } from "~/components/ui/badge";
@@ -25,7 +26,9 @@ import {
   type Drafts,
   type FormItem,
   type Outgoing,
-  confirmable,
+  type OutgoingBatch,
+  canDispatchBatchPart,
+  confirmableBatch,
   draftsAfterSend,
   type DraftChange,
   draftsFor,
@@ -33,6 +36,7 @@ import {
   expiryTimerDelay,
   formTime,
   normalizeDrafts,
+  outgoingBatch,
   pressingItems,
   urgencyOf,
   reopened,
@@ -49,32 +53,93 @@ import {
   groupedItems,
   nextBoundary,
   nextPressingId,
-  outgoingMessage,
   parseControlPlaneForm,
   revertible,
 } from "./controlPlaneForm.logic";
-import { useControlPlaneSnapshot } from "./LazurioControlPlane";
-import { beginSend, endSend, isSending, subscribeSending } from "./controlPlaneSending";
+import { getControlPlaneSnapshot, useControlPlaneSnapshot } from "./LazurioControlPlane";
+import {
+  type SendNotice,
+  type SendProgress,
+  beginSend,
+  clearSendNotice,
+  endSend,
+  isSending,
+  sendNoticeOf,
+  sendProgressOf,
+  setSendNotice,
+  subscribeSending,
+  updateSendProgress,
+} from "./controlPlaneSending";
 
 import "./controlPlanePhone.css";
 
+const csRules = new Intl.PluralRules("cs");
+const csForm = (n: number, one: string, few: string, many: string) => {
+  const category = csRules.select(n);
+  return `${n} ${category === "one" ? one : category === "few" ? few : many}`;
+};
 /** "1 odpověď", "2 odpovědi", "5 odpovědí". */
-const answersCs = (n: number) =>
-  `${n} ${new Intl.PluralRules("cs").select(n) === "one" ? "odpověď" : n < 5 ? "odpovědi" : "odpovědí"}`;
+const answersCs = (n: number) => csForm(n, "odpověď", "odpovědi", "odpovědí");
+const stepsCs = (n: number) => csForm(n, "nevratný krok", "nevratné kroky", "nevratných kroků");
+const messagesCs = (n: number) => csForm(n, "zpráva", "zprávy", "zpráv");
+const remainingCs = (n: number) =>
+  `${csRules.select(n) === "few" ? "zbývají" : "zbývá"} ${answersCs(n)}`;
+const answersEn = (n: number) => `${n} ${n === 1 ? "answer" : "answers"}`;
+const stepsEn = (n: number) => `${n} ${n === 1 ? "irreversible step" : "irreversible steps"}`;
+const messagesEn = (n: number) => `${n} ${n === 1 ? "message" : "messages"}`;
+
+const QUEUE_REJECTION = /queue|queued_messages|front|limit|full|capacity|merge-back|worktree/i;
+
+function describeFailure(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value instanceof Error) {
+    const inner = "cause" in value && value.cause !== undefined ? describeFailure(value.cause) : "";
+    return inner ? `${value.message} ${inner}` : value.message;
+  }
+  if (typeof value !== "object" || value === null) return "";
+  if ("cause" in value && value.cause !== undefined) {
+    const cause = value.cause;
+    return describeFailure(Cause.isCause(cause) ? Cause.squash(cause) : cause);
+  }
+  if ("error" in value && value.error !== undefined) return describeFailure(value.error);
+  const parts: Array<string> = [];
+  if ("capability" in value && typeof value.capability === "string") parts.push(value.capability);
+  if ("message" in value && typeof value.message === "string") parts.push(value.message);
+  return parts.join(" ");
+}
+
+const isQueueBlockedFailure = (value: unknown): boolean =>
+  QUEUE_REJECTION.test(describeFailure(value));
 
 const TEXT = {
   cs: {
     review: "Co se odešle",
     confirm: "Potvrdit",
     back: "Zpět",
-    // With an irreversible step that goes alone, both counts: the answers behind it are kept, not
-    // lost, and go with the next send (Lazurio/t3code#309).
-    ready: (n: number, held = 0) =>
-      held > 0
-        ? `Připraveno: nevratný krok a ${answersCs(held)}, odešlou se zvlášť`
-        : n === 0
-          ? "Zatím nic nevyplněno"
-          : `Připraveno: ${answersCs(n)}`,
+    ready: (answers: number, steps = 0, messages = 0) =>
+      answers === 0
+        ? "Zatím nic nevyplněno"
+        : messages > 1
+          ? `Připraveno: ${answersCs(answers)} (${stepsCs(steps)}, ${messagesCs(messages)} za sebou)`
+          : steps === 1
+            ? "Připraveno: 1 nevratný krok"
+            : `Připraveno: ${answersCs(answers)}`,
+    reviewSummary: (answers: number, steps: number, messages: number) =>
+      messages === 1
+        ? steps === 1
+          ? "Odešle se 1 nevratný krok samostatnou zprávou."
+          : `Odešle se ${answersCs(answers)} v 1 zprávě.`
+        : `Jedním potvrzením se zařadí ${messagesCs(messages)} za sebou (${answersCs(answers)}, z toho ${stepsCs(steps)} samostatně).`,
+    messageHeading: (index: number, total: number, part: Outgoing) =>
+      `Zpráva ${index + 1}/${total} · ${
+        part.step !== null
+          ? part.step.approved
+            ? "Schválení nevratného kroku"
+            : "Zamítnutí nevratného kroku"
+          : answersCs(part.ids.length)
+      }`,
+    digestLabel: "otisk",
+    stepOwnLabel: "Vlastní poznámka",
     recommended: "doporučeno",
     own: "Vlastní odpověď nebo poznámka",
     writeOwn: "Napsat vlastní odpověď",
@@ -111,8 +176,6 @@ const TEXT = {
     approveStep: "Schválit",
     stepToApprove: "Nevratný krok ke schválení",
     stepToReject: "Nevratný krok k zamítnutí",
-    held: (n: number) =>
-      `Nevratný krok se odešle sám. ${n === 1 ? "Další odpověď zůstává" : n < 5 ? `Další ${n} odpovědi zůstávají` : `Dalších ${n} odpovědí zůstává`} na další odeslání.`,
     edited: "Upravené znění",
     wordingToApprove: "Znění ke schválení",
     editedWording: "Upravené znění ke schválení",
@@ -135,10 +198,39 @@ const TEXT = {
     showMore: "Zobrazit celé",
     showLess: "Sbalit",
     pick: (min: number, max: number) => (min === max ? `Vyberte ${min}` : `Vyberte ${min}–${max}`),
-    sending: "Odesílám…",
-    sent: "Odesláno Buddymu.",
-    failed: "Odeslání se nepovedlo. Odpovědi zůstaly vyplněné, zkuste to znovu.",
-    changed: "Zpráva se mezitím změnila. Zkontrolujte ji a potvrďte znovu.",
+    sending: (progress: SendProgress | null) =>
+      progress !== null && progress.totalMessages > 1
+        ? `Odesílám zprávy (${Math.min(progress.sentMessages + 1, progress.totalMessages)}/${progress.totalMessages})…`
+        : "Odesílám…",
+    notice: (entry: SendNotice) => {
+      if (entry.kind === "sent")
+        return entry.totalMessages <= 1
+          ? "Odesláno Buddymu."
+          : `Odesláno Buddymu (${messagesCs(entry.totalMessages)}, ${answersCs(entry.totalAnswers)}).`;
+      if (entry.kind === "failed") {
+        if (entry.deliveredMessages === 0)
+          return entry.queueBlocked
+            ? `Fronta zpráv odmítla odeslání. Odpovědi (${answersCs(entry.remainingAnswers)}) zůstaly vyplněné, zkuste to za chvíli znovu.`
+            : "Odeslání se nepovedlo. Odpovědi zůstaly vyplněné, zkuste to znovu.";
+        return entry.queueBlocked
+          ? `Odesláno ${entry.deliveredMessages}/${entry.totalMessages} zpráv (${answersCs(entry.deliveredAnswers)}). Fronta odmítla další zprávu: ${remainingCs(entry.remainingAnswers)} (${messagesCs(entry.remainingMessages)}), zůstaly vyplněné. Až se fronta uvolní, potvrďte zbytek znovu.`
+          : `Odesláno ${entry.deliveredMessages}/${entry.totalMessages} zpráv (${answersCs(entry.deliveredAnswers)}). Další zprávu se nepovedlo odeslat: ${remainingCs(entry.remainingAnswers)} (${messagesCs(entry.remainingMessages)}), zůstaly vyplněné. Zkuste potvrdit zbytek znovu.`;
+      }
+      if (entry.deliveredMessages === 0)
+        return "Zpráva se mezitím změnila. Zkontrolujte přehled a potvrďte znovu.";
+      return entry.remainingAnswers > 0
+        ? `Odesláno ${entry.deliveredMessages}/${entry.totalMessages} zpráv (${answersCs(entry.deliveredAnswers)}). Control Plane se mezitím změnil: ${remainingCs(entry.remainingAnswers)} (${messagesCs(entry.remainingMessages)}), nic dalšího se neodeslalo. Zkontrolujte nový přehled a potvrďte znovu.`
+        : `Odesláno ${entry.deliveredMessages}/${entry.totalMessages} zpráv (${answersCs(entry.deliveredAnswers)}). Control Plane se mezitím změnil a ze zbývajících odpovědí nezbylo nic k odeslání.`;
+    },
+    noticeShort: (entry: Exclude<SendNotice, { readonly kind: "sent" }>) => {
+      if (entry.deliveredMessages > 0)
+        return entry.remainingAnswers > 0
+          ? `Odesláno ${entry.deliveredMessages}/${entry.totalMessages} · ${remainingCs(entry.remainingAnswers)}`
+          : `Odesláno ${entry.deliveredMessages}/${entry.totalMessages} · zbytek už neplatí`;
+      if (entry.kind === "failed")
+        return entry.queueBlocked ? "Fronta odmítla odeslání" : "Odeslání se nepovedlo";
+      return "Přehled se mezitím změnil";
+    },
     expired:
       "Vrátit už nejde, lhůta vypršela. Tato volba se neodešle; zvolte Ponechat, nebo ji zrušte.",
     loading: "Control Plane se načítá.",
@@ -148,12 +240,30 @@ const TEXT = {
     review: "What will be sent",
     confirm: "Confirm",
     back: "Back",
-    ready: (n: number, held = 0) =>
-      held > 0
-        ? `Ready: the irreversible step and ${held} ${held === 1 ? "answer" : "answers"}, sent separately`
-        : n === 0
-          ? "Nothing filled in yet"
-          : `Ready: ${n} ${n === 1 ? "answer" : "answers"}`,
+    ready: (answers: number, steps = 0, messages = 0) =>
+      answers === 0
+        ? "Nothing filled in yet"
+        : messages > 1
+          ? `Ready: ${answersEn(answers)} (${stepsEn(steps)}, ${messagesEn(messages)} in order)`
+          : steps === 1
+            ? "Ready: 1 irreversible step"
+            : `Ready: ${answersEn(answers)}`,
+    reviewSummary: (answers: number, steps: number, messages: number) =>
+      messages === 1
+        ? steps === 1
+          ? "Sends 1 irreversible step as its own message."
+          : `Sends ${answersEn(answers)} in 1 message.`
+        : `One confirmation queues ${messagesEn(messages)} in order (${answersEn(answers)}, including ${stepsEn(steps)} separately).`,
+    messageHeading: (index: number, total: number, part: Outgoing) =>
+      `Message ${index + 1}/${total} · ${
+        part.step !== null
+          ? part.step.approved
+            ? "Irreversible step approval"
+            : "Irreversible step rejection"
+          : answersEn(part.ids.length)
+      }`,
+    digestLabel: "digest",
+    stepOwnLabel: "Own note",
     recommended: "recommended",
     own: "Your own answer or note",
     writeOwn: "Write your own answer",
@@ -190,8 +300,6 @@ const TEXT = {
     approveStep: "Approve",
     stepToApprove: "Irreversible step to approve",
     stepToReject: "Irreversible step to reject",
-    held: (n: number) =>
-      `The irreversible step goes alone. ${n === 1 ? "One more answer waits" : `${n} more answers wait`} for the next send.`,
     edited: "Edited wording",
     wordingToApprove: "Wording to approve",
     editedWording: "Edited wording to approve",
@@ -214,10 +322,39 @@ const TEXT = {
     showMore: "Show all",
     showLess: "Show less",
     pick: (min: number, max: number) => (min === max ? `Pick ${min}` : `Pick ${min}–${max}`),
-    sending: "Sending…",
-    sent: "Sent to Buddy.",
-    failed: "Sending failed. The answers stay filled in; try again.",
-    changed: "The message changed meanwhile. Check it and confirm again.",
+    sending: (progress: SendProgress | null) =>
+      progress !== null && progress.totalMessages > 1
+        ? `Sending messages (${Math.min(progress.sentMessages + 1, progress.totalMessages)}/${progress.totalMessages})…`
+        : "Sending…",
+    notice: (entry: SendNotice) => {
+      if (entry.kind === "sent")
+        return entry.totalMessages <= 1
+          ? "Sent to Buddy."
+          : `Sent to Buddy (${messagesEn(entry.totalMessages)}, ${answersEn(entry.totalAnswers)}).`;
+      if (entry.kind === "failed") {
+        if (entry.deliveredMessages === 0)
+          return entry.queueBlocked
+            ? `The message queue refused the send. Your answers (${answersEn(entry.remainingAnswers)}) stay filled in; try again shortly.`
+            : "Sending failed. The answers stay filled in; try again.";
+        return entry.queueBlocked
+          ? `Sent ${entry.deliveredMessages}/${entry.totalMessages} messages (${answersEn(entry.deliveredAnswers)}). The queue refused the next message: ${answersEn(entry.remainingAnswers)} (${messagesEn(entry.remainingMessages)}) remain filled in. Confirm the rest once the queue clears.`
+          : `Sent ${entry.deliveredMessages}/${entry.totalMessages} messages (${answersEn(entry.deliveredAnswers)}). Sending the next message failed: ${answersEn(entry.remainingAnswers)} (${messagesEn(entry.remainingMessages)}) remain filled in. Try confirming the rest again.`;
+      }
+      if (entry.deliveredMessages === 0)
+        return "What will be sent changed meanwhile. Review the summary and confirm again.";
+      return entry.remainingAnswers > 0
+        ? `Sent ${entry.deliveredMessages}/${entry.totalMessages} messages (${answersEn(entry.deliveredAnswers)}). The Control Plane changed meanwhile: ${answersEn(entry.remainingAnswers)} (${messagesEn(entry.remainingMessages)}) were not sent. Review the updated summary and confirm again.`
+        : `Sent ${entry.deliveredMessages}/${entry.totalMessages} messages (${answersEn(entry.deliveredAnswers)}). The Control Plane changed meanwhile and none of the remaining answers apply anymore.`;
+    },
+    noticeShort: (entry: Exclude<SendNotice, { readonly kind: "sent" }>) => {
+      if (entry.deliveredMessages > 0)
+        return entry.remainingAnswers > 0
+          ? `Sent ${entry.deliveredMessages}/${entry.totalMessages} · ${answersEn(entry.remainingAnswers)} left`
+          : `Sent ${entry.deliveredMessages}/${entry.totalMessages} · rest no longer applies`;
+      if (entry.kind === "failed")
+        return entry.queueBlocked ? "Queue refused send" : "Sending failed";
+      return "Summary changed meanwhile";
+    },
     expired:
       "Revert is no longer possible: its time ran out. This choice will not be sent; pick Keep or clear it.",
     loading: "The Control Plane is loading.",
@@ -360,17 +497,28 @@ export function LazurioControlPlaneForm(props: {
   }, [thread, split, pruned]);
   // Only answers to exactly the content shown now count; the rest is dropped on the next change.
   const drafts = open === null ? EMPTY : draftsFor(open, stored);
-  // The exact message "Co se odešle" showed; "Potvrdit" sends only that one.
-  const [reviewed, setReviewed] = useState<Outgoing | null>(null);
-  const [status, setStatus] = useState<"idle" | "sent" | "failed" | "changed">("idle");
-  // One send per thread, also across a form mounted again while it runs.
+  // The exact batch "Co se odešle" showed, bound to its thread; "Potvrdit" queues only that batch.
+  const [reviewed, setReviewed] = useState<{
+    readonly thread: string;
+    readonly batch: OutgoingBatch;
+  } | null>(null);
+  const activeReviewed = reviewed !== null && reviewed.thread === thread ? reviewed.batch : null;
+  // One send per thread, with progress and last outcome held outside React across remounts.
   const sending = useSyncExternalStore(subscribeSending, () =>
     thread === null ? false : isSending(thread),
+  );
+  const progress = useSyncExternalStore(subscribeSending, () =>
+    thread === null ? null : sendProgressOf(thread),
+  );
+  const notice = useSyncExternalStore(subscribeSending, () =>
+    thread === null ? null : sendNoticeOf(thread),
   );
   // The form's clock: it moves on at the next moment the form looks different by the clock alone
   // ("Vrátit" running out, an item becoming due today or overdue), and with every new revision.
   const [ticked, setNow] = useState(() => Date.now());
   const [currentPressing, setCurrentPressing] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollTop = () => scrollRef.current?.scrollTo({ top: 0 });
   // A revision that arrived later is judged by when it arrived, not by when the form mounted.
   const now = Math.max(ticked, snapshot?.receivedAt ?? 0);
   const expiry = form === null ? null : nextBoundary(form, now);
@@ -385,55 +533,164 @@ export function LazurioControlPlaneForm(props: {
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
 
   const review = useStableCallback(() => {
-    if (snapshot === null || open === null) return;
+    if (thread === null || snapshot === null || open === null) return;
     const at = Date.now();
     setNow(at);
-    const message = outgoingMessage(open, snapshot.revision, drafts, czech, at);
+    const batch = outgoingBatch(open, snapshot.revision, drafts, czech, at);
     // Nothing left to send (a "Vrátit" ran out at this moment): the form says so at the item.
-    setStatus(message === null ? "changed" : "idle");
-    setReviewed(message);
+    if (batch === null) {
+      setSendNotice(thread, {
+        kind: "changed",
+        deliveredMessages: 0,
+        totalMessages: 0,
+        deliveredAnswers: 0,
+        remainingAnswers: 0,
+        remainingMessages: 0,
+      });
+      setReviewed(null);
+      return;
+    }
+    clearSendNotice(thread);
+    setReviewed({ thread, batch });
+    scrollTop();
   });
 
   const send = useStableCallback(async () => {
     if (threadRef === null || thread === null || snapshot === null || open === null) return;
-    if (reviewed === null || isSending(thread)) return;
-    // Checked again at the click: if the answers give another message now (a reversible item
-    // expired, a new revision arrived), the person reviews the new one before anything is sent.
-    const current = outgoingMessage(open, snapshot.revision, drafts, czech, Date.now());
-    if (!confirmable(reviewed, current)) {
-      setReviewed(current);
-      setStatus("changed");
+    if (activeReviewed === null || isSending(thread)) return;
+    // Checked again at the click: if the answers give another batch now (a reversible item
+    // expired, a new revision arrived), the person reviews the new summary before anything sends.
+    const current = outgoingBatch(open, snapshot.revision, drafts, czech, Date.now());
+    if (!confirmableBatch(activeReviewed, current)) {
+      setReviewed(current === null ? null : { thread, batch: current });
+      setSendNotice(thread, {
+        kind: "changed",
+        deliveredMessages: 0,
+        totalMessages: activeReviewed.messages.length,
+        deliveredAnswers: 0,
+        remainingAnswers: current?.ids.length ?? 0,
+        remainingMessages: current?.messages.length ?? 0,
+      });
+      scrollTop();
       return;
     }
-    const outgoing = reviewed;
-    if (!beginSend(thread)) return;
-    const result = await startTurn({
-      environmentId: threadRef.environmentId,
-      input: {
-        threadId: threadRef.threadId,
-        message: { messageId: newMessageId(), role: "user", text: outgoing.text, attachments: [] },
-        titleSeed: deriveThreadTitleSeed({ text: outgoing.text, attachments: [] }),
-        runtimeMode: "full-access",
-        interactionMode: "default",
-        // Behind what Buddy is doing now, never into it.
-        dispatchMode: "queue",
-        createdAt: new Date().toISOString(),
-      },
-    }).finally(() => endSend(thread));
-    if (result._tag === "Failure") {
-      setStatus("failed");
-      return;
+    const batch = activeReviewed;
+    const batchCzech = czech;
+    const totalMessages = batch.messages.length;
+    const totalAnswers = batch.ids.length;
+    if (!beginSend(thread, totalMessages, totalAnswers)) return;
+
+    const rebuildRemaining = () => {
+      const live = getControlPlaneSnapshot(thread);
+      if (live === null) return null;
+      const liveForm = parseControlPlaneForm(live.form);
+      if (liveForm === null) return null;
+      const liveSplit = settledItems(liveForm, sentOf(thread));
+      const liveDrafts = draftsFor(liveSplit.open, draftsOf(thread));
+      const liveCzech = live.lang === undefined ? windowCzech : live.lang === "cs";
+      return outgoingBatch(liveSplit.open, live.revision, liveDrafts, liveCzech, Date.now());
+    };
+
+    let deliveredMessages = 0;
+    let deliveredAnswers = 0;
+    try {
+      for (const part of batch.messages) {
+        const live = getControlPlaneSnapshot(thread);
+        const liveCzech =
+          live === null ? batchCzech : live.lang === undefined ? windowCzech : live.lang === "cs";
+        if (
+          liveCzech !== batchCzech ||
+          !canDispatchBatchPart(
+            part,
+            batch.revision,
+            batch.formRevision,
+            live,
+            draftsOf(thread),
+            sentOf(thread),
+            batchCzech,
+            Date.now(),
+          )
+        ) {
+          const remaining = rebuildRemaining();
+          setReviewed(remaining === null ? null : { thread, batch: remaining });
+          setSendNotice(thread, {
+            kind: "changed",
+            deliveredMessages,
+            totalMessages,
+            deliveredAnswers,
+            remainingAnswers: remaining?.ids.length ?? 0,
+            remainingMessages: remaining?.messages.length ?? 0,
+          });
+          scrollTop();
+          return;
+        }
+
+        let failed: unknown = null;
+        let succeeded = false;
+        try {
+          const result = await startTurn({
+            environmentId: threadRef.environmentId,
+            input: {
+              threadId: threadRef.threadId,
+              message: {
+                messageId: newMessageId(),
+                role: "user",
+                text: part.text,
+                attachments: [],
+              },
+              titleSeed: deriveThreadTitleSeed({ text: part.text, attachments: [] }),
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              // Behind what Buddy is doing now, never into it.
+              dispatchMode: "queue",
+              createdAt: new Date().toISOString(),
+            },
+          });
+          if (result._tag === "Failure") failed = result;
+          else succeeded = true;
+        } catch (error) {
+          failed = error;
+        }
+
+        if (!succeeded) {
+          const remaining = rebuildRemaining();
+          setReviewed(remaining === null ? null : { thread, batch: remaining });
+          setSendNotice(thread, {
+            kind: "failed",
+            queueBlocked: isQueueBlockedFailure(failed),
+            deliveredMessages,
+            totalMessages,
+            deliveredAnswers,
+            remainingAnswers: remaining?.ids.length ?? 0,
+            remainingMessages: remaining?.messages.length ?? 0,
+          });
+          scrollTop();
+          return;
+        }
+
+        // Persist each delivered message right away so partial failure or closing the panel never
+        // sends it twice on retry.
+        setSent(thread, sentAfter(sentOf(thread), part, new Date().toISOString()));
+        setDrafts(thread, draftsAfterSend(draftsOf(thread), part));
+        deliveredMessages += 1;
+        deliveredAnswers += part.ids.length;
+        updateSendProgress(thread, deliveredMessages, deliveredAnswers);
+      }
+      setReviewed(null);
+      setSendNotice(thread, {
+        kind: "sent",
+        totalMessages,
+        totalAnswers: deliveredAnswers,
+      });
+    } finally {
+      endSend(thread);
     }
-    setSent(thread, sentAfter(sentOf(thread), outgoing, new Date().toISOString()));
-    setDrafts(thread, draftsAfterSend(draftsOf(thread), outgoing));
-    setReviewed(null);
-    setStatus("sent");
   });
 
   if (threadRef === null || thread === null || snapshot === null || split === null || open === null)
     return <p className="p-4 text-muted-foreground text-sm">{words.loading}</p>;
 
-  const outgoing = outgoingMessage(open, snapshot.revision, drafts, czech, now);
+  const outgoing = outgoingBatch(open, snapshot.revision, drafts, czech, now);
   // Open items due today or overdue; the bar steps through them in order.
   const pressing = pressingItems(open, now);
   const nextPressing = () => {
@@ -455,58 +712,120 @@ export function LazurioControlPlaneForm(props: {
     const next = reopened(sentOf(thread), draftsOf(thread), id);
     // Its section opens too, also one that left the form when its last item settled.
     if (form !== null) setFolded(thread, unfoldedFor(folded, form, id));
-    setStatus("idle");
+    clearSendNotice(thread);
     setDrafts(thread, next.drafts);
     setSent(thread, next.sent);
   };
   const setDraft = (item: FormItem, change: DraftChange) => {
     if (sending) return;
     const next = withChange(drafts, item, change);
-    setStatus("idle");
+    clearSendNotice(thread);
     setDrafts(thread, next);
   };
+  const alertNotice =
+    notice !== null &&
+    (notice.kind === "failed" || notice.kind === "changed") &&
+    (activeReviewed !== null ||
+      notice.deliveredMessages > 0 ||
+      (notice.kind === "failed" && notice.queueBlocked))
+      ? notice
+      : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background" data-lazurio-control-plane-form>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {reviewed !== null ? (
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" ref={scrollRef}>
+        {activeReviewed !== null ? (
           <section aria-label={words.review} className="flex flex-col gap-3 p-4">
-            <h2 className="font-semibold text-base">{words.review}</h2>
-            <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 font-sans text-sm wrap-anywhere">
-              {reviewed.text}
-            </pre>
-            {reviewed.step ? (
-              <section
-                aria-label={`${reviewed.step.approved ? words.stepToApprove : words.stepToReject}: ${reviewed.step.title}`}
-                className="flex flex-col gap-1 rounded-md border border-destructive/48 border-l-4 border-l-destructive p-3"
+            <div className="flex flex-col gap-1">
+              <h2 className="font-semibold text-base">{words.review}</h2>
+              <p className="text-muted-foreground text-sm tabular-nums">
+                {words.reviewSummary(
+                  activeReviewed.ids.length,
+                  activeReviewed.steps.length,
+                  activeReviewed.messages.length,
+                )}
+              </p>
+            </div>
+            {alertNotice !== null ? (
+              <p
+                className="rounded-md border border-destructive/40 bg-destructive/8 p-3 text-destructive text-sm tabular-nums wrap-anywhere"
+                role="alert"
               >
-                <h3 className="font-medium text-sm">
-                  {reviewed.step.approved ? words.stepToApprove : words.stepToReject}:{" "}
-                  {reviewed.step.title}
+                {words.notice(alertNotice)}
+              </p>
+            ) : null}
+            {activeReviewed.steps.map((step) => (
+              <section
+                aria-label={`${step.approved ? words.stepToApprove : words.stepToReject}: ${step.title}`}
+                className="flex min-w-0 flex-col gap-1.5 rounded-md border border-destructive/48 border-l-4 border-l-destructive p-3"
+                key={step.id}
+              >
+                <h3 className="font-medium text-sm wrap-anywhere">
+                  {step.approved ? words.stepToApprove : words.stepToReject}: {step.title}
                 </h3>
-                <IrreversibleStep step={reviewed.step} now={now} words={words} />
+                <IrreversibleStep step={step} now={now} words={words} />
+                <p className="font-mono text-muted-foreground text-xs wrap-anywhere">
+                  [{step.id}] · {words.digestLabel} {step.digest}
+                </p>
+                {step.own !== undefined ? (
+                  <p className="whitespace-pre-wrap text-sm wrap-anywhere">
+                    <span className="text-muted-foreground">{words.stepOwnLabel}:</span> {step.own}
+                  </p>
+                ) : null}
               </section>
-            ) : null}
-            {reviewed.held > 0 ? (
-              <p className="text-muted-foreground text-sm">{words.held(reviewed.held)}</p>
-            ) : null}
+            ))}
             {/* Every wording this send approves, whole: what is approved is what is seen. */}
-            {reviewed.wordings.map((wording) => (
+            {activeReviewed.wordings.map((wording) => (
               <section
                 aria-label={`${wording.edited ? words.editedWording : words.wordingToApprove}: ${wording.title}`}
-                className="flex flex-col gap-1 rounded-md border p-3"
+                className="flex min-w-0 flex-col gap-1 rounded-md border p-3"
                 key={wording.id}
               >
-                <h3 className="font-medium text-sm">
+                <h3 className="font-medium text-sm wrap-anywhere">
                   {wording.edited ? words.editedWording : words.wordingToApprove}: {wording.title}
                 </h3>
                 <MessageHeader message={wording} words={words} />
                 <p className="whitespace-pre-wrap text-sm wrap-anywhere">{wording.text}</p>
               </section>
             ))}
+            {activeReviewed.messages.length === 1 ? (
+              <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 font-sans text-sm wrap-anywhere">
+                {activeReviewed.messages[0]!.text}
+              </pre>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {activeReviewed.messages.map((part, index) => {
+                  const heading = words.messageHeading(index, activeReviewed.messages.length, part);
+                  return (
+                    <section
+                      aria-label={heading}
+                      className="flex min-w-0 flex-col gap-1.5"
+                      key={part.ids.join(",")}
+                    >
+                      <h3 className="font-medium text-muted-foreground text-xs tabular-nums">
+                        {heading}
+                      </h3>
+                      <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 font-sans text-sm wrap-anywhere">
+                        {part.text}
+                      </pre>
+                    </section>
+                  );
+                })}
+              </div>
+            )}
           </section>
         ) : (
           <>
+            {alertNotice !== null ? (
+              <div className="px-4 pt-4">
+                <p
+                  className="rounded-md border border-destructive/40 bg-destructive/8 p-3 text-destructive text-sm tabular-nums wrap-anywhere"
+                  role="alert"
+                >
+                  {words.notice(alertNotice)}
+                </p>
+              </div>
+            ) : null}
             <FormBody
               current={currentPressing}
               drafts={drafts}
@@ -531,7 +850,7 @@ export function LazurioControlPlaneForm(props: {
         data-lazurio-control-plane-bar
       >
         {/* Its own row above the bar, so a phone keeps the status and the button on one line. */}
-        {reviewed === null && pressing.length > 0 ? (
+        {activeReviewed === null && pressing.length > 0 ? (
           <Button
             className="basis-full justify-start"
             onClick={nextPressing}
@@ -541,30 +860,28 @@ export function LazurioControlPlaneForm(props: {
             {words.pressing(pressing.length)} · {words.nextPressing}
           </Button>
         ) : null}
-        <span className="min-w-0 flex-1 text-muted-foreground text-sm" role="status">
+        <span className="min-w-0 flex-1 text-muted-foreground text-sm tabular-nums" role="status">
           {sending
-            ? words.sending
-            : status === "sent"
-              ? // From the answers valid now: a later revision may close what the step left behind.
-                outgoing === null
-                ? words.sent
-                : `${words.sent} ${words.ready(outgoing.ids.length, outgoing.held)}`
-              : status === "failed"
-                ? words.failed
-                : status === "changed"
-                  ? words.changed
-                  : words.ready(
-                      (reviewed ?? outgoing)?.ids.length ?? 0,
-                      (reviewed ?? outgoing)?.held ?? 0,
-                    )}
+            ? words.sending(progress)
+            : alertNotice !== null
+              ? words.noticeShort(alertNotice)
+              : notice !== null
+                ? notice.kind === "sent" && outgoing !== null
+                  ? `${words.notice(notice)} ${words.ready(outgoing.ids.length, outgoing.steps.length, outgoing.messages.length)}`
+                  : words.notice(notice)
+                : words.ready(
+                    (activeReviewed ?? outgoing)?.ids.length ?? 0,
+                    (activeReviewed ?? outgoing)?.steps.length ?? 0,
+                    (activeReviewed ?? outgoing)?.messages.length ?? 0,
+                  )}
         </span>
-        {reviewed !== null ? (
+        {activeReviewed !== null ? (
           <>
             <Button
               disabled={sending}
               onClick={() => {
                 setReviewed(null);
-                setStatus("idle");
+                clearSendNotice(thread);
               }}
               variant="outline"
             >

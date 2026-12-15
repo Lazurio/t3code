@@ -1,5 +1,7 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
 import { page, userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -9,9 +11,43 @@ import { act, fakeTimers, render } from "../../test/render";
 import { receiveControlPlaneSnapshot } from "./LazurioControlPlane";
 import { LazurioControlPlaneForm } from "./LazurioControlPlaneForm";
 
-// Sending reaches no server here: a sent turn succeeds.
+interface DispatchedTurn {
+  readonly environmentId: string;
+  readonly input: {
+    readonly threadId: string;
+    readonly dispatchMode?: string;
+    readonly message: { readonly text: string };
+  };
+}
+
+const defaultTurnHandler = async (_payload: DispatchedTurn): Promise<unknown> => ({
+  _tag: "Success",
+});
+let turnHandler = defaultTurnHandler;
+const dispatchedTurns: Array<DispatchedTurn> = [];
+
+// Disposable per-test turn interceptor so no mock state outlives the test that created it.
+function interceptTurns(
+  handler: (payload: DispatchedTurn) => Promise<unknown> = defaultTurnHandler,
+) {
+  const previous = turnHandler;
+  dispatchedTurns.length = 0;
+  turnHandler = handler;
+  return {
+    turns: dispatchedTurns,
+    [Symbol.dispose]() {
+      turnHandler = previous;
+      dispatchedTurns.length = 0;
+    },
+  };
+}
+
+// Sending reaches no server here; tests can inspect payloads, hold promises, or inject failures.
 vi.mock("~/state/use-orchestration-command", () => ({
-  useOrchestrationCommand: () => async () => ({ _tag: "Success" }),
+  useOrchestrationCommand: () => async (payload: DispatchedTurn) => {
+    dispatchedTurns.push(payload);
+    return turnHandler(payload);
+  },
 }));
 
 const environmentId = EnvironmentId.make("env-control-plane-form");
@@ -515,10 +551,17 @@ describe("the Control Plane form in a real browser", () => {
     expect(localStorage.getItem(foldedKey)).toBeNull();
   });
 
-  it("says what is ready after each irreversible step goes alone, so the rest can go next", async () => {
-    // Matěj's evening of 2026-12-07: two irreversible steps went one by one, then the rest. The bar
-    // said only "Odesláno" while the other answers stayed filled in and ready to send.
-    const threadId = "thread-buddy-held";
+  it("reviews regular answers, approved message wording, and multiple irreversible steps together, then queues separate verifiable messages on one Confirm", async () => {
+    using _turns = interceptTurns();
+    const threadId = "thread-buddy-batch-unified";
+    const sentKey = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
+    const draftsKey = `lazurio:control-plane-drafts:v1:${environmentId}:${threadId}`;
+    using _cleanup = {
+      [Symbol.dispose]: () => {
+        localStorage.removeItem(sentKey);
+        localStorage.removeItem(draftsKey);
+      },
+    };
     const decision = (id: string) => ({
       id,
       kind: "decision",
@@ -526,14 +569,15 @@ describe("the Control Plane form in a real browser", () => {
       contentDigest: id,
       options: [{ id: "a", label: "Ano" }],
     });
-    const step = (id: string, title: string) => ({
+    const step = (id: string, title: string, category: "delete" | "publish" | "access") => ({
       id,
       kind: "irreversible",
       title,
       contentDigest: `d${id}`,
       action: `${title}: přesná věta kroku.`,
-      category: "delete",
+      category,
     });
+    await page.viewport(390, 844);
     await act(() =>
       receiveControlPlaneSnapshot(environmentId, {
         threadId,
@@ -550,8 +594,22 @@ describe("the Control Plane form in a real browser", () => {
               id: "ceka",
               title: "Čeká na vás",
               items: [
-                step("s1", "Smazat zálohy Chatu"),
-                step("s2", "Smazat staré větve"),
+                step("s1", "Smazat zálohy Chatu", "delete"),
+                step("s2", "Zveřejnit vydání", "publish"),
+                step("s3", "Udělit přístup", "access"),
+                {
+                  id: "m1",
+                  kind: "message",
+                  title: "Zpráva týmu",
+                  contentDigest: "dm1",
+                  to: "Tým Kompas",
+                  toKind: "group",
+                  channel: "email",
+                  subject: "Plán dne",
+                  attachments: [],
+                  text: "Ahoj týme, dnes jdeme podle plánu.",
+                  messageDigest: "mw1",
+                },
                 decision("h1"),
                 decision("h2"),
               ],
@@ -572,33 +630,627 @@ describe("the Control Plane form in a real browser", () => {
     await userEvent.click(screen.getByRole("button", { name: "Ano" }).nth(0));
     await userEvent.click(screen.getByRole("button", { name: "Ano" }).nth(1));
     await expect.element(screen.getByRole("status")).toHaveTextContent("Připraveno: 2 odpovědi");
+    // Approve step 1 with a note, reject step 2, leave step 3 with own text only (never consent),
+    // and approve the message wording.
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(0));
+    await userEvent.click(screen.getByRole("button", { name: "Přidat poznámku" }).nth(0));
+    await userEvent.fill(
+      screen.getByRole("textbox", { name: "Vlastní odpověď nebo poznámka: Smazat zálohy Chatu" }),
+      "Ověřeno v přehledu.",
+    );
+    await userEvent.click(screen.getByRole("radio", { name: "Zamítnout" }).nth(1));
+    await userEvent.click(screen.getByRole("radio", { name: "Jiná odpověď" }).nth(2));
+    await userEvent.fill(
+      screen.getByRole("textbox", { name: "Vaše odpověď: Udělit přístup" }),
+      "Ještě upřesni komu.",
+    );
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit znění" }));
+    await expect
+      .element(screen.getByRole("status"))
+      .toHaveTextContent("Připraveno: 6 odpovědí (2 nevratné kroky, 3 zprávy za sebou)");
+
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    // Opening the review scrolls back to the top so the summary and first irreversible step show.
+    const scroller = screen.container.querySelector<HTMLElement>(
+      "[data-lazurio-control-plane-form]",
+    )!.firstElementChild as HTMLElement;
+    expect(scroller.scrollTop).toBe(0);
+    await expect.element(screen.getByRole("heading", { name: "Co se odešle" })).toBeInViewport();
+    await expect
+      .element(
+        screen.getByText(
+          "Jedním potvrzením se zařadí 3 zprávy za sebou (6 odpovědí, z toho 2 nevratné kroky samostatně).",
+        ),
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        screen.getByRole("region", { name: "Nevratný krok ke schválení: Smazat zálohy Chatu" }),
+      )
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("region", { name: "Nevratný krok k zamítnutí: Zveřejnit vydání" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("region", { name: "Znění ke schválení: Zpráva týmu" }))
+      .toBeVisible();
+    expect(screen.container.textContent).toContain("[s1] · otisk ds1");
+    expect(screen.container.textContent).toContain("Ověřeno v přehledu.");
+    expect(screen.container.textContent).toContain("[s2] · otisk ds2");
+    const pres = [...screen.container.querySelectorAll("[data-lazurio-control-plane-form] pre")];
+    expect(pres).toHaveLength(3);
+
+    // One Confirm queues all 3 separate verifiable messages in order.
+    await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+    await vi.waitFor(() =>
+      expect(screen.getByRole("status").element().textContent?.trim()).toBe(
+        "Odesláno Buddymu (3 zprávy, 6 odpovědí).",
+      ),
+    );
+    expect(dispatchedTurns).toHaveLength(3);
+    expect(dispatchedTurns.every((turn) => turn.input.dispatchMode === "queue")).toBe(true);
+    expect(dispatchedTurns[0]!.input.message.text).toContain(
+      "- [s1] Smazat zálohy Chatu: Schválit nevratný krok (otisk ds1). Krok:\n    Smazat zálohy Chatu: přesná věta kroku.\n  Vlastní text: Ověřeno v přehledu.",
+    );
+    expect(dispatchedTurns[0]!.input.message.text).not.toContain("[s2]");
+    expect(dispatchedTurns[1]!.input.message.text).toContain(
+      "- [s2] Zveřejnit vydání: Zamítnout nevratný krok (otisk ds2).",
+    );
+    expect(dispatchedTurns[1]!.input.message.text).not.toContain("[h1]");
+    expect(dispatchedTurns[2]!.input.message.text).toContain(
+      "- [s3] Udělit přístup: bez volby, jen vlastní text.\n  Vlastní text: Ještě upřesni komu.",
+    );
+    expect(dispatchedTurns[2]!.input.message.text).toContain(
+      "- [m1] Zpráva týmu: Schválit znění (otisk mw1).",
+    );
+    expect(dispatchedTurns[2]!.input.message.text).toContain("- [h1] Rozhodnutí h1: Ano");
+    expect(dispatchedTurns[2]!.input.message.text).toContain("- [h2] Rozhodnutí h2: Ano");
+    expect(screen.container.querySelectorAll("article")).toHaveLength(0);
+    await expect.element(screen.getByText("Vyřízeno (6)")).toBeVisible();
+  });
+
+  it("blocks duplicate dispatches on double-click while a queued turn is pending", async () => {
+    const threadId = "thread-buddy-batch-double-click";
+    const sentKey = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
+    const draftsKey = `lazurio:control-plane-drafts:v1:${environmentId}:${threadId}`;
+    using _cleanup = {
+      [Symbol.dispose]: () => {
+        localStorage.removeItem(sentKey);
+        localStorage.removeItem(draftsKey);
+      },
+    };
+    const pending: Array<() => void> = [];
+    using _turns = interceptTurns(
+      () =>
+        new Promise((resolve) => {
+          pending.push(() => resolve({ _tag: "Success" }));
+        }),
+    );
+    await page.viewport(390, 844);
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-00000014-0000-4000-8000-000000000014-form",
+        title: "Control Plane",
+        revision: "rev-dc",
+        lang: "cs",
+        form: {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "rev-dc",
+          sections: [
+            {
+              id: "ceka",
+              title: "Čeká na vás",
+              items: [
+                {
+                  id: "s1",
+                  kind: "irreversible",
+                  title: "Smazat cache",
+                  contentDigest: "ds1",
+                  action: "Smaže starou cache.",
+                  category: "delete",
+                },
+                {
+                  id: "d1",
+                  kind: "decision",
+                  title: "Pokračovat?",
+                  contentDigest: "dd1",
+                  options: [{ id: "a", label: "Ano" }],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await using screen = await render(
+      <div style={{ height: 844, width: "100%" }}>
+        <LazurioControlPlaneForm
+          threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+        />
+      </div>,
+      { router: false },
+    );
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ano" }));
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    const confirm = screen.getByRole("button", { name: "Potvrdit" }).element() as HTMLButtonElement;
+    // Fire two clicks synchronously in the same tick before React disables the button.
+    await act(() => {
+      confirm.click();
+      confirm.click();
+    });
+    expect(dispatchedTurns).toHaveLength(1);
+    await expect.element(screen.getByRole("status")).toHaveTextContent("Odesílám zprávy (1/2)…");
+    await expect.element(screen.getByRole("button", { name: "Potvrdit" })).toBeDisabled();
+
+    await act(async () => {
+      pending.shift()?.();
+    });
+    await vi.waitFor(() => expect(dispatchedTurns).toHaveLength(2));
+    await act(async () => {
+      pending.shift()?.();
+    });
+    await vi.waitFor(() =>
+      expect(screen.getByRole("status").element().textContent?.trim()).toBe(
+        "Odesláno Buddymu (2 zprávy, 2 odpovědi).",
+      ),
+    );
+    expect(dispatchedTurns).toHaveLength(2);
+  });
+
+  it("handles queue refusal after partial delivery, preserves unsent drafts, and retries without duplicating delivered messages", async () => {
+    const threadId = "thread-buddy-batch-partial-queue";
+    const sentKey = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
+    const draftsKey = `lazurio:control-plane-drafts:v1:${environmentId}:${threadId}`;
+    using _cleanup = {
+      [Symbol.dispose]: () => {
+        localStorage.removeItem(sentKey);
+        localStorage.removeItem(draftsKey);
+      },
+    };
+    let attempt = 0;
+    using _turns = interceptTurns(async () => {
+      attempt += 1;
+      if (attempt === 2)
+        return AsyncResult.failure(
+          Cause.fail(new Error("providerInstanceId does not support app-owned queued turns")),
+        );
+      return { _tag: "Success" };
+    });
+    await page.viewport(390, 844);
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-00000015-0000-4000-8000-000000000015-form",
+        title: "Control Plane",
+        revision: "rev-pq",
+        lang: "cs",
+        form: {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "rev-pq",
+          sections: [
+            {
+              id: "ceka",
+              title: "Čeká na vás",
+              items: [
+                {
+                  id: "s1",
+                  kind: "irreversible",
+                  title: "Krok 1",
+                  contentDigest: "ds1",
+                  action: "První nevratný krok.",
+                  category: "delete",
+                },
+                {
+                  id: "s2",
+                  kind: "irreversible",
+                  title: "Krok 2",
+                  contentDigest: "ds2",
+                  action: "Druhý nevratný krok.",
+                  category: "publish",
+                },
+                {
+                  id: "h1",
+                  kind: "decision",
+                  title: "Rozhodnutí 1",
+                  contentDigest: "dh1",
+                  options: [{ id: "a", label: "Ano" }],
+                },
+                {
+                  id: "h2",
+                  kind: "decision",
+                  title: "Rozhodnutí 2",
+                  contentDigest: "dh2",
+                  options: [{ id: "a", label: "Ano" }],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await using screen = await render(
+      <div style={{ height: 844, width: "100%" }}>
+        <LazurioControlPlaneForm
+          threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+        />
+      </div>,
+      { router: false },
+    );
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(0));
+    await userEvent.click(screen.getByRole("radio", { name: "Zamítnout" }).nth(1));
+    await userEvent.click(screen.getByRole("button", { name: "Ano" }).nth(0));
+    await userEvent.click(screen.getByRole("button", { name: "Ano" }).nth(1));
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent(
+        "Odesláno 1/3 zpráv (1 odpověď). Fronta odmítla další zprávu: zbývají 3 odpovědi (2 zprávy), zůstaly vyplněné. Až se fronta uvolní, potvrďte zbytek znovu.",
+      );
+    // Only the 2 remaining messages stay in the review; message 1 is already settled.
+    const remainingPres = [
+      ...screen.container.querySelectorAll("[data-lazurio-control-plane-form] pre"),
+    ];
+    expect(remainingPres).toHaveLength(2);
+    expect(remainingPres.map((el) => el.textContent).join("\n")).not.toContain("[s1]");
+    expect(remainingPres[0]!.textContent).toContain("[s2]");
+    expect(remainingPres[1]!.textContent).toContain("[h1]");
+
+    // Retry sends only messages 2 and 3 — never duplicating message 1.
+    await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+    await vi.waitFor(() =>
+      expect(screen.getByRole("status").element().textContent?.trim()).toBe(
+        "Odesláno Buddymu (2 zprávy, 3 odpovědi).",
+      ),
+    );
+    // Total calls: 1 (s1 ok) + 1 (s2 failed) + 1 (s2 retry ok) + 1 (h1+h2 ok) = 4 calls, 3 distinct.
+    expect(dispatchedTurns).toHaveLength(4);
+    expect(dispatchedTurns.filter((turn) => turn.input.message.text.includes("[s1]"))).toHaveLength(
+      1,
+    );
+    expect(dispatchedTurns[2]!.input.message.text).toContain("[s2]");
+    expect(dispatchedTurns[3]!.input.message.text).toContain("[h1]");
+    expect(screen.container.querySelectorAll("article")).toHaveLength(0);
+    await expect.element(screen.getByText("Vyřízeno (4)")).toBeVisible();
+  });
+
+  it("survives closing and reopening the panel both mid-send and after partial failure", async () => {
+    const threadId = "thread-buddy-batch-remount";
+    const sentKey = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
+    const draftsKey = `lazurio:control-plane-drafts:v1:${environmentId}:${threadId}`;
+    using _cleanup = {
+      [Symbol.dispose]: () => {
+        localStorage.removeItem(sentKey);
+        localStorage.removeItem(draftsKey);
+      },
+    };
+    let resolveFirst!: (value: unknown) => void;
+    let call = 0;
+    using _turns = interceptTurns(() => {
+      call += 1;
+      if (call === 1)
+        return new Promise((resolve) => {
+          resolveFirst = resolve;
+        });
+      if (call === 2) return Promise.resolve({ _tag: "Failure" });
+      return Promise.resolve({ _tag: "Success" });
+    });
+    await page.viewport(390, 844);
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-00000016-0000-4000-8000-000000000016-form",
+        title: "Control Plane",
+        revision: "rev-rm",
+        lang: "cs",
+        form: {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "rev-rm",
+          sections: [
+            {
+              id: "ceka",
+              title: "Čeká na vás",
+              items: [
+                {
+                  id: "s1",
+                  kind: "irreversible",
+                  title: "Krok 1",
+                  contentDigest: "ds1",
+                  action: "První krok.",
+                  category: "delete",
+                },
+                {
+                  id: "s2",
+                  kind: "irreversible",
+                  title: "Krok 2",
+                  contentDigest: "ds2",
+                  action: "Druhý krok.",
+                  category: "server",
+                },
+                {
+                  id: "h1",
+                  kind: "decision",
+                  title: "Rozhodnutí 1",
+                  contentDigest: "dh1",
+                  options: [{ id: "a", label: "Ano" }],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    const mount = () =>
+      render(
+        <div style={{ height: 844, width: "100%" }}>
+          <LazurioControlPlaneForm
+            threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+          />
+        </div>,
+        { router: false },
+      );
+
+    // Start the batch, then close (unmount) the panel while message 1 is in flight.
+    {
+      await using firstMount = await mount();
+      await userEvent.click(firstMount.getByRole("radio", { name: "Schválit" }).nth(0));
+      await userEvent.click(firstMount.getByRole("radio", { name: "Schválit" }).nth(1));
+      await userEvent.click(firstMount.getByRole("button", { name: "Ano" }));
+      await userEvent.click(firstMount.getByRole("button", { name: "Co se odešle" }));
+      await userEvent.click(firstMount.getByRole("button", { name: "Potvrdit" }));
+      expect(dispatchedTurns).toHaveLength(1);
+    }
+
+    // Reopen mid-send: lock and progress are preserved, and sending finishes with failure on #2.
+    {
+      await using midSendMount = await mount();
+      await expect
+        .element(midSendMount.getByRole("status"))
+        .toHaveTextContent("Odesílám zprávy (1/3)…");
+      await expect
+        .element(midSendMount.getByRole("button", { name: "Co se odešle" }))
+        .toBeDisabled();
+      await act(async () => {
+        resolveFirst({ _tag: "Success" });
+      });
+      await vi.waitFor(() =>
+        expect(midSendMount.getByRole("alert").element().textContent).toContain(
+          "Odesláno 1/3 zpráv (1 odpověď). Další zprávu se nepovedlo odeslat: zbývají 2 odpovědi (2 zprávy)",
+        ),
+      );
+    }
+
+    // Close and reopen again after partial failure: s1 is settled, s2 & h1 drafts stay filled,
+    // alert persists, and confirming sends only the remaining 2 messages.
+    await using afterFailureMount = await mount();
+    await expect
+      .element(afterFailureMount.getByRole("alert"))
+      .toHaveTextContent(
+        "Odesláno 1/3 zpráv (1 odpověď). Další zprávu se nepovedlo odeslat: zbývají 2 odpovědi (2 zprávy), zůstaly vyplněné. Zkuste potvrdit zbytek znovu.",
+      );
+    await expect.element(afterFailureMount.getByText("Vyřízeno (1)")).toBeVisible();
+    expect(afterFailureMount.container.querySelectorAll("article")).toHaveLength(2);
+    await userEvent.click(afterFailureMount.getByRole("button", { name: "Co se odešle" }));
+    await userEvent.click(afterFailureMount.getByRole("button", { name: "Potvrdit" }));
+    await vi.waitFor(() =>
+      expect(afterFailureMount.getByRole("status").element().textContent?.trim()).toBe(
+        "Odesláno Buddymu (2 zprávy, 2 odpovědi).",
+      ),
+    );
+    expect(dispatchedTurns.filter((turn) => turn.input.message.text.includes("[s1]"))).toHaveLength(
+      1,
+    );
+    await expect.element(afterFailureMount.getByText("Vyřízeno (3)")).toBeVisible();
+  });
+
+  it("stops mid-send on a revision change and never transfers consent to changed content", async () => {
+    const threadId = "thread-buddy-batch-rev-drift";
+    const sentKey = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
+    const draftsKey = `lazurio:control-plane-drafts:v1:${environmentId}:${threadId}`;
+    using _cleanup = {
+      [Symbol.dispose]: () => {
+        localStorage.removeItem(sentKey);
+        localStorage.removeItem(draftsKey);
+      },
+    };
+    const publish = (revision: string, s2Digest: string, s2Action: string) =>
+      act(() =>
+        receiveControlPlaneSnapshot(environmentId, {
+          threadId,
+          attachmentId: `buddy-00000017-0000-4000-8000-000000000017-${revision}-form`,
+          title: "Control Plane",
+          revision,
+          lang: "cs",
+          form: {
+            schema: 1,
+            title: "Ranní přehled",
+            revision,
+            sections: [
+              {
+                id: "ceka",
+                title: "Čeká na vás",
+                items: [
+                  {
+                    id: "s1",
+                    kind: "irreversible",
+                    title: "Krok 1",
+                    contentDigest: "ds1",
+                    action: "První nevratný krok.",
+                    category: "delete",
+                  },
+                  {
+                    id: "s2",
+                    kind: "irreversible",
+                    title: "Krok 2",
+                    contentDigest: s2Digest,
+                    action: s2Action,
+                    category: "payment",
+                  },
+                  {
+                    id: "h1",
+                    kind: "decision",
+                    title: "Rozhodnutí 1",
+                    contentDigest: "dh1",
+                    options: [{ id: "a", label: "Ano" }],
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+
+    // After message 1 succeeds, Buddy publishes rev-2 changing s2's contentDigest.
+    using _turns = interceptTurns(async () => {
+      if (dispatchedTurns.length === 1) {
+        await publish("rev-2", "ds2-updated", "Upravená částka platby.");
+      }
+      return { _tag: "Success" };
+    });
+    await page.viewport(390, 844);
+    await publish("rev-1", "ds2-original", "Původní částka platby.");
+    await using screen = await render(
+      <div style={{ height: 844, width: "100%" }}>
+        <LazurioControlPlaneForm
+          threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+        />
+      </div>,
+      { router: false },
+    );
     await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(0));
     await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(1));
+    await userEvent.click(screen.getByRole("button", { name: "Ano" }));
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+
     await expect
-      .element(screen.getByRole("status"))
-      .toHaveTextContent("Připraveno: nevratný krok a 3 odpovědi, odešlou se zvlášť");
-    const sendOnce = async () => {
-      await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
-      await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
-    };
-    await sendOnce();
-    // The first step went; the bar says it, and what is ready for the next send.
-    await expect
-      .element(screen.getByRole("status"))
+      .element(screen.getByRole("alert"))
       .toHaveTextContent(
-        "Odesláno Buddymu. Připraveno: nevratný krok a 2 odpovědi, odešlou se zvlášť",
+        "Odesláno 1/3 zpráv (1 odpověď). Control Plane se mezitím změnil: zbývá 1 odpověď (1 zpráva), nic dalšího se neodeslalo. Zkontrolujte nový přehled a potvrďte znovu.",
       );
-    await sendOnce();
+    // Only s1 was sent; s2 was never sent because rev-2 arrived and changed its digest.
+    expect(dispatchedTurns).toHaveLength(1);
+    expect(dispatchedTurns[0]!.input.message.text).toContain("[s1]");
+    const pres = [...screen.container.querySelectorAll("[data-lazurio-control-plane-form] pre")];
+    expect(pres).toHaveLength(1);
+    expect(pres[0]!.textContent).toContain("revize rev-2, rev-2");
+    expect(pres[0]!.textContent).toContain("[h1]");
+    expect(pres[0]!.textContent).not.toContain("[s2]");
+
+    // Back to form: s2 is open with NO pre-selected approval (consent never transferred).
+    await userEvent.click(screen.getByRole("button", { name: "Zpět" }));
+    await expect.element(screen.getByText("Upravená částka platby.")).toBeVisible();
     await expect
-      .element(screen.getByRole("status"))
-      .toHaveTextContent("Odesláno Buddymu. Připraveno: 2 odpovědi");
-    // The answers left are still chosen and go with one more send, without touching them again.
-    await sendOnce();
-    await vi.waitFor(() =>
-      expect(screen.getByRole("status").element().textContent?.trim()).toBe("Odesláno Buddymu."),
-    );
-    expect(screen.container.querySelectorAll("article")).toHaveLength(0);
+      .element(screen.getByRole("radio", { name: "Schválit" }))
+      .toHaveAttribute("aria-checked", "false");
   });
+
+  it.each([
+    [390, 844, "cs"],
+    [1280, 800, "en"],
+  ] as const)(
+    "keeps a multi-message review with worst-case data inside %i px (%s) with the bar on screen",
+    async (width, height, lang) => {
+      const threadId = `thread-buddy-batch-worst-${width}-${lang}`;
+      const sentKey = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
+      const draftsKey = `lazurio:control-plane-drafts:v1:${environmentId}:${threadId}`;
+      using _cleanup = {
+        [Symbol.dispose]: () => {
+          localStorage.removeItem(sentKey);
+          localStorage.removeItem(draftsKey);
+        },
+      };
+      await page.viewport(width, height);
+      await act(() =>
+        receiveControlPlaneSnapshot(environmentId, {
+          threadId,
+          attachmentId: `buddy-00000018-0000-4000-8000-000000000018-${width}-${lang}-form`,
+          title: "Control Plane",
+          revision: "rev-w",
+          lang,
+          form: {
+            schema: 1,
+            title: `Přehled ${long.repeat(2)}`,
+            revision: "rev-w",
+            sections: [
+              {
+                id: "ceka",
+                title: "Čeká na vás",
+                items: [
+                  {
+                    id: "s1",
+                    kind: "irreversible",
+                    title: `Smazání ${long}${unbroken}`,
+                    contentDigest: "d".repeat(64),
+                    action: `Smaže archiv ${long.repeat(6)} ${unbroken}`,
+                    category: "delete",
+                    expiresAt: "2099-01-01T12:00:00Z",
+                  },
+                  {
+                    id: "s2",
+                    kind: "irreversible",
+                    title: `Zveřejnění ${long}${unbroken}`,
+                    contentDigest: "e".repeat(64),
+                    action: `Zveřejní dokument ${long.repeat(6)}`,
+                    category: "publish",
+                  },
+                  {
+                    id: "m1",
+                    kind: "message",
+                    title: `Zpráva ${long}`,
+                    contentDigest: "dm1",
+                    to: `Skupina ${unbroken}`,
+                    toKind: "group",
+                    channel: "email",
+                    subject: long.repeat(3),
+                    attachments: [`${unbroken}.pdf`],
+                    text: `${"Dlouhý text zprávy. ".repeat(420)}Konec.`,
+                    messageDigest: "f".repeat(64),
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+      await using screen = await render(
+        <div style={{ height, width: "100%" }}>
+          <LazurioControlPlaneForm
+            threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+          />
+        </div>,
+        { router: false },
+      );
+      const approveLabel = lang === "cs" ? "Schválit" : "Approve";
+      const rejectLabel = lang === "cs" ? "Zamítnout" : "Reject";
+      const approveWordingLabel = lang === "cs" ? "Schválit znění" : "Approve the wording";
+      const reviewLabel = lang === "cs" ? "Co se odešle" : "What will be sent";
+      await userEvent.click(screen.getByRole("radio", { name: approveLabel, exact: true }).nth(0));
+      await userEvent.click(screen.getByRole("radio", { name: rejectLabel, exact: true }).nth(1));
+      await userEvent.click(screen.getByRole("radio", { name: approveWordingLabel, exact: true }));
+      await userEvent.click(screen.getByRole("button", { name: reviewLabel }));
+
+      const form = document.querySelector<HTMLElement>("[data-lazurio-control-plane-form]")!;
+      expect(form.scrollWidth).toBeLessThanOrEqual(form.clientWidth);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+      const bar = document.querySelector<HTMLElement>("[data-lazurio-control-plane-bar]")!;
+      expect(bar.getBoundingClientRect().bottom).toBeLessThanOrEqual(height);
+      expect(
+        screen.container.querySelectorAll("[data-lazurio-control-plane-form] pre"),
+      ).toHaveLength(3);
+      expect(screen.container.textContent).toContain(
+        lang === "cs"
+          ? "Jedním potvrzením se zařadí 3 zprávy za sebou (3 odpovědi, z toho 2 nevratné kroky samostatně)."
+          : "One confirmation queues 3 messages in order (3 answers, including 2 irreversible steps separately).",
+      );
+    },
+  );
 
   it("forgets an answer once its item changed, also when the old content comes back", async () => {
     const threadId = "thread-buddy-settled-change";
