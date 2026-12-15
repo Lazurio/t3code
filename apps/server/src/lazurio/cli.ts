@@ -26,6 +26,7 @@ import * as Schema from "effect/Schema";
 import { Argument, CliError, Command, Flag, GlobalFlag } from "effect/cli";
 import { FetchHttpClient, HttpBody, HttpClient } from "effect/http";
 
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import { requiredScopeForRpcMethod } from "../auth/RpcAuthorization.ts";
 import { DurationFromString, projectLocationFlags, resolveCliAuthConfig } from "../cli/config.ts";
@@ -49,6 +50,7 @@ import {
   isValidNativeLeaseId,
   nativeLeaseSessionTtlSecondsFromDuration,
   parseStrictUtcIsoTimestampMs,
+  parseNativeLeaseV1TimestampMs,
 } from "./nativeLease.ts";
 import {
   PROVIDER_REFRESH_ROUTE,
@@ -236,7 +238,12 @@ const OPERATOR_PAIRING_SCOPES = AuthStandardClientScopes.filter(
   (scope) => scope !== AuthRelayWriteScope,
 );
 
+const nativeLeaseAuthorization = Flag.Boolean("native-lease-authorization-v1").pipe(
+  Flag.withDefault(false),
+);
+
 const pairingCommand = Command.make("pairing", {
+  nativeLeaseAuthorization,
   ...projectLocationFlags,
   ttl: Flag.String("ttl").pipe(
     Flag.withSchema(DurationFromString),
@@ -278,6 +285,14 @@ const pairingCommand = Command.make("pairing", {
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {
+      if (
+        flags.nativeLeaseAuthorization &&
+        (Option.isNone(flags.leaseId) || Option.isNone(flags.sessionExpiresAt))
+      ) {
+        return yield* new CliError.UserError({
+          cause: "Native authorization requires --lease-id and --session-expires-at.",
+        });
+      }
       if (Option.isSome(flags.sessionTtl) && Option.isSome(flags.sessionExpiresAt)) {
         return yield* new CliError.UserError({
           cause: "--session-ttl and --session-expires-at are mutually exclusive.",
@@ -312,11 +327,14 @@ const pairingCommand = Command.make("pairing", {
           }
           subject = formatNativeLeasePairingSubject(flags.leaseId.value, sessionTtlSeconds);
         } else if (Option.isSome(flags.sessionExpiresAt)) {
-          const sessionExpiresAtMs = parseStrictUtcIsoTimestampMs(flags.sessionExpiresAt.value);
+          const sessionExpiresAtMs = flags.nativeLeaseAuthorization
+            ? parseNativeLeaseV1TimestampMs(flags.sessionExpiresAt.value)
+            : parseStrictUtcIsoTimestampMs(flags.sessionExpiresAt.value);
           if (sessionExpiresAtMs === null) {
             return yield* new CliError.UserError({
-              cause:
-                "--session-expires-at must be a valid UTC ISO-8601/RFC3339 timestamp ending in Z or +00:00.",
+              cause: flags.nativeLeaseAuthorization
+                ? "--session-expires-at requires UTC with Z and either whole seconds or exactly three fractional digits."
+                : "--session-expires-at must be a valid UTC ISO-8601/RFC3339 timestamp ending in Z or +00:00.",
             });
           }
           const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
@@ -351,6 +369,7 @@ const pairingCommand = Command.make("pairing", {
         const auth = yield* EnvironmentAuth.EnvironmentAuth;
         return yield* auth.createPairingLink({
           scopes: OPERATOR_PAIRING_SCOPES,
+          nativeLeaseAuthorization: flags.nativeLeaseAuthorization,
           subject,
           ...(Option.isSome(flags.ttl) ? { ttl: flags.ttl.value } : {}),
           ...(Option.isSome(flags.label) ? { label: flags.label.value } : {}),
@@ -369,6 +388,7 @@ const pairingCommand = Command.make("pairing", {
 );
 
 const leaseExtendCommand = Command.make("lease-extend", {
+  nativeLeaseAuthorization,
   ...projectLocationFlags,
   leaseId: Flag.String("lease-id").pipe(
     Flag.withDescription(
@@ -395,11 +415,14 @@ const leaseExtendCommand = Command.make("lease-extend", {
           cause: "--lease-id must be 16 to 128 characters matching [A-Za-z0-9_-].",
         });
       }
-      const expiresAtMs = parseStrictUtcIsoTimestampMs(flags.expiresAt);
+      const expiresAtMs = flags.nativeLeaseAuthorization
+        ? parseNativeLeaseV1TimestampMs(flags.expiresAt)
+        : parseStrictUtcIsoTimestampMs(flags.expiresAt);
       if (expiresAtMs === null) {
         return yield* new CliError.UserError({
-          cause:
-            "--expires-at must be a valid UTC ISO-8601/RFC3339 timestamp ending in Z or +00:00.",
+          cause: flags.nativeLeaseAuthorization
+            ? "--expires-at requires UTC with Z and either whole seconds or exactly three fractional digits."
+            : "--expires-at must be a valid UTC ISO-8601/RFC3339 timestamp ending in Z or +00:00.",
         });
       }
       const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
@@ -422,7 +445,17 @@ const leaseExtendCommand = Command.make("lease-extend", {
 
       const logLevel = yield* GlobalFlag.LogLevel;
       const config = yield* resolveCliAuthConfig(flags, logLevel, { quietLogs: true });
+      const installation = flags.nativeLeaseAuthorization
+        ? yield* Effect.gen(function* () {
+            return yield* (yield* ServerEnvironment.ServerEnvironmentIdentity).getEnvironmentId;
+          }).pipe(
+            Effect.provide(
+              ServerEnvironment.layerIdentity.pipe(Layer.provide(ServerConfig.layer(config))),
+            ),
+          )
+        : undefined;
       const result = yield* extendNativeLeaseSessions({
+        ...(installation ? { installation } : {}),
         leaseId: flags.leaseId,
         expiresAt: targetExpiresAt.value,
       }).pipe(
@@ -476,6 +509,7 @@ const capabilitiesCommand = Command.make("capabilities").pipe(
         actingSender: true,
         nativeLeaseBinding: true,
         nativeLeaseExtend: true,
+        nativeLeaseAuthorization: true,
       }),
     ),
   ),

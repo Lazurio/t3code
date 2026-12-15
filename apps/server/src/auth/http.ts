@@ -427,21 +427,36 @@ export const layer = HttpApiBuilder.group(
                 proof.consume,
               );
             }
-            return yield* serverAuth.exchangeBootstrapCredentialForAccessToken(
-              args.payload.subject_token,
-              requestedScopes,
-              deriveAuthClientMetadata({
-                request,
-                presented: {
-                  ...(args.payload.client_label ? { label: args.payload.client_label } : {}),
-                  ...(args.payload.client_device_type
-                    ? { deviceType: args.payload.client_device_type }
-                    : {}),
-                  ...(args.payload.client_os ? { os: args.payload.client_os } : {}),
-                },
-              }),
-              proof ? { proofKeyThumbprint: proof.thumbprint } : undefined,
-            );
+            const { nativeConfirmation, ...token } =
+              yield* serverAuth.exchangeBootstrapCredentialForAccessToken(
+                args.payload.subject_token,
+                requestedScopes,
+                deriveAuthClientMetadata({
+                  request,
+                  presented: {
+                    ...(args.payload.client_label ? { label: args.payload.client_label } : {}),
+                    ...(args.payload.client_device_type
+                      ? { deviceType: args.payload.client_device_type }
+                      : {}),
+                    ...(args.payload.client_os ? { os: args.payload.client_os } : {}),
+                  },
+                }),
+                proof ? { proofKeyThumbprint: proof.thumbprint } : undefined,
+              );
+            if (nativeConfirmation && proof) {
+              yield* HttpEffect.appendPreResponseHandler((_request, response) =>
+                Effect.succeed(
+                  response.status === 200
+                    ? HttpServerResponse.setHeader(
+                        response,
+                        "X-Lazurio-Native-Chat-Confirmation",
+                        nativeConfirmation,
+                      )
+                    : response,
+                ),
+              );
+            }
+            return token;
           },
           traceRelayRequest,
           Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>

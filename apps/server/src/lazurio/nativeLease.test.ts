@@ -9,6 +9,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+
 import * as Stream from "effect/Stream";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -35,6 +36,15 @@ import {
   NATIVE_LEASE_MIN_SESSION_TTL_SECONDS,
   NATIVE_LEASE_SUBJECT_PREFIX,
   commitNativeLease,
+  NativeLeaseReader,
+  verifiedNativeRead,
+  initializeNativeLeases,
+  storeNativeLease,
+  takeNativeLease,
+  nativePredecessor,
+  decodeNativeLease,
+  nativeConfirmation,
+  nativeHash,
   publishAfterCommit,
   extendNativeLeaseSessions,
   formatNativeLeasePairingSubject,
@@ -1119,4 +1129,655 @@ it.live(
         yield* fs.remove(tempDir, { recursive: true, force: true }).pipe(Effect.ignore);
       }
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+const nativeAuthLayer = layerEnvironmentAuth().pipe(
+  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+);
+const isoOf = (ms: number) => DateTime.formatIso(Option.getOrThrow(DateTime.make(ms)));
+const fixture = {
+  active: true,
+  leaseId: VALID_LEASE_ID,
+  username: null,
+  pairingAttemptHash: nativeHash("AAECAwQFBgcICQoLDA0ODw"),
+  proofKeyThumbprint: nativeHash("fixture-key"),
+  hosting: "environment-demo",
+  origin: "https://t3code.demo.test.lazurio.io",
+  subject: "11111111-1111-4111-8111-111111111111",
+  organization: "22222222-2222-4222-8222-222222222222",
+  grant: "assignee",
+  authorization_duration_continuity: "proven",
+  authorization_duration: "v1:" + nativeHash("fixture-duration"),
+  state: "minting",
+  expiresAt: isoOf(1800000240000),
+  sessionExpiresAt: isoOf(1800028800000),
+} as const;
+
+describe("native authorization confirmation", () => {
+  it("checks both helper timestamps before conversion to milliseconds", () => {
+    const decode = (patch: Record<string, string>) =>
+      decodeNativeLease({ ...fixture, ...patch }, VALID_LEASE_ID, "minting");
+    for (const field of ["expiresAt", "sessionExpiresAt"] as const) {
+      const prefix = fixture[field].slice(0, -5);
+      const ms = field === "expiresAt" ? "limit" : "end";
+      expect(decode({ [field]: prefix + "Z" })[ms]).toBe(Date.parse(fixture[field]));
+      expect(decode({ [field]: prefix + ".001Z" })[ms]).toBe(Date.parse(fixture[field]) + 1);
+      for (const suffix of [".0Z", ".00Z", ".0009Z", ".000000001Z", "+00:00", ".000+00:00"]) {
+        expect(() => decode({ [field]: prefix + suffix })).toThrow();
+        expect(parseStrictUtcIsoTimestampMs(prefix + suffix)).toBe(Date.parse(fixture[field]));
+      }
+    }
+    expect(() =>
+      decode({ expiresAt: fixture.sessionExpiresAt, sessionExpiresAt: fixture.expiresAt }),
+    ).toThrow();
+  });
+
+  it("binds the installation and preserves both explicit nulls", () => {
+    const digest = (record: unknown) =>
+      nativeConfirmation(
+        decodeNativeLease(record, VALID_LEASE_ID, "minting"),
+        "33333333-3333-4333-8333-333333333333",
+        1800000060000,
+        "ABCD2345EFGH",
+        "fixture-token",
+        230,
+      );
+    expect(digest(fixture)).toBe("v2.RxJhLAeW6xERHlJhr9v1K6sj15w8lR0_zahdogjndCE");
+    const personal = {
+      ...fixture,
+      organization: null,
+      authorization_duration: null,
+      authorization_duration_continuity: "unverified_legacy_personal",
+    };
+    expect(digest(personal)).toBe("v2.4YUKdnwqfcwn4nbTCoLKkpkZHAF0rj78Go8rfPhiQ7c");
+    for (const field of Object.keys(personal)) {
+      expect(() =>
+        digest(Object.fromEntries(Object.entries(personal).filter(([k]) => k !== field))),
+      ).toThrow();
+    }
+    for (const change of [
+      { extra: 1 },
+      { state: "active" },
+      { leaseId: OTHER_LEASE_ID },
+      { active: false },
+      { origin: "https://example.test/path" },
+      { authorization_duration: null },
+      { authorization_duration: "v1:" + "B".repeat(43) },
+      { authorization_duration_continuity: "unknown" },
+      { sessionExpiresAt: "invalid" },
+      { grant: "unknown" },
+    ]) {
+      expect(() => digest({ ...fixture, ...change })).toThrow();
+    }
+  });
+});
+
+it.live(
+  "cannot adopt a session left on the writer by a failed COMMIT and recovers on restart",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-native-commit-" });
+      const file = (yield* Path.Path).join(dir, "test.sqlite");
+      const layer = EnvironmentAuth.layer.pipe(
+        Layer.provide(ManagedPolicy.layerTest()),
+        Layer.provideMerge(SqlitePersistence.layerFromPath(file)),
+        Layer.provideMerge(ServerSecretStore.layer),
+        Layer.provideMerge(ServerEnvironment.layerIdentity),
+        Layer.provide(
+          layerServerConfig({ environmentIdPath: (yield* Path.Path).join(dir, "identity") }),
+        ),
+      );
+      const now = (yield* DateTime.now).epochMilliseconds;
+      const limit = now + 120_000;
+      const reader = async (_id: string, active: boolean) => ({
+        ...fixture,
+        state: active ? "active" : "minting",
+        expiresAt: isoOf(limit),
+        sessionExpiresAt: isoOf(now + 600_000),
+      });
+      const exchange = (auth: EnvironmentAuth.EnvironmentAuth["Service"], code: string) =>
+        auth.exchangeBootstrapCredentialForAccessToken(code, undefined, requestMetadata, {
+          proofKeyThumbprint: fixture.proofKeyThumbprint,
+        });
+      const link = yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const auth = yield* EnvironmentAuth.EnvironmentAuth;
+        const store = yield* PairingGrantStore.PairingGrantStore;
+        const sessions = yield* SessionStore.SessionStore;
+        const code = yield* auth.createPairingLink({
+          subject: formatNativeLeasePairingSubject(VALID_LEASE_ID, { sessionExpiresAtMs: limit }),
+          nativeLeaseAuthorization: true,
+        });
+        yield* sql`CREATE TABLE synthetic_failure (missing TEXT REFERENCES auth_sessions(session_id) DEFERRABLE INITIALLY DEFERRED)`;
+        yield* sql`CREATE TEMP TRIGGER fail_commit AFTER INSERT ON auth_sessions BEGIN
+          INSERT INTO synthetic_failure VALUES ('not-a-session');
+        END`;
+        const spent = yield* Stream.runHead(store.streamChanges).pipe(
+          Effect.forkScoped({ startImmediately: true }),
+        );
+        const created = yield* Stream.runHead(sessions.streamChanges).pipe(
+          Effect.forkScoped({ startImmediately: true }),
+        );
+        expect((yield* Effect.exit(exchange(auth, code.credential)))._tag).toBe("Failure");
+        expect(yield* sql`SELECT session_id FROM auth_sessions`).toHaveLength(1);
+        expect(
+          yield* sql`SELECT session_id FROM lazurio_native_leases WHERE session_id IS NOT NULL`,
+        ).toHaveLength(1);
+        expect((yield* Effect.exit(exchange(auth, code.credential)))._tag).toBe("Failure");
+        expect(
+          (yield* Effect.exit(
+            extendNativeLeaseSessions({
+              leaseId: VALID_LEASE_ID,
+              installation: yield* (yield* ServerEnvironment.ServerEnvironmentIdentity)
+                .getEnvironmentId,
+              expiresAt: Option.getOrThrow(DateTime.make(limit)),
+            }),
+          ))._tag,
+        ).toBe("Failure");
+        expect(spent.pollUnsafe()).toBeUndefined();
+        expect(created.pollUnsafe()).toBeUndefined();
+        return code;
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(layer),
+        Effect.provideService(NativeLeaseReader, reader),
+      );
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const auth = yield* EnvironmentAuth.EnvironmentAuth;
+        expect(yield* sql`SELECT session_id FROM auth_sessions`).toHaveLength(0);
+        expect(yield* sql`SELECT session_id FROM lazurio_native_leases`).toEqual([
+          { session_id: null },
+        ]);
+        expect((yield* exchange(auth, link.credential)).nativeConfirmation).toMatch(/^v2\./);
+      }).pipe(Effect.provide(layer), Effect.provideService(NativeLeaseReader, reader));
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.live("rejects a late writer independently of the helper and keeps the selected successor", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* initializeNativeLeases(sql);
+    const session = yield* SessionStore.SessionStore;
+    const store = yield* PairingGrantStore.PairingGrantStore;
+    const register = Effect.fn("test.register")(function* (id: string) {
+      const now = (yield* DateTime.now).epochMilliseconds;
+      const lease = decodeNativeLease(
+        {
+          ...fixture,
+          expiresAt: isoOf(now + 240000),
+          sessionExpiresAt: isoOf(now + 300000),
+          leaseId: id,
+          pairingAttemptHash: nativeHash(id),
+        },
+        id,
+        "minting",
+      );
+      const subject = formatNativeLeasePairingSubject(id, { sessionExpiresAtMs: lease.limit });
+      const grant = yield* store.issueOneTimeToken({
+        subject,
+        proofKeyThumbprint: lease.proofKeyThumbprint,
+      });
+      yield* storeNativeLease(
+        sql,
+        lease,
+        "installation",
+        grant.id,
+        grant.expiresAt.epochMilliseconds,
+      );
+      return { ...lease, pairingId: grant.id };
+    });
+    const p1 = yield* commitNativeLease(sql, register(VALID_LEASE_ID));
+    const p2 = yield* commitNativeLease(sql, register(OTHER_LEASE_ID));
+    const replace = Effect.fn("test.replace")(function* (lease: typeof p1) {
+      const issued = yield* session.issue({
+        method: "dpop-access-token",
+        subject: formatNativeLeasePairingSubject(lease.leaseId),
+        proofKeyThumbprint: lease.proofKeyThumbprint,
+      });
+      yield* takeNativeLease(sql, lease, "installation", issued.sessionId, null, lease.pairingId);
+      return issued.sessionId;
+    });
+    const winner = yield* commitNativeLease(sql, replace(p2));
+    expect(yield* Effect.isFailure(commitNativeLease(sql, replace(p1)))).toBe(true);
+    expect(yield* sql`SELECT session_id FROM auth_sessions`).toEqual([{ session_id: winner }]);
+    expect(yield* nativePredecessor(sql, p1.proofKeyThumbprint)).toBe(winner);
+  }).pipe(Effect.provide(nativeAuthLayer)),
+);
+
+it.live(
+  "requires the original opt-in, live winner, proof and installation through refresh and extension",
+  () =>
+    Effect.gen(function* () {
+      const auth = yield* EnvironmentAuth.EnvironmentAuth;
+      const sql = yield* SqlClient.SqlClient;
+      const sessions = yield* SessionStore.SessionStore;
+      const now = (yield* DateTime.now).epochMilliseconds;
+      const limit = now + 120_000;
+      const subject = formatNativeLeasePairingSubject(VALID_LEASE_ID, {
+        sessionExpiresAtMs: limit,
+      });
+      const mint = auth.createPairingLink({
+        subject,
+        nativeLeaseAuthorization: true,
+        ttl: Duration.seconds(60),
+      });
+      const proof = { proofKeyThumbprint: fixture.proofKeyThumbprint };
+      const exchange = (code: string) =>
+        auth.exchangeBootstrapCredentialForAccessToken(code, undefined, requestMetadata, proof);
+      let helper = {
+        ...fixture,
+        expiresAt: isoOf(limit),
+        sessionExpiresAt: isoOf(now + 600_000),
+        state: "minting" as string,
+      };
+      let calls = 0;
+      yield* Effect.gen(function* () {
+        const legacy = yield* auth.createPairingLink({
+          subject: formatNativeLeasePairingSubject(OTHER_LEASE_ID, { sessionExpiresAtMs: limit }),
+        });
+        expect((yield* exchange(legacy.credential)).nativeConfirmation).toBeUndefined();
+        expect(calls).toBe(0);
+        expect(
+          yield* Effect.isFailure(
+            auth.createPairingLink({
+              nativeLeaseAuthorization: true,
+              subject: formatNativeLeasePairingSubject(VALID_LEASE_ID, {
+                sessionExpiresAtMs: limit + 1,
+              }),
+            }),
+          ),
+        ).toBe(true);
+        const link = yield* mint;
+        expect(yield* Effect.isFailure(mint)).toBe(true);
+        expect(yield* Effect.isFailure(auth.createPairingLink({ subject }))).toBe(true);
+        expect(yield* Effect.isFailure(exchange(link.credential))).toBe(true);
+        helper = { ...helper, state: "active", expiresAt: isoOf(limit + 90_000) };
+        const active = helper;
+        for (const patch of [
+          { origin: "https://other.example.test" },
+          { pairingAttemptHash: nativeHash("other") },
+          { expiresAt: isoOf(limit - 1) },
+          { subject: fixture.organization },
+        ]) {
+          helper = { ...active, ...patch } as typeof helper;
+          expect(yield* Effect.isFailure(exchange(link.credential))).toBe(true);
+        }
+        helper = active;
+        expect(
+          yield* Effect.isFailure(
+            auth.exchangeBootstrapCredentialForAccessToken(
+              link.credential,
+              undefined,
+              requestMetadata,
+              { proofKeyThumbprint: nativeHash("other") },
+            ),
+          ),
+        ).toBe(true);
+        expect(
+          yield* Effect.isFailure(auth.createBrowserSession(link.credential, requestMetadata)),
+        ).toBe(true);
+        const result = yield* exchange(link.credential);
+        const installation = yield* (yield* ServerEnvironment.ServerEnvironmentIdentity)
+          .getEnvironmentId;
+        expect(result.nativeConfirmation).toBe(
+          nativeConfirmation(
+            decodeNativeLease({ ...helper, expiresAt: isoOf(limit) }, VALID_LEASE_ID, "active"),
+            installation,
+            link.expiresAt.epochMilliseconds,
+            link.credential,
+            result.access_token,
+            result.expires_in,
+          ),
+        );
+        expect(yield* Effect.isFailure(exchange(link.credential))).toBe(true);
+        const extend = {
+          leaseId: VALID_LEASE_ID,
+          expiresAt: Option.getOrThrow(DateTime.make(limit + 30_000)),
+        };
+        expect(yield* Effect.isFailure(extendNativeLeaseSessions(extend))).toBe(true);
+        expect(
+          yield* Effect.isFailure(
+            extendNativeLeaseSessions({ ...extend, installation, leaseId: OTHER_LEASE_ID }),
+          ),
+        ).toBe(true);
+        expect(
+          yield* Effect.isFailure(extendNativeLeaseSessions({ ...extend, installation: "other" })),
+        ).toBe(true);
+        expect(
+          yield* Effect.isFailure(
+            extendNativeLeaseSessions({
+              ...extend,
+              installation,
+              expiresAt: Option.getOrThrow(DateTime.make(limit + 90_001)),
+            }),
+          ),
+        ).toBe(true);
+        const other = yield* sessions.issue({
+          subject: formatNativeLeasePairingSubject(VALID_LEASE_ID),
+          ttl: Duration.seconds(80),
+        });
+        expect((yield* extendNativeLeaseSessions({ ...extend, installation })).extended).toBe(1);
+        expect((yield* sessions.verify(other.token)).expiresAt?.epochMilliseconds).toBe(
+          other.expiresAt.epochMilliseconds,
+        );
+        expect(
+          yield* auth.renewAccessToken(result.access_token, proof.proofKeyThumbprint, Effect.void),
+        ).not.toHaveProperty("nativeConfirmation");
+        yield* sql`UPDATE lazurio_native_leases SET installation='other'`;
+        expect(
+          yield* Effect.isFailure(
+            auth.renewAccessToken(result.access_token, proof.proofKeyThumbprint, Effect.void),
+          ),
+        ).toBe(true);
+        yield* sql`DELETE FROM lazurio_native_leases`;
+        expect(yield* Effect.isFailure(extendNativeLeaseSessions(extend))).toBe(true);
+        expect(
+          yield* Effect.isFailure(
+            auth.renewAccessToken(result.access_token, proof.proofKeyThumbprint, Effect.void),
+          ),
+        ).toBe(true);
+      }).pipe(
+        Effect.provideService(NativeLeaseReader, async () => {
+          calls++;
+          return helper;
+        }),
+      );
+    }).pipe(Effect.provide(nativeAuthLayer)),
+);
+
+it("discards the helper response when the socket or NSS identity changes during a read", async () => {
+  for (const identity of ["11:12:13:14:16", "21:22:13:14:15"]) {
+    let current = "11:12:13:14:15";
+    await expect(
+      verifiedNativeRead(
+        async () => {
+          current = identity;
+          return fixture;
+        },
+        async () => current,
+      ),
+    ).rejects.toThrow();
+  }
+});
+
+it.live("rechecks a delayed exchange after a second lease wins on the same proof key", () =>
+  Effect.gen(function* () {
+    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    const sql = yield* SqlClient.SqlClient;
+    const now = (yield* DateTime.now).epochMilliseconds;
+    const limit = now + 120_000;
+    const mint = (id: string) =>
+      auth.createPairingLink({
+        subject: formatNativeLeasePairingSubject(id, { sessionExpiresAtMs: limit }),
+        nativeLeaseAuthorization: true,
+      });
+    const key = fixture.proofKeyThumbprint;
+    const exchange = (code: string) =>
+      auth.exchangeBootstrapCredentialForAccessToken(code, undefined, requestMetadata, {
+        proofKeyThumbprint: key,
+      });
+    const started = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    let waiting = false;
+    const read = async (id: string, active: boolean) => {
+      if (id === VALID_LEASE_ID && active && !waiting) {
+        waiting = true;
+        started.resolve();
+        await gate.promise;
+      }
+      // Even if a stale response is delivered twice, the independent
+      // predecessor condition must protect the winner.
+      return {
+        ...fixture,
+        leaseId: id,
+        pairingAttemptHash: nativeHash(id),
+        state: active ? "active" : "minting",
+        expiresAt: isoOf(limit),
+        sessionExpiresAt: isoOf(now + 600_000),
+      };
+    };
+    yield* Effect.gen(function* () {
+      const first = yield* mint(VALID_LEASE_ID);
+      const second = yield* mint(OTHER_LEASE_ID);
+      const delayed = yield* Effect.forkScoped(Effect.exit(exchange(first.credential)));
+      yield* Effect.promise(() => started.promise);
+      const winner = yield* exchange(second.credential).pipe(
+        Effect.ensuring(Effect.sync(() => gate.resolve())),
+      );
+      expect(winner.nativeConfirmation).toMatch(/^v2\./);
+      expect((yield* Fiber.join(delayed))._tag).toBe("Failure");
+      expect(yield* sql`SELECT subject FROM auth_sessions`).toEqual([
+        { subject: formatNativeLeasePairingSubject(OTHER_LEASE_ID) },
+      ]);
+      expect(yield* sql`SELECT consumed_at FROM auth_pairing_links WHERE id=${first.id}`).toEqual([
+        { consumed_at: null },
+      ]);
+    }).pipe(Effect.provideService(NativeLeaseReader, read));
+  }).pipe(Effect.scoped, Effect.provide(nativeAuthLayer)),
+);
+
+it.live(
+  "withholds the exchange result when post-commit publication is lost, even if a later callback runs",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const auth = yield* EnvironmentAuth.EnvironmentAuth;
+      const now = (yield* DateTime.now).epochMilliseconds;
+      const limit = now + 120000;
+      const link = yield* auth
+        .createPairingLink({
+          subject: formatNativeLeasePairingSubject(VALID_LEASE_ID, { sessionExpiresAtMs: limit }),
+          nativeLeaseAuthorization: true,
+        })
+        .pipe(
+          Effect.provideService(NativeLeaseReader, async () => ({
+            ...fixture,
+            expiresAt: isoOf(limit),
+            sessionExpiresAt: isoOf(now + 600000),
+          })),
+        );
+      const original = sql.afterCommit;
+      let ran = false;
+      let count = 0;
+      // Simulate Effect losing the first callback after durable COMMIT, without
+      // changing the driver or logging the synthetic defect.
+      const fault: typeof original = (callback) =>
+        original(
+          ++count === 1
+            ? Effect.void
+            : callback.pipe(
+                Effect.tap(() =>
+                  Effect.sync(() => {
+                    ran = true;
+                  }),
+                ),
+              ),
+        );
+      const exchange = auth.exchangeBootstrapCredentialForAccessToken(
+        link.credential,
+        undefined,
+        requestMetadata,
+        { proofKeyThumbprint: fixture.proofKeyThumbprint },
+      );
+      const result = yield* Effect.acquireUseRelease(
+        Effect.sync(() => Object.assign(sql, { afterCommit: fault })),
+        () =>
+          Effect.exit(exchange).pipe(
+            Effect.provideService(NativeLeaseReader, async () => ({
+              ...fixture,
+              state: "active",
+              expiresAt: isoOf(limit),
+              sessionExpiresAt: isoOf(now + 600000),
+            })),
+          ),
+        () =>
+          Effect.sync(() => {
+            Object.assign(sql, { afterCommit: original });
+          }),
+      );
+      expect(ran).toBe(true);
+      expect(yield* sql`SELECT session_id FROM auth_sessions`).toHaveLength(1);
+      expect(result._tag).toBe("Failure");
+    }).pipe(Effect.provide(nativeAuthLayer)),
+);
+
+it.live("does not spend a bound code outside its transaction when presented in groups", () =>
+  Effect.gen(function* () {
+    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    const sql = yield* SqlClient.SqlClient;
+    const now = (yield* DateTime.now).epochMilliseconds;
+    const limit = now + 120_000;
+    const exchange = (credential: string) =>
+      auth.exchangeBootstrapCredentialForAccessToken(credential, undefined, requestMetadata, {
+        proofKeyThumbprint: fixture.proofKeyThumbprint,
+      });
+    yield* Effect.gen(function* () {
+      const link = yield* auth.createPairingLink({
+        subject: formatNativeLeasePairingSubject(VALID_LEASE_ID, { sessionExpiresAtMs: limit }),
+        nativeLeaseAuthorization: true,
+      });
+      const grouped = link.credential.slice(0, 4) + "-" + link.credential.slice(4);
+      expect(yield* Effect.isFailure(exchange(grouped))).toBe(true);
+      expect(yield* sql`SELECT consumed_at FROM auth_pairing_links WHERE id=${link.id}`).toEqual([
+        { consumed_at: null },
+      ]);
+      expect((yield* exchange(link.credential)).nativeConfirmation).toMatch(/^v2\./);
+    }).pipe(
+      Effect.provideService(NativeLeaseReader, async (_id, active) => ({
+        ...fixture,
+        state: active ? "active" : "minting",
+        expiresAt: isoOf(limit),
+        sessionExpiresAt: isoOf(now + 600000),
+      })),
+    );
+  }).pipe(Effect.provide(nativeAuthLayer)),
+);
+
+it.live("withholds credentials when the helper loses the lease before or after commit", () =>
+  Effect.gen(function* () {
+    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    const sql = yield* SqlClient.SqlClient;
+    const now = (yield* DateTime.now).epochMilliseconds;
+    const limit = now + 120_000;
+    for (const [leaseId, loseOn] of [
+      [VALID_LEASE_ID, 2],
+      [OTHER_LEASE_ID, 3],
+    ] as const) {
+      let reads = 0;
+      const result = yield* Effect.gen(function* () {
+        const link = yield* auth.createPairingLink({
+          subject: formatNativeLeasePairingSubject(leaseId, { sessionExpiresAtMs: limit }),
+          nativeLeaseAuthorization: true,
+        });
+        return yield* Effect.exit(
+          auth.exchangeBootstrapCredentialForAccessToken(
+            link.credential,
+            undefined,
+            requestMetadata,
+            { proofKeyThumbprint: fixture.proofKeyThumbprint },
+          ),
+        );
+      }).pipe(
+        Effect.provideService(NativeLeaseReader, async (id, active) => {
+          if (active && ++reads === loseOn) throw new Error("withdrawn");
+          return {
+            ...fixture,
+            leaseId: id,
+            pairingAttemptHash: nativeHash(id),
+            state: active ? "active" : "minting",
+            expiresAt: isoOf(limit),
+            sessionExpiresAt: isoOf(now + 600000),
+          };
+        }),
+      );
+      expect(reads).toBe(loseOn);
+      expect(result._tag).toBe("Failure");
+      expect(yield* sql`SELECT session_id FROM auth_sessions`).toHaveLength(loseOn === 2 ? 0 : 1);
+    }
+  }).pipe(Effect.provide(nativeAuthLayer)),
+);
+
+it.live("keeps the proof lock through publication when a successor prepares after commit", () =>
+  Effect.gen(function* () {
+    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    const sql = yield* SqlClient.SqlClient;
+    const now = (yield* DateTime.now).epochMilliseconds;
+    const limit = now + 120_000;
+    const paused = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const prepared = Promise.withResolvers<void>();
+    const reads: string[] = [];
+    const read = async (id: string, active: boolean) => {
+      if (active) {
+        reads.push(id);
+        if (id === OTHER_LEASE_ID) prepared.resolve();
+        else if (reads.includes(OTHER_LEASE_ID)) throw new Error("superseded");
+      }
+      return {
+        ...fixture,
+        leaseId: id,
+        pairingAttemptHash: nativeHash(id),
+        state: active ? "active" : "minting",
+        expiresAt: isoOf(limit),
+        sessionExpiresAt: isoOf(now + 600000),
+      };
+    };
+    const mint = (id: string) =>
+      auth.createPairingLink({
+        subject: formatNativeLeasePairingSubject(id, { sessionExpiresAtMs: limit }),
+        nativeLeaseAuthorization: true,
+      });
+    const exchange = (credential: string) =>
+      auth.exchangeBootstrapCredentialForAccessToken(credential, undefined, requestMetadata, {
+        proofKeyThumbprint: fixture.proofKeyThumbprint,
+      });
+    yield* Effect.gen(function* () {
+      const first = yield* mint(VALID_LEASE_ID);
+      const second = yield* mint(OTHER_LEASE_ID);
+      const original = sql.afterCommit;
+      let hold = true;
+      const delay: typeof original = (callback) =>
+        original(
+          Effect.gen(function* () {
+            if (hold) {
+              hold = false;
+              paused.resolve();
+              yield* Effect.promise(() => resume.promise);
+            }
+            yield* callback;
+          }),
+        );
+      yield* Effect.acquireUseRelease(
+        Effect.sync(() => Object.assign(sql, { afterCommit: delay })),
+        () =>
+          Effect.gen(function* () {
+            const p1 = yield* Effect.forkScoped(Effect.exit(exchange(first.credential)));
+            yield* Effect.promise(() => paused.promise);
+            const p2 = yield* Effect.forkScoped(exchange(second.credential));
+            yield* Effect.promise(() => prepared.promise);
+            resume.resolve();
+            expect((yield* Fiber.join(p1))._tag).toBe("Failure");
+            expect((yield* Fiber.join(p2)).nativeConfirmation).toMatch(/^v2\./);
+          }),
+        () =>
+          Effect.sync(() => {
+            resume.resolve();
+            Object.assign(sql, { afterCommit: original });
+          }),
+      );
+      expect(reads).toEqual([
+        VALID_LEASE_ID,
+        VALID_LEASE_ID,
+        OTHER_LEASE_ID,
+        VALID_LEASE_ID,
+        OTHER_LEASE_ID,
+        OTHER_LEASE_ID,
+      ]);
+      expect(
+        yield* sql`SELECT lease_id FROM lazurio_native_leases WHERE current_key IS NOT NULL`,
+      ).toEqual([{ lease_id: OTHER_LEASE_ID }]);
+    }).pipe(Effect.provideService(NativeLeaseReader, read));
+  }).pipe(Effect.scoped, Effect.provide(nativeAuthLayer)),
 );

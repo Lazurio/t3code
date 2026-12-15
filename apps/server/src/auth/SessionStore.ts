@@ -26,7 +26,13 @@ import * as Option from "effect/Option";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { ActingSender } from "../lazurio/actingSender.ts";
-import { isNativeLeaseSessionSubject, publishAfterCommit } from "../lazurio/nativeLease.ts";
+import {
+  isNativeLeaseSessionSubject,
+  publishAfterCommit,
+  validateNativeSession,
+  parseNativeLeasePairingSubject,
+  commitNativeLease,
+} from "../lazurio/nativeLease.ts";
 import * as AuthSessions from "../persistence/AuthSessions.ts";
 import type {
   ServerAuthInternalError,
@@ -406,6 +412,7 @@ export type SessionCredentialError = typeof SessionCredentialError.Type;
 export class SessionStore extends Context.Service<
   SessionStore,
   {
+    readonly nativeInstallation?: string;
     readonly cookieName: string;
     readonly legacyCookieName: string | undefined;
     readonly issue: (input?: {
@@ -1048,6 +1055,21 @@ const make = Effect.gen(function* () {
               (cause) => new SessionCredentialVerificationError({ sessionId: claims.sid, cause }),
             ),
           );
+        const parsed = parseNativeLeasePairingSubject(claims.sub);
+        if (parsed) {
+          yield* commitNativeLease(
+            sql,
+            validateNativeSession(
+              sql,
+              cookieInput.environmentId,
+              parsed.leaseId,
+              claims.sid,
+              input.proofKeyThumbprint,
+            ),
+          ).pipe(
+            Effect.mapError(() => new SessionTokenNotRenewableError({ sessionId: claims.sid })),
+          );
+        }
         const recheckedAt = yield* DateTime.now;
         if (
           Option.isNone(current) ||
@@ -1404,6 +1426,7 @@ const make = Effect.gen(function* () {
   });
 
   return SessionStore.of({
+    nativeInstallation: cookieInput.environmentId,
     cookieName,
     legacyCookieName,
     issue,
