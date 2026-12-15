@@ -151,6 +151,7 @@ import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlTo
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
+import { withAllowedModels } from "../lazurio/allowedModels.ts";
 
 // Return recoverable handles before common MCP client timeouts expire.
 const DEFAULT_WAIT_TIMEOUT_MS = 30_000;
@@ -3032,7 +3033,7 @@ const make = Effect.gen(function* () {
                 favorite.provider === provider.instanceId && favorite.model === model.slug,
             );
           const { listed, omitted } = listCapabilityModels({
-            provider,
+            provider: withAllowedModels(settings, provider),
             preferences: settings.providerModelPreferences?.[provider.instanceId],
             searchTerms,
             isPinned: (model) =>

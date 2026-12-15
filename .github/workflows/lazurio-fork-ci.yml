@@ -500,6 +500,14 @@ jobs:
             apps/web/src/speech/browserVoiceInput.ts
             scripts/build-lazurio-chat-bundle.mjs
             scripts/build-lazurio-chat-bundle.test.mjs
+            # Allowed models per provider instance: the optional setting allowedModels in
+            # settings.ts (above), which a managed policy can lock, refused everywhere a model is
+            # chosen by the decorators in apps/server/src/lazurio/allowedModels.ts over upstream's
+            # orchestrator, provider sessions and text generation (runtimeLayer.ts, above) and its
+            # settings and text generation (server.ts, above). OrchestratorMcpService.ts (above) lists
+            # an instance's capability models through the same filter, and modelSelection.ts keeps
+            # the web's pickers to the allowed models. Without the setting, each passes upstream through.
+            apps/web/src/modelSelection.ts
           )
           unexpected="$(git diff --name-only "$UPSTREAM_SHA..HEAD" |
             grep -E '^(apps|packages|scripts)/' |

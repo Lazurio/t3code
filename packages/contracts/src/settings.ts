@@ -388,6 +388,30 @@ export const ProviderModelPreferences = Schema.Record(
     modelOrder: Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   }),
 );
+/**
+ * Lazurio overlay: the exact model slugs each listed provider instance may run. An instance the
+ * record leaves out may run any model; an empty list allows none.
+ */
+export const AllowedModels = Schema.Record(ProviderInstanceId, Schema.Array(TrimmedNonEmptyString));
+export type AllowedModels = typeof AllowedModels.Type;
+
+export const isModelAllowed = (
+  allowedModels: AllowedModels | undefined,
+  selection: { readonly instanceId: ProviderInstanceId; readonly model: string },
+): boolean => allowedModels?.[selection.instanceId]?.includes(selection.model) ?? true;
+
+export const disallowedModelMessage = (
+  allowedModels: AllowedModels | undefined,
+  selection: { readonly instanceId: ProviderInstanceId; readonly model: string },
+): string => {
+  const allowed = allowedModels?.[selection.instanceId] ?? [];
+  return `Model ${selection.model} is not allowed for provider ${selection.instanceId} in this environment. ${
+    allowed.length === 0
+      ? "No model of this provider is allowed."
+      : `Allowed models: ${allowed.join(", ")}.`
+  }`;
+};
+
 export type ModelPreferences = {
   readonly favorites: typeof ModelFavorites.Type;
   readonly providerModelPreferences: typeof ProviderModelPreferences.Type;
@@ -1696,6 +1720,8 @@ export const ServerSettings = Schema.Struct({
   mcpServers: McpServers.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** Skill names hidden from every agent on this environment. */
   disabledSkills: DisabledSkills.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  /** Lazurio overlay: absent, every instance may run any model. */
+  allowedModels: Schema.optionalKey(AllowedModels),
 });
 export type ServerSettings = typeof ServerSettings.Type;
 
@@ -1842,6 +1868,7 @@ export const ServerSettingsOperation = Schema.Literals([
   "prepare-directory",
   "write-managed-setting",
   "use-disallowed-provider",
+  "use-disallowed-model",
 ]);
 export type ServerSettingsOperation = typeof ServerSettingsOperation.Type;
 
@@ -1861,10 +1888,13 @@ export class ServerSettingsError extends Schema.TaggedError<ServerSettingsError>
     managedBy: Schema.optional(Schema.String),
     /** For `use-disallowed-provider`: the provider's name as users know it. */
     providerLabel: Schema.optional(Schema.String),
+    /** For `use-disallowed-model`: the whole refusal. */
+    detail: Schema.optional(Schema.String),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
   override get message(): string {
+    if (this.operation === "use-disallowed-model" && this.detail !== undefined) return this.detail;
     if (this.operation === "write-managed-setting") {
       return `${this.managedSetting ?? "This setting"} is managed by ${this.managedBy ?? "your organization"} and cannot be changed.`;
     }
