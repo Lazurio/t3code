@@ -248,7 +248,8 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       if (!active) return;
       active = false;
       actions = undefined;
-      for (const listener of listeners) listener();
+      // A listener can unsubscribe and subscribe again while refreshing the sidebar.
+      for (const listener of [...listeners]) listener();
     };
     const read = () => {
       if (active && !registration?.()) invalidate();

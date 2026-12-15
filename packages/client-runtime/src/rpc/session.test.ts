@@ -487,8 +487,18 @@ describe("RpcSessionFactory", () => {
         expect(socket.sent.map((message) => decodeJson(message)).filter(isRpcRequest)).toHaveLength(
           2,
         );
+        // A sidebar refresh may synchronously replace its subscription.
+        let notifications = 0;
+        const stop = session.hostedChat!.subscribe(() => {
+          notifications++;
+          stop();
+          session.hostedChat!.subscribe(() => {
+            notifications++;
+          });
+        });
         registered = false;
         expect(session.hostedChat?.read()).toBeUndefined();
+        expect(notifications).toBe(1);
         registered = true;
         expect(session.hostedChat?.read()).toBeUndefined();
       }),
