@@ -270,14 +270,15 @@ describe("the Control Plane form in a real browser", () => {
     await expect.element(screen.getByRole("button", { name: "Kopírovat" }).first()).toBeVisible();
   });
 
-  // Two short paths (Lazurio/t3code#290): the clock alone, then the count and "Next pressing".
+  // Keep both boundaries close: long fake-clock jumps also drive unrelated connection polling.
+  const pressingNow = new Date(2026, 10, 29, 23, 59, 58).getTime();
   const pressingForm = async (threadId: string) => {
-    const decisionDue = (id: string, deadlineAt: string) => ({
+    const decisionDue = (id: string, offsetMs: number) => ({
       id,
       kind: "decision",
       title: `Rozhodnutí ${id}`,
       contentDigest: id,
-      deadlineAt,
+      deadlineAt: new Date(pressingNow + offsetMs).toISOString(),
       options: [{ id: "a", label: "Ano" }],
     });
     await act(() =>
@@ -295,9 +296,9 @@ describe("the Control Plane form in a real browser", () => {
               id: "ceka",
               title: "Čeká na vás",
               items: [
-                decisionDue("p1", "2026-11-29T08:00:00Z"),
-                decisionDue("p2", "2026-11-29T15:00:00Z"),
-                decisionDue("p3", "2026-12-01T08:00:00Z"),
+                decisionDue("p1", -60_000),
+                decisionDue("p2", 1_000),
+                decisionDue("p3", 60_000),
               ],
             },
           ],
@@ -317,29 +318,37 @@ describe("the Control Plane form in a real browser", () => {
   it("marks what is overdue or due today, and moves the marks on by the clock alone", async () => {
     await page.viewport(390, 844);
     // The form reads its clock as it mounts, so the clock is fake before the render.
-    using _timers = fakeTimers({ now: Date.parse("2026-11-29T10:00:00Z") });
+    using _timers = fakeTimers({ now: pressingNow });
     await using screen = await pressingForm("thread-buddy-pressing-clock");
+    const due = (id: string) =>
+      screen.container
+        .querySelector(`[data-lazurio-control-plane-item="${id}"] time`)
+        ?.textContent?.trim();
+    const advanceTo = (offsetMs: number) =>
+      act(() =>
+        vi.advanceTimersByTime(pressingNow + offsetMs - vi.getMockedSystemTime()!.getTime()),
+      );
+    expect(due("p3")).not.toMatch(/^(Today |Overdue · )/);
     await expect.element(screen.getByText(/^Overdue · /)).toBeVisible();
     await expect.element(screen.getByText(/^Today /)).toBeVisible();
-    // The form stays open: at p2's due time it goes overdue, and p3 becomes due today at its day.
-    await act(() => vi.advanceTimersByTime(5 * 60 * 60 * 1000 + 60 * 1000));
-    await vi.waitFor(() => expect(screen.container.textContent).not.toContain("Today"));
-    // One step at a time to p3's day: each step's render schedules the next timer.
-    const startOfP3Day = new Date(Date.parse("2026-12-01T08:00:00Z"));
-    startOfP3Day.setHours(0, 0, 0, 0);
-    const day = 24 * 60 * 60 * 1000;
-    // From the fake clock's 15:01Z to just past p3's day start, in steps a timer can hold.
-    const from = Date.parse("2026-11-29T15:01:00Z");
-    const steps = Math.ceil((startOfP3Day.getTime() + 1000 - from) / day);
-    const last = startOfP3Day.getTime() + 1000 - from - (steps - 1) * day;
-    for (let step = 0; step < steps; step++)
-      await act(() => vi.advanceTimersByTime(step === steps - 1 ? last : day));
+
+    // The form schedules its refresh 50 ms after each boundary.
+    await advanceTo(999);
+    expect(due("p2")).toMatch(/^Today /);
+    await advanceTo(1_050);
+    expect(due("p2")).toMatch(/^Overdue · /);
+    expect(screen.container.textContent).not.toContain("Today");
+
+    await advanceTo(1_999);
+    expect(screen.container.textContent).not.toContain("Today");
+    await advanceTo(2_050);
+    expect(due("p3")).toMatch(/^Today /);
     await expect.element(screen.getByText(/^Today /)).toBeVisible();
   });
 
   it("counts what presses until its answer went, and Next pressing goes item by item", async () => {
     await page.viewport(390, 844);
-    using _timers = fakeTimers({ now: Date.parse("2026-11-29T10:00:00Z") });
+    using _timers = fakeTimers({ now: pressingNow });
     await using screen = await pressingForm("thread-buddy-pressing-next");
     const next = screen.getByRole("button", { name: "Pressing: 2 · Next pressing" });
     await expect.element(next).toBeVisible();
@@ -360,7 +369,7 @@ describe("the Control Plane form in a real browser", () => {
 
   it("folds an open section, keeps the fold across a remount, and Next pressing opens it again", async () => {
     await page.viewport(390, 844);
-    using _timers = fakeTimers({ now: Date.parse("2026-11-29T10:00:00Z") });
+    using _timers = fakeTimers({ now: pressingNow });
     const threadId = "thread-buddy-pressing-folded";
     const key = `lazurio:control-plane-folded:v1:${environmentId}:${threadId}`;
     using _forget = { [Symbol.dispose]: () => localStorage.removeItem(key) };
