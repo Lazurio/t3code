@@ -14,7 +14,27 @@ import "~/index.css";
 
 import { act, fakeTimers, render } from "../../test/render";
 import { receiveControlPlaneSnapshot } from "./LazurioControlPlane";
-import { LazurioControlPlaneForm } from "./LazurioControlPlaneForm";
+import {
+  LazurioControlPlaneForm,
+  __resetControlPlaneMemoryForTests,
+} from "./LazurioControlPlaneForm";
+
+function wireDispatchError(input: {
+  readonly commandId: string;
+  readonly message: string;
+  readonly causeName: string;
+  readonly causeMessage?: string;
+}) {
+  const cause = new Error(input.causeMessage ?? input.message);
+  cause.name = input.causeName;
+  return new OrchestrationV2DispatchCommandError({
+    commandId: CommandId.make(input.commandId),
+    commandType: "message.dispatch",
+    message: input.message,
+    detail: input.message,
+    cause,
+  });
+}
 
 interface DispatchedTurn {
   readonly environmentId: string;
@@ -824,10 +844,10 @@ describe("the Control Plane form in a real browser", () => {
       if (attempt === 2)
         return AsyncResult.failure(
           Cause.fail(
-            new OrchestrationV2DispatchCommandError({
-              commandId: CommandId.make(payload.input.commandId ?? "cmd-queue-refusal"),
-              commandType: "message.dispatch",
+            wireDispatchError({
+              commandId: payload.input.commandId ?? "cmd-queue-refusal",
               message: "providerInstanceId does not support app-owned queued turns",
+              causeName: "OrchestratorCommandRejectedError",
             }),
           ),
         );
@@ -1067,11 +1087,11 @@ describe("the Control Plane form in a real browser", () => {
 
     // Reopen the panel, open review (clearing transient notice), and verify warning + same ID retry.
     await using reopened = await mount();
-    await expect
-      .element(reopened.getByRole("alert"))
-      .toHaveTextContent(
+    await vi.waitFor(() =>
+      expect(reopened.getByRole("alert").element().textContent).toContain(
         "Potvrzeno 1/3 zpráv (1 odpověď). U další zprávy nepřišlo potvrzení ze serveru (už může být zařazená): zbývají 2 odpovědi (2 zprávy). Potvrďte znovu pro ověření a dokončení pod stejným ID bez duplikace.",
-      );
+      ),
+    );
     await userEvent.click(reopened.getByRole("button", { name: "Co se odešle" }));
     await expect
       .element(reopened.getByRole("alert"))
@@ -1096,6 +1116,418 @@ describe("the Control Plane form in a real browser", () => {
     expect(queuedMessages.filter((entry) => entry.text.includes("[s2]"))).toHaveLength(1);
     expect(localStorage.getItem(attemptsKey)).toBeNull();
     await expect.element(reopened.getByText("Vyřízeno (3)")).toBeVisible();
+  });
+
+  it("treats a post-commit OrchestrationV2DispatchCommandError wrapping OrchestratorDispatchError as unconfirmed so retrying replays acceptance without duplicating", async () => {
+    const threadId = "thread-buddy-batch-post-commit-error";
+    const sentKey = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
+    const draftsKey = `lazurio:control-plane-drafts:v1:${environmentId}:${threadId}`;
+    const attemptsKey = `lazurio:control-plane-attempts:v1:${environmentId}:${threadId}`;
+    using _cleanup = {
+      [Symbol.dispose]: () => {
+        localStorage.removeItem(sentKey);
+        localStorage.removeItem(draftsKey);
+        localStorage.removeItem(attemptsKey);
+      },
+    };
+    const acceptedByCommandId = new Set<string>();
+    const queued: Array<{ readonly commandId: string; readonly text: string }> = [];
+    let call = 0;
+    using _turns = interceptTurns(async (payload) => {
+      call += 1;
+      const commandId = payload.input.commandId!;
+      if (acceptedByCommandId.has(commandId)) return { _tag: "Success" };
+      acceptedByCommandId.add(commandId);
+      queued.push({ commandId, text: payload.input.message.text });
+      if (call === 1) {
+        // Server committed the command, then a post-commit step (e.g. offerDelegatedCompletionDeliveries)
+        // failed with OrchestratorDispatchError wrapped inside OrchestrationV2DispatchCommandError.
+        return AsyncResult.failure(
+          Cause.fail(
+            wireDispatchError({
+              commandId,
+              message: "Failed to dispatch orchestration V2 command",
+              causeName: "OrchestratorDispatchError",
+              causeMessage: "post-commit delivery offer failed",
+            }),
+          ),
+        );
+      }
+      return { _tag: "Success" };
+    });
+
+    await page.viewport(390, 844);
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-0000001b-0000-4000-8000-00000000001b-form",
+        title: "Control Plane",
+        revision: "rev-pc",
+        lang: "cs",
+        form: {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "rev-pc",
+          sections: [
+            {
+              id: "ceka",
+              title: "Čeká na vás",
+              items: [
+                {
+                  id: "s1",
+                  kind: "irreversible",
+                  title: "Smazat zálohu",
+                  contentDigest: "ds1",
+                  action: "Smaže starou zálohu.",
+                  category: "delete",
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await using screen = await render(
+      <div style={{ height: 844, width: "100%" }}>
+        <LazurioControlPlaneForm
+          threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+        />
+      </div>,
+      { router: false },
+    );
+
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+
+    // Post-commit OrchestratorDispatchError must stay unconfirmed and keep the exact commandId.
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent(
+        "Nepřišlo potvrzení ze serveru; zpráva už může být zařazená. Potvrzením znovu se výsledek ověří pod stejným ID bez duplikace.",
+      );
+    const firstCommandId = dispatchedTurns[0]!.input.commandId!;
+    const firstMessageId = dispatchedTurns[0]!.input.message.messageId!;
+    expect(localStorage.getItem(attemptsKey)).toContain(firstCommandId);
+    expect(queued).toHaveLength(1);
+
+    // Retry replays the exact original commandId + messageId -> server replays receipt -> 0 duplicates.
+    await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+    await vi.waitFor(() =>
+      expect(screen.getByRole("status").element().textContent?.trim()).toBe("Odesláno Buddymu."),
+    );
+    expect(dispatchedTurns).toHaveLength(2);
+    expect(dispatchedTurns[1]!.input.commandId).toBe(firstCommandId);
+    expect(dispatchedTurns[1]!.input.message.messageId).toBe(firstMessageId);
+    expect(queued).toHaveLength(1);
+    expect(localStorage.getItem(attemptsKey)).toBeNull();
+    await expect.element(screen.getByText("Vyřízeno (1)")).toBeVisible();
+  });
+
+  it("blocks sending an edited note on an unconfirmed irreversible step until the original attempt is verified, preventing duplicates and unlocking on rejection", async () => {
+    const threadId = "thread-buddy-batch-edit-after-lost-confirm";
+    const sentKey = `lazurio:control-plane-sent:v1:${environmentId}:${threadId}`;
+    const draftsKey = `lazurio:control-plane-drafts:v1:${environmentId}:${threadId}`;
+    const attemptsKey = `lazurio:control-plane-attempts:v1:${environmentId}:${threadId}`;
+    using _cleanup = {
+      [Symbol.dispose]: () => {
+        localStorage.removeItem(sentKey);
+        localStorage.removeItem(draftsKey);
+        localStorage.removeItem(attemptsKey);
+      },
+    };
+    const receipts = new Map<string, "accepted" | "rejected">();
+    const queued: Array<{ readonly commandId: string; readonly text: string }> = [];
+    using _turns = interceptTurns(async (payload) => {
+      const commandId = payload.input.commandId!;
+      const existing = receipts.get(commandId);
+      if (existing === "accepted") return { _tag: "Success" };
+      if (existing === "rejected") {
+        return AsyncResult.failure(
+          Cause.fail(
+            wireDispatchError({
+              commandId,
+              message: "Previously rejected by server.",
+              causeName: "OrchestratorCommandPreviouslyRejectedError",
+            }),
+          ),
+        );
+      }
+      if (payload.input.message.text.includes("[s1]")) {
+        // Server accepted s1 with Poznámka A, then confirmation was lost.
+        receipts.set(commandId, "accepted");
+        queued.push({ commandId, text: payload.input.message.text });
+        return AsyncResult.failure(
+          Cause.fail(new Error("Host did not confirm the message within 60 seconds.")),
+        );
+      }
+      if (
+        payload.input.message.text.includes("[s2]") &&
+        payload.input.message.text.includes("Poznámka A")
+      ) {
+        // Server rejected s2's first attempt before confirmation dropped.
+        receipts.set(commandId, "rejected");
+        return AsyncResult.failure(
+          Cause.fail(new Error("Host did not confirm the message within 60 seconds.")),
+        );
+      }
+      receipts.set(commandId, "accepted");
+      queued.push({ commandId, text: payload.input.message.text });
+      return { _tag: "Success" };
+    });
+
+    await page.viewport(390, 844);
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-0000001c-0000-4000-8000-00000000001c-form",
+        title: "Control Plane",
+        revision: "rev-ed",
+        lang: "cs",
+        form: {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "rev-ed",
+          sections: [
+            {
+              id: "ceka",
+              title: "Čeká na vás",
+              items: [
+                {
+                  id: "s1",
+                  kind: "irreversible",
+                  title: "Smazat zálohu",
+                  contentDigest: "ds1",
+                  action: "Smaže starou zálohu.",
+                  category: "delete",
+                },
+                {
+                  id: "s2",
+                  kind: "irreversible",
+                  title: "Zveřejnit vydání",
+                  contentDigest: "ds2",
+                  action: "Zveřejní verzi do produkce.",
+                  category: "publish",
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await using screen = await render(
+      <div style={{ height: 844, width: "100%" }}>
+        <LazurioControlPlaneForm
+          threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+        />
+      </div>,
+      { router: false },
+    );
+
+    // Part A: Approve s1 with Poznámka A -> server accepts, confirmation drops.
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }).nth(0));
+    await userEvent.click(screen.getByRole("button", { name: "Přidat poznámku" }));
+    const note1 = screen.getByRole("textbox", {
+      name: "Vlastní odpověď nebo poznámka: Smazat zálohu",
+    });
+    await userEvent.fill(note1, "Poznámka A");
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+    const s1OriginalCmd = dispatchedTurns[0]!.input.commandId!;
+    const s1OriginalMsg = dispatchedTurns[0]!.input.message.messageId!;
+
+    // Go back, edit the note on s1 to Poznámka B, and reopen review: Confirm MUST be disabled.
+    await userEvent.click(screen.getByRole("button", { name: "Zpět" }));
+    const note1AfterBack = screen.getByRole("textbox", {
+      name: "Vlastní odpověď nebo poznámka: Smazat zálohu",
+    });
+    await userEvent.fill(note1AfterBack, "Poznámka B");
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    await expect.element(screen.getByRole("button", { name: "Potvrdit" })).toBeDisabled();
+    await vi.waitFor(() =>
+      expect(screen.getByRole("alert").element().textContent).toContain(
+        "U položky [s1] čeká předchozí neověřené odeslání (už může být zařazené). Před odesláním upravené odpovědi nejdřív ověřte výsledek původního pokusu.",
+      ),
+    );
+
+    // Verify original send: replays s1OriginalCmd with Poznámka A -> settles s1 without duplicating!
+    await userEvent.click(screen.getByRole("button", { name: "Ověřit původní odeslání" }));
+    await vi.waitFor(() =>
+      expect(screen.getByRole("status").element().textContent?.trim()).toBe(
+        "Původní odeslání bylo potvrzeno ze serveru bez duplikace.",
+      ),
+    );
+    expect(dispatchedTurns).toHaveLength(2);
+    expect(dispatchedTurns[1]!.input.commandId).toBe(s1OriginalCmd);
+    expect(dispatchedTurns[1]!.input.message.messageId).toBe(s1OriginalMsg);
+    expect(dispatchedTurns[1]!.input.message.text).toContain("Poznámka A");
+    expect(queued).toHaveLength(1);
+    await expect.element(screen.getByText("Vyřízeno (1)")).toBeVisible();
+
+    // Part B: Approve s2 with Poznámka A -> server rejected before confirmation dropped.
+    await userEvent.click(screen.getByRole("radio", { name: "Schválit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Přidat poznámku" }));
+    const note2 = screen.getByRole("textbox", {
+      name: "Vlastní odpověď nebo poznámka: Zveřejnit vydání",
+    });
+    await userEvent.fill(note2, "Poznámka A");
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+    const s2OriginalCmd = dispatchedTurns[2]!.input.commandId!;
+
+    await userEvent.click(screen.getByRole("button", { name: "Zpět" }));
+    const note2AfterBack = screen.getByRole("textbox", {
+      name: "Vlastní odpověď nebo poznámka: Zveřejnit vydání",
+    });
+    await userEvent.fill(note2AfterBack, "Poznámka B");
+    await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+    await expect.element(screen.getByRole("button", { name: "Potvrdit" })).toBeDisabled();
+
+    // Verify original send -> server proves rejection -> unlocks Confirm for Poznámka B with fresh ID.
+    await userEvent.click(screen.getByRole("button", { name: "Ověřit původní odeslání" }));
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent(
+        "Původní odeslání server odmítl a nic se nezařadilo. Teď můžete potvrdit aktuální odpověď znovu.",
+      );
+    await expect.element(screen.getByRole("button", { name: "Potvrdit" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+    await vi.waitFor(() =>
+      expect(screen.getByRole("status").element().textContent?.trim()).toBe("Odesláno Buddymu."),
+    );
+    expect(dispatchedTurns[4]!.input.commandId).not.toBe(s2OriginalCmd);
+    expect(dispatchedTurns[4]!.input.message.text).toContain("Poznámka B");
+    expect(queued).toHaveLength(2);
+    expect(localStorage.getItem(attemptsKey)).toBeNull();
+    await expect.element(screen.getByText("Vyřízeno (2)")).toBeVisible();
+  });
+
+  it("retains the attempt identity across a sent-storage write failure and page reload so retrying never duplicates an accepted step", async () => {
+    const threadId = "thread-buddy-batch-storage-failure-reload";
+    const fullThread = `${environmentId}:${threadId}`;
+    const sentKey = `lazurio:control-plane-sent:v1:${fullThread}`;
+    const draftsKey = `lazurio:control-plane-drafts:v1:${fullThread}`;
+    const attemptsKey = `lazurio:control-plane-attempts:v1:${fullThread}`;
+    using _cleanup = {
+      [Symbol.dispose]: () => {
+        localStorage.removeItem(sentKey);
+        localStorage.removeItem(draftsKey);
+        localStorage.removeItem(attemptsKey);
+      },
+    };
+    const acceptedByCommandId = new Set<string>();
+    const queued: Array<{ readonly commandId: string; readonly text: string }> = [];
+    using _turns = interceptTurns(async (payload) => {
+      const commandId = payload.input.commandId!;
+      if (acceptedByCommandId.has(commandId)) return { _tag: "Success" };
+      acceptedByCommandId.add(commandId);
+      queued.push({ commandId, text: payload.input.message.text });
+      return { _tag: "Success" };
+    });
+
+    await page.viewport(390, 844);
+    await act(() =>
+      receiveControlPlaneSnapshot(environmentId, {
+        threadId,
+        attachmentId: "buddy-0000001d-0000-4000-8000-00000000001d-form",
+        title: "Control Plane",
+        revision: "rev-sf",
+        lang: "cs",
+        form: {
+          schema: 1,
+          title: "Ranní přehled",
+          revision: "rev-sf",
+          sections: [
+            {
+              id: "ceka",
+              title: "Čeká na vás",
+              items: [
+                {
+                  id: "s1",
+                  kind: "irreversible",
+                  title: "Smazat zálohu",
+                  contentDigest: "ds1",
+                  action: "Smaže starou zálohu.",
+                  category: "delete",
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    const mount = () =>
+      render(
+        <div style={{ height: 844, width: "100%" }}>
+          <LazurioControlPlaneForm
+            threadRef={scopeThreadRef(environmentId, ThreadId.make(threadId))}
+          />
+        </div>,
+        { router: false },
+      );
+
+    let firstCommandId = "";
+    let firstMessageId = "";
+    {
+      await using screen = await mount();
+      await userEvent.click(screen.getByRole("radio", { name: "Schválit" }));
+      await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
+
+      // Fail only writing `sentKey` while the server accepts the command.
+      const originalSetItem = Storage.prototype.setItem;
+      const setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+        this: Storage,
+        key: string,
+        value: string,
+      ) {
+        if (key === sentKey) {
+          throw new DOMException("Storage quota exceeded", "QuotaExceededError");
+        }
+        return originalSetItem.call(this, key, value);
+      });
+      try {
+        await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
+        await vi.waitFor(() =>
+          expect(screen.getByRole("status").element().textContent?.trim()).toBe(
+            "Odesláno Buddymu.",
+          ),
+        );
+      } finally {
+        setItemSpy.mockRestore();
+      }
+      firstCommandId = dispatchedTurns[0]!.input.commandId!;
+      firstMessageId = dispatchedTurns[0]!.input.message.messageId!;
+      expect(queued).toHaveLength(1);
+      // Because `sent` failed to persist, localStorage MUST retain the original attempt identity
+      // and draft (never cleared before `sent` is durable, nor pruned by effects).
+      expect(localStorage.getItem(sentKey)).toBeNull();
+      expect(localStorage.getItem(attemptsKey)).toContain(firstCommandId);
+      expect(localStorage.getItem(attemptsKey)).toContain(firstMessageId);
+      expect(localStorage.getItem(draftsKey)).toContain("ds1");
+    }
+
+    // Simulate a full browser page reload (clear all in-memory caches; keep only localStorage).
+    __resetControlPlaneMemoryForTests(fullThread);
+    await using reloaded = await mount();
+    await vi.waitFor(() =>
+      expect(reloaded.getByRole("alert").element().textContent).toContain(
+        "U části těchto zpráv dříve nepřišlo potvrzení ze serveru. Potvrzením se ověří pod původním ID bez duplikace.",
+      ),
+    );
+    await userEvent.click(reloaded.getByRole("button", { name: "Co se odešle" }));
+    await userEvent.click(reloaded.getByRole("button", { name: "Potvrdit" }));
+    await vi.waitFor(() =>
+      expect(reloaded.getByRole("status").element().textContent?.trim()).toBe("Odesláno Buddymu."),
+    );
+
+    // Confirming after reload reused exact original commandId + messageId -> 0 duplicates, now durable.
+    expect(dispatchedTurns).toHaveLength(2);
+    expect(dispatchedTurns[1]!.input.commandId).toBe(firstCommandId);
+    expect(dispatchedTurns[1]!.input.message.messageId).toBe(firstMessageId);
+    expect(queued).toHaveLength(1);
+    expect(localStorage.getItem(sentKey)).toContain("ds1");
+    expect(localStorage.getItem(attemptsKey)).toBeNull();
+    await expect.element(reloaded.getByText("Vyřízeno (1)")).toBeVisible();
   });
 
   it("keeps an unconfirmed irreversible step's commandId across an intermediate revision update when its digest is unchanged", async () => {
@@ -1193,11 +1625,11 @@ describe("the Control Plane form in a real browser", () => {
     // Buddy processes s1 and publishes rev-2 while s2 stays open with unchanged digest ds2.
     await publish("rev-2", true, "ds2");
     await userEvent.click(screen.getByRole("button", { name: "Zpět" }));
-    await expect
-      .element(screen.getByRole("alert"))
-      .toHaveTextContent(
+    await vi.waitFor(() =>
+      expect(screen.getByRole("alert").element().textContent).toContain(
         "U části těchto zpráv dříve nepřišlo potvrzení ze serveru. Potvrzením se ověří pod původním ID bez duplikace.",
-      );
+      ),
+    );
     await userEvent.click(screen.getByRole("button", { name: "Co se odešle" }));
     await userEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
     await vi.waitFor(() =>
@@ -1236,10 +1668,10 @@ describe("the Control Plane form in a real browser", () => {
         return Promise.resolve(
           AsyncResult.failure(
             Cause.fail(
-              new OrchestrationV2DispatchCommandError({
-                commandId: CommandId.make(payload.input.commandId ?? "cmd-reject"),
-                commandType: "message.dispatch",
+              wireDispatchError({
+                commandId: payload.input.commandId ?? "cmd-reject",
                 message: "Server rejected command",
+                causeName: "OrchestratorCommandRejectedError",
               }),
             ),
           ),

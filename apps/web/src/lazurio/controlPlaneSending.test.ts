@@ -1,22 +1,49 @@
+import {
+  CommandId,
+  EnvironmentAuthorizationError,
+  OrchestrationV2DispatchCommandError,
+} from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
+import * as Schema from "effect/Schema";
+import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
+  __resetSendStateForTests,
+  attemptsForDigests,
   beginSend,
   clearSendAttempt,
   clearSendNotice,
   endSend,
-  getOrCreateSendAttempt,
-  hasPendingSendAttempt,
+  isDefiniteRejection,
+  isExactAttemptMatch,
+  isQueueBlockedFailure,
   isSending,
   pendingAttemptsOf,
   pruneSendAttempts,
-  sendAttemptKey,
+  recordSendAttempt,
   sendNoticeOf,
   sendProgressOf,
   setSendNotice,
   subscribeSending,
   updateSendProgress,
 } from "./controlPlaneSending";
+
+const encodeDispatchError = Schema.encodeSync(OrchestrationV2DispatchCommandError);
+const decodeDispatchError = Schema.decodeSync(OrchestrationV2DispatchCommandError);
+
+class MockRejectedError extends Schema.TaggedError<MockRejectedError>()(
+  "OrchestratorCommandRejectedError",
+  { message: Schema.String },
+) {}
+class MockPreviouslyRejectedError extends Schema.TaggedError<MockPreviouslyRejectedError>()(
+  "OrchestratorCommandPreviouslyRejectedError",
+  { message: Schema.String },
+) {}
+class MockGenericDispatchError extends Schema.TaggedError<MockGenericDispatchError>()(
+  "OrchestratorDispatchError",
+  { message: Schema.String },
+) {}
 
 describe("the Control Plane form's send guard", () => {
   it("lets one send run per thread, also for a form mounted again meanwhile", () => {
@@ -93,56 +120,135 @@ describe("the Control Plane form's send guard", () => {
     }
   });
 
-  it("persists commandId and messageId per semantic attempt key and prunes closed or changed items", () => {
+  it("distinguishes provable pre-commit rejections from post-commit or ambiguous dispatch errors", () => {
+    // Wire-decoded OrchestrationV2DispatchCommandError wrapping OrchestratorDispatchError (which
+    // can happen after commitCommand) MUST remain unconfirmed, never a definite rejection.
+    const postCommitWire = decodeDispatchError(
+      encodeDispatchError(
+        new OrchestrationV2DispatchCommandError({
+          commandId: CommandId.make("cmd-post-commit"),
+          commandType: "message.dispatch",
+          message: "Failed to offer delegated completion deliveries",
+          cause: new MockGenericDispatchError({ message: "post-commit offer failed" }),
+        }),
+      ),
+    );
+    expect(isDefiniteRejection(AsyncResult.failure(Cause.fail(postCommitWire)))).toBe(false);
+
+    // Generic OrchestrationV2DispatchCommandError without a provable pre-commit cause stays unconfirmed.
+    const bareWrapper = new OrchestrationV2DispatchCommandError({
+      commandId: CommandId.make("cmd-bare"),
+      commandType: "message.dispatch",
+      message: "Failed to dispatch orchestration V2 command",
+    });
+    expect(isDefiniteRejection(AsyncResult.failure(Cause.fail(bareWrapper)))).toBe(false);
+
+    // Wire-decoded OrchestratorCommandRejectedError proves pre-commit refusal.
+    const rejectedWire = decodeDispatchError(
+      encodeDispatchError(
+        new OrchestrationV2DispatchCommandError({
+          commandId: CommandId.make("cmd-rejected"),
+          commandType: "message.dispatch",
+          message: "Command rejected before commit",
+          cause: new MockRejectedError({ message: "queue rejected" }),
+        }),
+      ),
+    );
+    expect(isDefiniteRejection(AsyncResult.failure(Cause.fail(rejectedWire)))).toBe(true);
+
+    // Wire-decoded OrchestratorCommandPreviouslyRejectedError proves receipt status === "rejected"
+    // and preserves queue-blocked wording from detail.
+    const previouslyRejectedWire = decodeDispatchError(
+      encodeDispatchError(
+        new OrchestrationV2DispatchCommandError({
+          commandId: CommandId.make("cmd-prev-rejected"),
+          commandType: "message.dispatch",
+          message: "Provider cannot queue messages behind an active run.",
+          detail: "Provider cannot queue messages behind an active run.",
+          cause: new MockPreviouslyRejectedError({ message: "Previously rejected." }),
+        }),
+      ),
+    );
+    const prevFailure = AsyncResult.failure(Cause.fail(previouslyRejectedWire));
+    expect(isDefiniteRejection(prevFailure)).toBe(true);
+    expect(isQueueBlockedFailure(prevFailure)).toBe(true);
+
+    // Pre-dispatch authorization refusal is also a provable rejection.
+    const authFailure = AsyncResult.failure(
+      Cause.fail(
+        new EnvironmentAuthorizationError({
+          message: "Missing required scope",
+          requiredScope: "orchestration:operate",
+        }),
+      ),
+    );
+    expect(isDefiniteRejection(authFailure)).toBe(true);
+
+    // Lost transport / timeout / interrupt are never definite rejections.
+    expect(
+      isDefiniteRejection(
+        AsyncResult.failure(Cause.fail(new Error("Host did not confirm within 60 seconds."))),
+      ),
+    ).toBe(false);
+    expect(isDefiniteRejection(AsyncResult.failure(Cause.interrupt(1)))).toBe(false);
+  });
+
+  it("tracks unresolved attempts by item (id, digest), detects edited answers, and prunes only settled or changed items", () => {
     const thread = "env:attempts-unit";
-    const key1 = sendAttemptKey({
+    __resetSendStateForTests(thread);
+    const originalAttempt = {
+      commandId: "cmd-1",
+      messageId: "msg-1",
+      text: "Odpovědi z Control Plane (revize r1, r1):\n- [s1] Krok: Schválit (otisk ds1).\n  Vlastní text: Poznámka A",
       ids: ["s1"],
-      drafts: { s1: { digest: "ds1" } },
-      said: { s1: "- [s1] Krok: Schválit nevratný krok (otisk ds1)." },
-    });
-    const key1SameDigest = sendAttemptKey({
-      ids: ["s1"],
-      drafts: { s1: { digest: "ds1" } },
-      said: { s1: "- [s1] Krok: Schválit nevratný krok (otisk ds1)." },
-    });
-    const key1ChangedDigest = sendAttemptKey({
-      ids: ["s1"],
-      drafts: { s1: { digest: "ds1-v2" } },
-      said: { s1: "- [s1] Krok: Schválit nevratný krok (otisk ds1-v2)." },
-    });
-    expect(key1).toBe(key1SameDigest);
-    expect(key1).not.toBe(key1ChangedDigest);
-
-    let seq = 0;
-    const makeAttempt = (digests: Readonly<Record<string, string>>) => () => {
-      seq += 1;
-      return {
-        commandId: `cmd-${seq}`,
-        messageId: `msg-${seq}`,
-        digests,
-      };
+      said: { s1: "- [s1] Krok: Schválit (otisk ds1).\n  Vlastní text: Poznámka A" },
+      drafts: {
+        s1: {
+          digest: "ds1",
+          value: { kind: "irreversible" as const, choice: "approve" as const },
+          own: "Poznámka A",
+        },
+      },
+      digests: { s1: "ds1" },
     };
+    recordSendAttempt(thread, originalAttempt);
 
-    const first = getOrCreateSendAttempt(thread, key1, makeAttempt({ s1: "ds1" }));
-    const reused = getOrCreateSendAttempt(thread, key1, makeAttempt({ s1: "ds1" }));
-    expect(reused).toEqual(first);
-    expect(seq).toBe(1);
-    expect(hasPendingSendAttempt(thread, key1)).toBe(true);
-    expect(pendingAttemptsOf(thread)[key1]).toEqual(first);
+    // Exact match (even if outer revision changes) allows reusing the exact original commandId.
+    const overlapping = attemptsForDigests(pendingAttemptsOf(thread), { s1: "ds1" });
+    expect(overlapping).toEqual([originalAttempt]);
+    expect(
+      isExactAttemptMatch(overlapping[0]!, {
+        ids: ["s1"],
+        drafts: originalAttempt.drafts,
+        said: originalAttempt.said,
+      }),
+    ).toBe(true);
 
-    // Pruning while s1 still has digest ds1 keeps the attempt intact.
+    // Editing the note keeps the same (s1, ds1) overlap so it cannot silently allocate a second id.
+    expect(
+      isExactAttemptMatch(overlapping[0]!, {
+        ids: ["s1"],
+        drafts: {
+          s1: {
+            digest: "ds1",
+            value: { kind: "irreversible" as const, choice: "approve" as const },
+            own: "Poznámka B",
+          },
+        },
+        said: { s1: "- [s1] Krok: Schválit (otisk ds1).\n  Vlastní text: Poznámka B" },
+      }),
+    ).toBe(false);
+
+    // Pruning while (s1, ds1) stays open & unpersisted retains the attempt.
     pruneSendAttempts(thread, { s1: "ds1", h1: "dh1" });
-    expect(hasPendingSendAttempt(thread, key1)).toBe(true);
+    expect(pendingAttemptsOf(thread)).toEqual([originalAttempt]);
 
-    // Pruning once s1's digest changes drops the stale attempt so a changed step gets a fresh id.
+    // Pruning once s1's digest changes (or s1 is durably persisted in sent / closed) removes it.
     pruneSendAttempts(thread, { s1: "ds1-v2" });
-    expect(hasPendingSendAttempt(thread, key1)).toBe(false);
+    expect(pendingAttemptsOf(thread)).toEqual([]);
 
-    const fresh = getOrCreateSendAttempt(thread, key1ChangedDigest, makeAttempt({ s1: "ds1-v2" }));
-    expect(fresh.commandId).not.toBe(first.commandId);
-    expect(fresh.messageId).not.toBe(first.messageId);
-    clearSendAttempt(thread, key1ChangedDigest);
-    expect(hasPendingSendAttempt(thread, key1ChangedDigest)).toBe(false);
-    expect(pendingAttemptsOf(thread)).toEqual({});
+    recordSendAttempt(thread, originalAttempt);
+    clearSendAttempt(thread, "cmd-1");
+    expect(pendingAttemptsOf(thread)).toEqual([]);
   });
 });
