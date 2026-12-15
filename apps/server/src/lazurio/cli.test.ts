@@ -9,6 +9,10 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   AuthRelayConfigureScope,
+  AuthTokenExchangeGrantType,
+  AuthEnvironmentBootstrapTokenType,
+  AuthAccessTokenType,
+  EnvironmentHttpApi,
   AuthRelayWriteScope,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -16,6 +20,14 @@ import {
 } from "@t3tools/contracts";
 import * as NetService from "@t3tools/shared/Net";
 import { assert, describe, it } from "@effect/vitest";
+import * as Context from "effect/Context";
+import type * as Digest from "effect/crypto/Digest";
+import * as Etag from "effect/http/Etag";
+import * as HttpPlatform from "effect/http/HttpPlatform";
+import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as HttpApi from "effect/http-api/HttpApi";
+import * as AuthHttp from "../auth/http.ts";
+import { NativeLeaseReader, nativeHash } from "./nativeLease.ts";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -195,8 +207,63 @@ describe("t3 lazurio", () => {
     Effect.gen(function* () {
       yield* run(["lazurio", "capabilities"]);
       assert.deepStrictEqual(yield* printed, [
-        '{"version":1,"managedFolder":true,"modelRecommendation":true,"providerRefresh":true,"operatorPairing":true,"agentCli":true,"requestHistory":true,"threadSendIdempotency":true,"threadSendOutcome":true,"buddyThread":true,"actingSender":true,"nativeLeaseBinding":true,"nativeLeaseExtend":true}',
+        '{"version":1,"managedFolder":true,"modelRecommendation":true,"providerRefresh":true,"operatorPairing":true,"agentCli":true,"requestHistory":true,"threadSendIdempotency":true,"threadSendOutcome":true,"buddyThread":true,"actingSender":true,"nativeLeaseBinding":true,"nativeLeaseExtend":true,"nativeLeaseAuthorization":true}',
       ]);
+    }).pipe(Effect.provide(TestConsole.layer)),
+  );
+
+  it.effect(
+    "requires both lease id and absolute deadline before attempting native authorization",
+    () =>
+      Effect.gen(function* () {
+        const base = makeBaseDir();
+        for (const args of [[], ["--lease-id", "synthetic_lease_123456"]]) {
+          const error = yield* Effect.flip(
+            run([
+              "lazurio",
+              "pairing",
+              "--base-dir",
+              base,
+              "--native-lease-authorization-v1",
+              ...args,
+            ]),
+          );
+          assert.isTrue(CliError.isCliError(error) && error._tag === "UserError");
+        }
+        assert.deepStrictEqual(NodeFS.readdirSync(base), []);
+        assert.deepStrictEqual(yield* printed, []);
+      }).pipe(Effect.provide(TestConsole.layer)),
+  );
+
+  it.effect("rejects imprecise v1 deadlines on both commands before opening storage", () =>
+    Effect.gen(function* () {
+      const now = Date.UTC(2099, 0, 1);
+      yield* TestClock.setTime(now);
+      const prefix = isoOf(now + 120000).slice(0, -5);
+      for (const [command, flag] of [
+        ["pairing", "--session-expires-at"],
+        ["lease-extend", "--expires-at"],
+      ] as const) {
+        for (const suffix of [".0Z", ".00Z", ".0009Z", ".000000001Z", "+00:00", ".000+00:00"]) {
+          const base = makeBaseDir();
+          const error = yield* Effect.flip(
+            run([
+              "lazurio",
+              command,
+              "--base-dir",
+              base,
+              "--lease-id",
+              "synthetic_lease_123456",
+              "--native-lease-authorization-v1",
+              flag,
+              prefix + suffix,
+            ]),
+          );
+          assert.isTrue(CliError.isCliError(error) && error._tag === "UserError");
+          assert.deepStrictEqual(NodeFS.readdirSync(base), []);
+        }
+      }
+      assert.deepStrictEqual(yield* printed, []);
     }).pipe(Effect.provide(TestConsole.layer)),
   );
 
@@ -971,3 +1038,132 @@ describe("t3 lazurio", () => {
       }).pipe(Effect.provide(TestConsole.layer)),
   );
 });
+
+class NativeTokenApi extends HttpApi.make("environment").add(EnvironmentHttpApi.groups.auth) {}
+
+it.live(
+  "keeps the CLI opt-in independent of App pairing and confirms only a committed HTTP exchange across restart",
+  () =>
+    Effect.gen(function* () {
+      const baseDir = makeBaseDir();
+      const config = ServerConfig.layerTest(process.cwd(), baseDir);
+      const authLayer = layerAuth(ManagedPolicy.layerTest()).pipe(Layer.provideMerge(config));
+      // Open the server-owned database before any CLI process, then reopen it for redemption.
+      yield* EnvironmentAuth.EnvironmentAuth.pipe(Effect.provide(authLayer));
+      const key = makeDpopKey();
+      const now = (yield* DateTime.now).epochMilliseconds;
+      const L = isoOf(Math.floor(now / 1000) * 1000 + 120000);
+      const proof = key.thumbprint;
+      let checks = 0;
+      const reader = async (id: string, active: boolean) => {
+        checks++;
+        return {
+          active: true,
+          leaseId: id,
+          subject: "11111111-1111-4111-8111-111111111111",
+          grant: "assignee",
+          username: null,
+          organization: null,
+          hosting: "environment-demo",
+          origin: "https://t3code.demo.test",
+          proofKeyThumbprint: proof,
+          pairingAttemptHash: nativeHash(id),
+          state: active ? "active" : "minting",
+          expiresAt: active ? isoOf(now + 200000) : L,
+          sessionExpiresAt: isoOf(now + 3600000),
+          authorization_duration: null,
+          authorization_duration_continuity: "unverified_legacy_personal",
+        };
+      };
+      const routes = HttpApiBuilder.layer(NativeTokenApi).pipe(
+        Layer.provide(AuthHttp.layer),
+        Layer.provide(AuthHttp.layerAuthenticatedAuth),
+        Layer.provideMerge(authLayer),
+        Layer.provideMerge(HttpPlatform.layer.pipe(Layer.provideMerge(Etag.layerWeak))),
+        Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      );
+      const service = yield* Effect.acquireRelease(
+        Effect.sync(() => HttpRouter.toWebHandler(routes, { disableLogger: true })),
+        (web) => Effect.promise(() => web.dispose()),
+      );
+      const context = yield* Effect.context<Digest.Digest>().pipe(
+        Effect.map(Context.add(NativeLeaseReader, reader)),
+      );
+      const url = "http://127.0.0.1/oauth/token";
+      const header = "X-Lazurio-Native-Chat-Confirmation";
+      const post = (credential: string, refresh = false) =>
+        Effect.promise(() =>
+          service.handler(
+            new Request(url, {
+              method: "POST",
+              headers: {
+                host: "127.0.0.1",
+                dpop: key.sign({
+                  method: "POST",
+                  url,
+                  token: refresh ? credential : "",
+                  iat: Math.floor(now / 1000),
+                }),
+              },
+              body: new URLSearchParams({
+                grant_type: AuthTokenExchangeGrantType,
+                subject_token: credential,
+                subject_token_type: refresh
+                  ? AuthAccessTokenType
+                  : AuthEnvironmentBootstrapTokenType,
+                requested_token_type: AuthAccessTokenType,
+              }),
+            }),
+            context,
+          ),
+        );
+      for (const authorized of [false, true]) {
+        const id = authorized ? "test_lease_authorized" : "test_lease_unbound";
+        const flags = authorized ? ["--native-lease-authorization-v1"] : [];
+        const args = ["--base-dir", baseDir, "--lease-id", id, "--json", ...flags];
+        yield* run([
+          "lazurio",
+          "pairing",
+          ...args,
+          "--session-expires-at",
+          authorized ? L.replace(".000Z", "Z") : L.replace("Z", "9Z"),
+        ]).pipe(Effect.provideService(NativeLeaseReader, reader));
+        const code = JSON.parse((yield* printed).at(-1)!) as { credential: string };
+        const response = yield* post(code.credential);
+        assert.strictEqual(response.status, 200);
+        const body = yield* Effect.promise(
+          () => response.json() as Promise<Record<string, string>>,
+        );
+        assert.sameMembers(Object.keys(body), [
+          "access_token",
+          "issued_token_type",
+          "token_type",
+          "expires_in",
+          "scope",
+        ]);
+        const confirmation = response.headers.get(header);
+        if (authorized) assert.match(confirmation ?? "", /^v2\.[\w-]{43}$/);
+        else {
+          assert.isNull(confirmation);
+          assert.strictEqual(checks, 0);
+        }
+        const replay = yield* post(code.credential);
+        assert.strictEqual(replay.status, 401);
+        assert.isNull(replay.headers.get(header));
+        const refresh = yield* post(body.access_token!, true);
+        assert.strictEqual(refresh.status, 200);
+        assert.isNull(refresh.headers.get(header));
+        yield* run([
+          "lazurio",
+          "lease-extend",
+          ...args,
+          "--expires-at",
+          authorized ? isoOf(now + 160000) : isoOf(now + 160000).replace("Z", "9Z"),
+        ]).pipe(Effect.provideService(NativeLeaseReader, reader));
+        assert.strictEqual(JSON.parse((yield* printed).at(-1)!).extended, 1);
+      }
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, TestConsole.layer)),
+    ),
+);

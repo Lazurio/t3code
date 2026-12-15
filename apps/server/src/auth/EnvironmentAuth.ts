@@ -38,6 +38,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Semaphore from "effect/Semaphore";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 
@@ -45,6 +46,13 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerConfig from "../config.ts";
 import type { ActingSender } from "../lazurio/actingSender.ts";
 import {
+  bindNativeExchange,
+  commitNativeLease,
+  initializeNativeLeases,
+  issueNativeLease,
+  nativeConfirmation,
+  prepareNativeExchange,
+  validateNativeSession,
   isNativeLeaseSessionSubject,
   parseNativeLeasePairingSubject,
   type ParsedNativeLeasePairingSubject,
@@ -540,7 +548,7 @@ export class EnvironmentAuth extends Context.Service<
         readonly proofKeyThumbprint?: string;
       },
     ) => Effect.Effect<
-      AuthAccessTokenResult,
+      AuthAccessTokenResult & { readonly nativeConfirmation?: string },
       | ServerAuthInvalidCredentialError
       | ServerAuthInvalidRequestError
       | ServerAuthConnectApprovalPendingError
@@ -555,6 +563,7 @@ export class EnvironmentAuth extends Context.Service<
       ServerAuthInvalidCredentialError | ServerAuthInternalError
     >;
     readonly createPairingLink: (input?: {
+      readonly nativeLeaseAuthorization?: boolean;
       readonly ttl?: Duration.Duration;
       readonly label?: string;
       readonly scopes?: ReadonlyArray<AuthEnvironmentScope>;
@@ -871,6 +880,7 @@ const resolveNativeLeaseDeadline = Effect.fnUntraced(function* (
 /** @public */
 export const make = Effect.gen(function* () {
   const policy = yield* EnvironmentAuthPolicy.EnvironmentAuthPolicy;
+  const sql = yield* SqlClient.SqlClient;
   const bootstrapCredentials = yield* PairingGrantStore.PairingGrantStore;
   const sessions = yield* SessionStore.SessionStore;
   const secretStore = yield* ServerSecretStore.ServerSecretStore;
@@ -1111,7 +1121,7 @@ export const make = Effect.gen(function* () {
 
   type ResolvedBootstrapGrant = Pick<
     PairingGrantStore.BootstrapGrant,
-    "scopes" | "subject" | "label"
+    "scopes" | "subject" | "label" | "pairingId" | "proofKeyThumbprint"
   > & {
     readonly method: PairingGrantStore.BootstrapGrant["method"] | "reusable-dev-token";
   };
@@ -1208,7 +1218,7 @@ export const make = Effect.gen(function* () {
 
   const exchangeBootstrapCredentialForAccessToken: EnvironmentAuth["Service"]["exchangeBootstrapCredentialForAccessToken"] =
     (credential, requestedScopes, requestMetadata, input) => {
-      const exchangeSince = (revocationsAtStart: number) =>
+      const exchangeSince = (revocationsAtStart: number, pairingId?: string) =>
         resolveBootstrapGrant(credential, {
           ...input,
           requestMetadata,
@@ -1233,6 +1243,12 @@ export const make = Effect.gen(function* () {
                 return yield* new ServerAuthScopeNotGrantedError({});
               }
               const nativeLease = parseNativeLeasePairingSubject(grant.subject);
+              if (
+                (pairingId !== undefined &&
+                  (!nativeLease || grant.pairingId !== pairingId || !grant.proofKeyThumbprint)) ||
+                (nativeLease && grant.proofKeyThumbprint && !pairingId)
+              )
+                return yield* new ServerAuthInvalidCredentialError({});
               const sessionSubject = nativeLease ? nativeLease.sessionSubject : grant.subject;
               const isPlainPairingLink =
                 grant.method === "one-time-token" && grant.subject === PAIRING_LINK_SUBJECT;
@@ -1298,14 +1314,70 @@ export const make = Effect.gen(function* () {
                 : issueUnlessOthersRevokedSince(revocationsAtStart, issue);
             }),
           ),
-          Effect.flatMap(toAccessTokenResult),
-          (exchange) =>
-            input?.proofKeyThumbprint ? connectTrustLock.withPermits(1)(exchange) : exchange,
         );
-      return Ref.get(otherSessionRevocations).pipe(
-        Effect.flatMap(exchangeSince),
-        Effect.withSpan("EnvironmentAuth.exchangeBootstrapCredentialForAccessToken"),
-      );
+      const invalid = () => new ServerAuthInvalidCredentialError({});
+      return Effect.gen(function* () {
+        const count = yield* Ref.get(otherSessionRevocations);
+        const key = input?.proofKeyThumbprint;
+        if (!key) return yield* exchangeSince(count).pipe(Effect.flatMap(toAccessTokenResult));
+        const prepared = yield* prepareNativeExchange(
+          sql,
+          sessions.nativeInstallation,
+          credential,
+          key,
+        ).pipe(Effect.mapError(invalid));
+        return yield* connectTrustLock.withPermits(1)(
+          Effect.gen(function* () {
+            if (!prepared)
+              return yield* exchangeSince(count).pipe(Effect.flatMap(toAccessTokenResult));
+            if ((yield* Ref.get(otherSessionRevocations)) !== count) return yield* invalid();
+            const session = yield* commitNativeLease(
+              sql,
+              Effect.gen(function* () {
+                const issued = yield* exchangeSince(count, prepared.row.pairing_id);
+                yield* bindNativeExchange(sql, prepared, issued.sessionId);
+                return issued;
+              }),
+            ).pipe(
+              Effect.catchTags({
+                NativeLeaseExtendValidationError: () => Effect.fail(invalid()),
+                SqlError: () => Effect.fail(invalid()),
+              }),
+            );
+            const current = yield* commitNativeLease(
+              sql,
+              validateNativeSession(
+                sql,
+                prepared.installation,
+                prepared.row.lease_id,
+                session.sessionId,
+                key,
+                true,
+              ),
+            ).pipe(Effect.mapError(invalid));
+            if (
+              !current ||
+              current.row.pairing_id !== prepared.row.pairing_id ||
+              current.row.code_end <= (yield* DateTime.now).epochMilliseconds
+            )
+              return yield* invalid();
+            const token = yield* toAccessTokenResult(session);
+            const confirmation = yield* Effect.try({
+              try: () =>
+                nativeConfirmation(
+                  { ...current.lease, limit: current.row.original_limit },
+                  prepared.installation,
+                  current.row.code_end,
+                  credential,
+                  token.access_token,
+                  token.expires_in,
+                ),
+              catch: invalid,
+            });
+            return { ...token, nativeConfirmation: confirmation };
+          }),
+        );
+      }).pipe(Effect.withSpan("EnvironmentAuth.exchangeBootstrapCredentialForAccessToken"));
     };
 
   const toPairingCredential = (issued: IssuedPairingLink): AuthPairingCredentialResult => ({
@@ -1351,7 +1423,23 @@ export const make = Effect.gen(function* () {
         "so this server cannot create pairing links",
       );
     }
-    return yield* issuePairingLink(input);
+    const native = input?.subject ? parseNativeLeasePairingSubject(input.subject) : null;
+    if (!native) {
+      if (input?.nativeLeaseAuthorization)
+        return yield* new ServerAuthPairingLinkCreationError({ cause: "Missing native lease" });
+      return yield* issuePairingLink(input);
+    }
+    return yield* issueNativeLease(
+      sql,
+      sessions.nativeInstallation,
+      native,
+      input?.nativeLeaseAuthorization === true,
+      (key) => issuePairingLink({ ...input, ...(key ? { proofKeyThumbprint: key } : {}) }),
+    ).pipe(
+      Effect.mapError(
+        () => new ServerAuthPairingLinkCreationError({ cause: "Native lease unavailable" }),
+      ),
+    );
   });
 
   const listPairingLinks: EnvironmentAuth["Service"]["listPairingLinks"] = (input) =>
@@ -2002,15 +2090,20 @@ const revokePairedClientsThePolicyDisallows = Effect.fn(
   }
 });
 
-export const layer = Layer.effect(EnvironmentAuth, make).pipe(
+const baseLayer = Layer.effect(EnvironmentAuth, make).pipe(
   Layer.provideMerge(PairingGrantStore.layer),
   Layer.provideMerge(SessionStore.layer),
   Layer.provideMerge(EnvironmentAuthPolicy.layer),
 );
 
+// Only the server sets up the overlay table. CLI processes never migrate a live database.
+export const layer = baseLayer.pipe(
+  Layer.provide(Layer.effectDiscard(Effect.flatMap(SqlClient.SqlClient, initializeNativeLeases))),
+);
+
 const layerStorage = Layer.mergeAll(ServerSecretStore.layer, SqlitePersistence.layerCliConfig);
 
-export const layerRuntime = layer.pipe(
+export const layerRuntime = baseLayer.pipe(
   Layer.provideMerge(LazurioPeerLinkPolicy.layer),
   Layer.provideMerge(ManagedPolicy.layer),
   Layer.provideMerge(layerStorage),
