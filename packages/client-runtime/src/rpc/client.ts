@@ -235,6 +235,19 @@ export class HostedChatIntent extends Context.Reference<RpcSession | undefined>(
   { defaultValue: () => undefined },
 ) {}
 
+// A grouped Undo must still own every original connection after waiting in a lane.
+export class HostedSettlementCurrent extends Context.Reference<(() => boolean) | undefined>(
+  "@t3tools/client-runtime/rpc/HostedSettlementCurrent",
+  { defaultValue: () => undefined },
+) {}
+
+export function hostedSettlementAllowed(
+  actions: HostedChatActions | undefined,
+  action: "settle" | "unsettle",
+) {
+  return actions?.unsettle === true && (action === "unsettle" || actions.settle);
+}
+
 export function hostedMessageAction(
   launch: boolean,
   text: string,
@@ -276,6 +289,8 @@ function hostedAction(
           return "create";
         case "thread.settle":
           return "settle";
+        case "thread.unsettle":
+          return "unsettle";
         case "message.dispatch":
           return hostedMessageAction(false, command.text, command.attachments.length);
       }
@@ -292,11 +307,12 @@ export const checkHostedAction = Effect.fnUntraced(function* (
   if (!session.hostedChat && !owner) return;
   const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
   const current = yield* SubscriptionRef.get(supervisor.session);
-  if (
-    owner !== session ||
-    Option.getOrNull(current) !== session ||
-    !session.hostedChat?.read()?.[action]
-  ) {
+  const actions = session.hostedChat?.read();
+  const permitted =
+    action === "settle" || action === "unsettle"
+      ? hostedSettlementAllowed(actions, action) && (yield* HostedSettlementCurrent)?.()
+      : actions?.[action];
+  if (owner !== session || Option.getOrNull(current) !== session || !permitted) {
     return yield* scopeRequiredError(AuthOrchestrationOperateScope);
   }
 });

@@ -36,6 +36,7 @@ import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import * as Persistence from "../platform/persistence.ts";
 import {
   HostedChatIntent,
+  HostedSettlementCurrent,
   EnvironmentRpcRequestObserver,
   requestInSession,
   type EnvironmentUnaryRpcTag,
@@ -316,8 +317,14 @@ describe("RpcSessionFactory", () => {
             return { sequence: calls };
           });
         const { dispatchCommand, launchThread } = ORCHESTRATION_V2_WS_METHODS;
+        let current = true;
+        let directions: { settle: boolean; unsettle?: boolean } = { settle: true };
         const session: RpcSession.RpcSession = {
           ...original,
+          hostedChat: {
+            ...original.hostedChat!,
+            read: () => original.hostedChat?.read() && { ...actions, ...directions },
+          },
           client: {
             ...original.client,
             [dispatchCommand]: counted,
@@ -341,6 +348,7 @@ describe("RpcSessionFactory", () => {
           requestInSession(session, tag, payload as EnvironmentRpcInput<T>).pipe(
             Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
             Effect.provideService(HostedChatIntent, session),
+            Effect.provideService(HostedSettlementCurrent, () => current),
             Effect.provideService(EnvironmentRpcRequestObserver, {
               observe: () =>
                 (swap
@@ -362,7 +370,26 @@ describe("RpcSessionFactory", () => {
         expect(yield* check(WS_METHODS.attachmentsCreateUploadUrl, {})).toBe(true);
         expect(yield* check(WS_METHODS.assetsPersistChatAttachments, {})).toBe(true);
         expect(yield* check(WS_METHODS.attachmentsDelete, {})).toBe(false);
-        expect(calls).toBe(6);
+        const settle = { type: "thread.settle" };
+        const reverse = { type: "thread.unsettle", reason: "user" };
+        expect(yield* check(dispatchCommand, reverse)).toBe(false);
+        directions = { settle: true, unsettle: false };
+        expect(yield* check(dispatchCommand, settle)).toBe(false);
+        expect(yield* check(dispatchCommand, reverse)).toBe(false);
+        directions = { settle: false, unsettle: true };
+        expect(yield* check(dispatchCommand, settle)).toBe(false);
+        expect(yield* check(dispatchCommand, reverse)).toBe(true);
+        directions = { settle: true, unsettle: true };
+        expect(yield* check(dispatchCommand, settle)).toBe(true);
+        for (const restoreUnsettledAt of [null, "2026-01-02T03:04:05.000Z"]) {
+          expect(yield* check(dispatchCommand, { ...reverse, restoreUnsettledAt })).toBe(true);
+        }
+        current = false;
+        expect(yield* check(dispatchCommand, reverse)).toBe(false);
+        current = true;
+        expect(yield* check(dispatchCommand, reverse, true)).toBe(false);
+        yield* SubscriptionRef.set(active, Option.some(session));
+        expect(calls).toBe(10);
         expect(yield* check(launchThread, { initialMessage: ordinary }, true)).toBe(false);
         expect(yield* check(dispatchCommand, { type: "message.dispatch", ...ordinary })).toBe(
           false,
@@ -378,7 +405,7 @@ describe("RpcSessionFactory", () => {
         expect(yield* check(dispatchCommand, { type: "thread.create" })).toBe(false);
         expect(yield* check(WS_METHODS.attachmentsCreateUploadUrl, {})).toBe(false);
         expect(yield* check(WS_METHODS.assetsPersistChatAttachments, {})).toBe(false);
-        expect(calls).toBe(6);
+        expect(calls).toBe(10);
       }),
   );
 

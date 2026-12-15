@@ -64,7 +64,9 @@ import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { showThreadUndoNotice } from "./showThreadUndoNotice";
 import { useAtomCommand } from "../state/use-atom-command";
 import { isHostedChat } from "../connection/runtime";
-import { readHostedSocket } from "../lazurio/hostedActions";
+import { hostedSettlementAllowed } from "@t3tools/client-runtime/rpc";
+import { makeHostedSettlementNotices } from "../lazurio/hostedSettlement";
+import { readHostedSocket, watchHostedSocket } from "../lazurio/hostedActions";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 
@@ -293,15 +295,21 @@ export function canTurnThreadIntoProject(threadRef: ScopedThreadRef): boolean {
 function threadOperationFailure(target: ScopedThreadRef) {
   return readEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope)
     ? null
-    : AsyncResult.failure(
-        Cause.fail(
-          new EnvironmentAuthorizationError({
-            message: m(msg("This connection cannot change threads.")),
-            requiredScope: AuthOrchestrationOperateScope,
-          }),
-        ),
-      );
+    : operationDenied();
 }
+
+function operationDenied() {
+  return AsyncResult.failure(
+    Cause.fail(
+      new EnvironmentAuthorizationError({
+        message: m(msg("This connection cannot change threads.")),
+        requiredScope: AuthOrchestrationOperateScope,
+      }),
+    ),
+  );
+}
+
+const beginHostedSettle = makeHostedSettlementNotices(operationDenied);
 
 export function useThreadActions() {
   const archiveThreadMutation = useOrchestrationCommand(threadEnvironment.archive, {
@@ -317,13 +325,15 @@ export function useThreadActions() {
     threadEnvironment.settle,
     { reportFailure: false },
     isHostedChat
-      ? (id) => readHostedSocket(id)?.hostedChat?.read()?.settle === true
+      ? (id) => hostedSettlementAllowed(readHostedSocket(id)?.hostedChat?.read(), "settle")
       : threadTriagePermitted,
   );
   const unsettleThreadMutation = useOrchestrationCommand(
     threadEnvironment.unsettle,
     { reportFailure: false },
-    threadTriagePermitted,
+    isHostedChat
+      ? (id) => hostedSettlementAllowed(readHostedSocket(id)?.hostedChat?.read(), "unsettle")
+      : threadTriagePermitted,
   );
   const pinThreadMutation = useOrchestrationCommand(threadEnvironment.pin, {
     reportFailure: false,
@@ -766,6 +776,7 @@ export function useThreadActions() {
         ),
       );
     }
+    if (isHostedChat) return operationDenied();
     ThreadUndo.invalidate("settle", scopedThreadKey(target));
     // reason "user" pins active until real activity, suppressing auto-settle.
     return unsettleThreadMutation({
@@ -776,6 +787,25 @@ export function useThreadActions() {
         ...(restoreUnsettledAt === undefined ? {} : { restoreUnsettledAt }),
       },
     });
+  };
+
+  // This permission belongs only to a new gesture on a settled sidebar row.
+  const unsettleThreadFromRow = async (target: ScopedThreadRef) => {
+    if (!isHostedChat) return unsettleThread(target);
+    if (!readEnvironmentServerConfigLoaded(target.environmentId)) return operationDenied();
+    const { environmentId, threadId } = target;
+    const owner = readHostedSocket(environmentId);
+    const current = () =>
+      owner === readHostedSocket(environmentId) &&
+      hostedSettlementAllowed(owner?.hostedChat?.read(), "unsettle");
+    if (!current()) return operationDenied();
+    ThreadUndo.invalidate("settle", scopedThreadKey(target));
+    const result = await unsettleThreadMutation({
+      environmentId,
+      input: { threadId, reason: "user" },
+      hostedCurrent: current,
+    });
+    return result._tag === "Success" && !current() ? operationDenied() : result;
   };
 
   const setThreadAutoSettle = async (target: ScopedThreadRef, enabled: boolean) => {
@@ -877,6 +907,47 @@ export function useThreadActions() {
     // treats either as a promotion that un-settles; settling supersedes them.
     ThreadUndo.invalidate("pin", scopedThreadKey(target));
     ThreadUndo.invalidate("snooze", scopedThreadKey(target));
+    if (isHostedChat) {
+      const { environmentId, threadId } = target;
+      const owner = readHostedSocket(environmentId);
+      const current = () =>
+        owner === readHostedSocket(environmentId) &&
+        hostedSettlementAllowed(owner?.hostedChat?.read(), "settle");
+      if (!owner || !current()) return operationDenied();
+      const restoreUnsettledAt = resolved?.thread.unsettledAt ?? null;
+      const confirm = beginHostedSettle({
+        key: scopedThreadKey(target),
+        current,
+        watch: (changed) => watchHostedSocket(environmentId, owner, changed),
+        restore:
+          resolved && undoPlan.length === 1 && undoPlan[0].action === "unsettle"
+            ? (hostedCurrent) =>
+                unsettleThreadMutation({
+                  environmentId,
+                  input: { threadId, reason: "user", restoreUnsettledAt },
+                  hostedCurrent,
+                })
+            : undefined,
+        offer: (claim, undo) =>
+          showThreadUndoNotice({
+            action: "Settled",
+            claim,
+            undo,
+            failureTitle: m(msg("Failed to undo settle")),
+          }),
+      });
+      const result = await settleThreadMutation({
+        environmentId,
+        input: { threadId },
+        hostedCurrent: current,
+      });
+      const accepted = result._tag === "Success" && current();
+      confirm(accepted);
+      if (result._tag !== "Success") return result;
+      if (!accepted) return operationDenied();
+      if (wokeAt !== null) markThreadVisited(scopedThreadKey(target), wokeAt);
+      return result;
+    }
     const action = ThreadUndo.begin("settle", scopedThreadKey(target));
     const result = await settleThreadMutation({
       environmentId: target.environmentId,
@@ -1082,6 +1153,7 @@ export function useThreadActions() {
     confirmAndDeleteThread,
     settleThread,
     unsettleThread,
+    unsettleThreadFromRow,
     snoozeThread,
     unsnoozeThread,
     pinThread,

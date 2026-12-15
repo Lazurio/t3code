@@ -1,3 +1,5 @@
+import { hostedSettlementAllowed } from "@t3tools/client-runtime/rpc";
+import { hostedSidebarActions, readHostedSocket } from "../lazurio/hostedActions";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { m } from "../i18n/messages";
@@ -962,6 +964,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectScopeItems: lookupProjectScopeItems,
   } = useSidebarLookups();
   const delegatedUnderParent = useDelegatedUnderParent();
+  const hostedActions = useAtomValue(hostedSidebarActions);
   const everyEnvironmentIsManaged = useEveryEnvironmentManaged();
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
@@ -973,6 +976,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const {
     settleThread,
     unsettleThread,
+    unsettleThreadFromRow,
     snoozeThread,
     unsnoozeThread,
     pinThread,
@@ -1841,7 +1845,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const attemptUnsettle = (threadRef: ScopedThreadRef) => {
     void (async () => {
-      const result = await unsettleThread(threadRef);
+      const result = await unsettleThreadFromRow(threadRef);
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         toastManager.add(
@@ -1995,11 +1999,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     (threadRef: ScopedThreadRef, action: SidebarSweepAction, event: PointerEvent) => {
       const originKey = scopedThreadKey(threadRef);
       const originSection = sectionByThreadKeyRef.current.get(originKey);
+      const owners =
+        hostedActions && action !== "unsnooze"
+          ? new Map(Array.from(hostedActions.keys(), (id) => [id, readHostedSocket(id)]))
+          : null;
       const canApply = (key: string) => {
         const thread = threadByKeyRef.current.get(key);
         return (
           thread !== undefined &&
           sectionByThreadKeyRef.current.get(key) === originSection &&
+          (!owners ||
+            action === "unsnooze" ||
+            (owners.get(thread.environmentId) === readHostedSocket(thread.environmentId) &&
+              hostedSettlementAllowed(
+                owners.get(thread.environmentId)?.hostedChat?.read(),
+                action,
+              ))) &&
           serverConfigs.has(thread.environmentId)
         );
       };
@@ -2028,6 +2043,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           sweepTo(threadListRef.current && sidebarThreadKeyAtY(threadListRef.current, y)),
         onEnd: () => {
           const keys = sweptKeys.filter(canApply);
+          if (owners && keys.length !== sweptKeys.length) return;
           if (action === "settle") {
             settleThreads(keys);
             return;
@@ -2543,7 +2559,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             {
               id: "settle",
               label: gt`Settle (${{ count: settlingThreads.length }})`,
-              disabled: settlingThreads.length === 0 || !canOperateThreads(settlingThreads, true),
+              disabled:
+                hostedActions !== null ||
+                settlingThreads.length === 0 ||
+                !canOperateThreads(settlingThreads, true),
             },
             ...(canSnoozeSelection
               ? [
@@ -2611,7 +2630,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   return current && current.settledOverride !== "settled" ? [current] : [];
                 })
               : selectedThreads;
-      if (clicked.value === "settle" && actionTargets.length === 0) return;
+      if (clicked.value === "settle" && (hostedActions !== null || actionTargets.length === 0))
+        return;
       if (
         clicked.value !== "mark-unread" &&
         !checkThreadOperations(actionTargets, isThreadTriageAction(clicked.value))
@@ -2902,7 +2922,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               canTurnIntoProject: canTurnThreadIntoProject(threadRef),
               canRename: !fromSearch,
               supports: {
-                settlement: configLoaded,
+                settlement: configLoaded && hostedActions === null,
                 autoSettleOptOut: supportsAutoSettleOptOut,
                 snooze: configLoaded,
                 pinning: configLoaded,
@@ -2915,6 +2935,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
+        if (hostedActions && (clicked.value === "settle" || clicked.value === "unsettle")) return;
         if (
           threadActionRequiresOperate(clicked.value) &&
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value))
@@ -3736,7 +3757,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 ? "unsettle"
                                 : "settle"
                           }
-                          settlementSupported={serverConfigs.has(thread.environmentId)}
+                          settlementSupported={
+                            serverConfigs.has(thread.environmentId) &&
+                            (hostedActions === null ||
+                              section === "snoozed" ||
+                              hostedSettlementAllowed(
+                                hostedActions.get(thread.environmentId),
+                                section === "settled" ? "unsettle" : "settle",
+                              ))
+                          }
                           snoozeSupported={serverConfigs.has(thread.environmentId)}
                           pinningSupported={serverConfigs.has(thread.environmentId)}
                           multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
