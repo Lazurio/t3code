@@ -964,8 +964,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectScopeItems: lookupProjectScopeItems,
   } = useSidebarLookups();
   const delegatedUnderParent = useDelegatedUnderParent();
-  const hostedActions = useAtomValue(hostedSidebarActions);
   const everyEnvironmentIsManaged = useEveryEnvironmentManaged();
+  const hostedActions = useAtomValue(hostedSidebarActions(serverConfigs));
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);

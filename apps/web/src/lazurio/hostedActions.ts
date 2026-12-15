@@ -11,7 +11,6 @@ import { useSyncExternalStore } from "react";
 import { isHostedChat } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSession, readEnvironmentScope } from "../state/session";
-import { environmentServerConfigsAtom } from "../state/server";
 
 const ordinary = Atom.make<RpcSession | null>(null);
 const liveSocket = Atom.family((id: EnvironmentId) =>
@@ -67,14 +66,16 @@ export function watchHostedSocket(id: EnvironmentId, owner: RpcSession, check: (
   };
 }
 
-export const hostedSidebarActions = Atom.make((get) => {
-  if (!isHostedChat) return null;
-  const actions = new Map<EnvironmentId, HostedChatActions | undefined>();
-  for (const id of get(environmentServerConfigsAtom).keys()) {
-    const chat = get(liveSocket(id))?.hostedChat;
-    if (!chat) continue;
-    actions.set(id, chat.read());
-    get.addFinalizer(chat.subscribe(() => get.refreshSelf()));
-  }
-  return actions;
-});
+export const hostedSidebarActions = Atom.family((configs: ReadonlyMap<EnvironmentId, unknown>) =>
+  Atom.make((get) => {
+    if (!isHostedChat) return null;
+    const actions = new Map<EnvironmentId, HostedChatActions | undefined>();
+    for (const id of configs.keys()) {
+      const chat = get(liveSocket(id))?.hostedChat;
+      if (!chat) continue;
+      actions.set(id, chat.read());
+      get.addFinalizer(chat.subscribe(() => get.refreshSelf()));
+    }
+    return actions;
+  }),
+);
