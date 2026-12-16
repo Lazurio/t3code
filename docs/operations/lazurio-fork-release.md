@@ -2824,10 +2824,11 @@ ignoruje, protože tagy nezačínají na `v`. Nové verze je nepoužívají.
 
 Prostředí Lazuria dříve experimentovala s externím sdílením účtů přes AI proxy hub, ale
 tento směr byl 2026-12-16 definitivně opuštěn ve prospěch výhradně přímého oficiálního
-přihlášení k poskytovatelům (jeden aktivní AI účet v Prostředí, přepínání jen ručním
-odhlášením). V důsledku tohoto rozhodnutí fork v samostatné úzké změně odstraňuje
-upstreamovou integraci proxy hubu pro limity využití, její fixture, překladové klíče
-(`e3548407052e9e12`, `5adabd515ad931c3`) i zmínky v uživatelské dokumentaci a evalech:
+přihlášení k poskytovatelům (nejvýše jeden aktivní AI účet u každého poskytovatele
+v Prostředí, změna účtu u téhož poskytovatele jen ručním odhlášením). V důsledku tohoto
+rozhodnutí fork v samostatné úzké změně odstraňuje upstreamovou integraci proxy hubu pro
+limity využití, její fixture, překladové klíče (`e3548407052e9e12`, `5adabd515ad931c3`) i
+zmínky v uživatelské dokumentaci a evalech:
 
 - **Smazané soubory upstreamu** hlídá přesný seznam `allowed_upstream_removals` v
   `.github/workflows/lazurio-fork-ci.yml` (`git diff --diff-filter=D` oproti
