@@ -1,3 +1,4 @@
+import { isHostedChat } from "../connection/runtime";
 import { hostedSettlementAllowed } from "@t3tools/client-runtime/rpc";
 import { hostedSidebarActions, readHostedSocket } from "../lazurio/hostedActions";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -1239,7 +1240,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
   // Pinning from a row keeps rows in place while the menu is open.
   const projectScopeItems = useOrderWhileOpen(
-    everyEnvironmentIsManaged
+    isHostedChat || everyEnvironmentIsManaged
       ? lookupProjectScopeItems.filter((item) => item.value !== ADD_PROJECT_SCOPE_ITEM_VALUE)
       : lookupProjectScopeItems,
     (item) => item.value,
@@ -3653,14 +3654,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   <span>
                     <T>No projects yet</T>
                   </span>
-                  <button
-                    type="button"
-                    onClick={openAddProjectCommandPalette}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-                  >
-                    <PlusIcon className="-mx-0.5 size-3" />
-                    <T>Add project</T>
-                  </button>
+                  {!isHostedChat && (
+                    <button
+                      type="button"
+                      onClick={openAddProjectCommandPalette}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                    >
+                      <PlusIcon className="-mx-0.5 size-3" />
+                      <T>Add project</T>
+                    </button>
+                  )}
                 </>
               ) : scopedProjectGroups.length > 0 ? (
                 <>
