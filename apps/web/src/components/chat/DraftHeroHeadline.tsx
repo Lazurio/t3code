@@ -1,3 +1,4 @@
+import { isHostedChat } from "../../connection/runtime";
 import { lazurioFolderOf } from "../../lazurio/managedFolder";
 import type { DraftId } from "~/composerDraftStore";
 import { useComposerDraftStore } from "~/composerDraftStore";
@@ -147,7 +148,7 @@ export function DraftHeroHeadline({
   const pickerItems: readonly PickerItem[] = useOrderWhileOpen(
     [
       ...menuEntries.map(({ group }) => ({ value: group.projectKey, label: group.displayName })),
-      { value: ADD_PROJECT_VALUE, label: gt`Add project` },
+      ...(isHostedChat ? [] : [{ value: ADD_PROJECT_VALUE, label: gt`Add project` }]),
     ],
     (item) => item.value,
     pickerOpen,
@@ -313,6 +314,8 @@ export function DraftHeroHeadline({
         </ComboboxList>
       </ComboboxPopup>
     </Combobox>
+  ) : isHostedChat ? (
+    resolvedProjectTitle && <DraftProjectName value={resolvedProjectTitle} singleLine />
   ) : (
     <button
       type="button"

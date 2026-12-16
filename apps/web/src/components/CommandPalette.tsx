@@ -1,3 +1,4 @@
+import { isHostedChat } from "../connection/runtime";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -1791,8 +1792,10 @@ function OpenCommandPaletteDialog(props: {
       openAddProjectFlow();
     },
   };
-  // Lazurio (LazurioPlatform F51): when every Environment is managed, none takes another project.
-  if (!everyEnvironmentManaged(environments)) actionItems.push(addProjectAction);
+  // The desktop host supplies the projects even before the first server config arrives.
+  if (!isHostedChat) {
+    if (!everyEnvironmentManaged(environments)) actionItems.push(addProjectAction);
+  }
 
   if (wslAddProjectEnvironmentOption) {
     actionItems.push({
@@ -2014,7 +2017,10 @@ function OpenCommandPaletteDialog(props: {
                 value: NEW_THREAD_IN_GROUP,
                 label: gt`Projects`,
                 // Every project archived and no "No project" home leaves only adding one.
-                items: projectThreadItems.length > 0 ? projectThreadItems : [addProjectAction],
+                items:
+                  isHostedChat || projectThreadItems.length > 0
+                    ? projectThreadItems
+                    : [addProjectAction],
               },
             ]
           : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) && portForwardItem
