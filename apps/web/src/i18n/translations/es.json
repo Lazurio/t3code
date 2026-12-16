@@ -15529,7 +15529,6 @@
   "31effb8eda96d61c": "Clave de gestión",
   "3c5d56cf95f2d856": "Por defecto, el nombre de host del hub",
   "0c026221dcd2820b": "Añadir una fuente de cuotas HTTP",
-  "e3548407052e9e12": "Añadir un hub de CLIProxyAPI",
   "cedbce06121a1d2f": [
     "Consulta las cuotas desde un punto de conexión en ",
     {
@@ -20851,7 +20850,6 @@
   "5984818f07f6decd": "Animaciones de captura",
   "7d8c4fc69eb08bd8": "agentes cli codex claude cursor grok fx kiro opencode antigravity google iniciar sesión cerrar sesión instalar suscripción instancias autenticación clave de api modelos configuración binario ruta directorio de configuración codex_home shadow home endpoint argumentos variables de entorno nombre visible color de acento personalizado favorito oculto compactación automática sesiones nativas importar reanudar",
   "c7d523a8080278d1": "Proveedores de uso",
-  "5adabd515ad931c3": "fuentes de uso CLIProxyAPI proxy de CLI hub cuota suscripción límites gestión clave añadir quitar",
   "9064800223f7e641": "Generadores de texto",
   "4789486105d5b4aa": "modelo api clave de api openai openrouter anthropic ollama lm studio endpoint personalizado url base títulos de hilos mensajes de commit",
   "ba742ef27be1950e": "Intervalo de comprobación de estado",

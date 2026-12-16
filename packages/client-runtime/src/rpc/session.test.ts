@@ -199,9 +199,9 @@ const SOURCE_EVENT: ServerConfigStreamEventType = {
   payload: {
     sources: [
       {
-        id: UsageLimitSourceId.make("proxy"),
-        kind: "cliproxy",
-        label: "Proxy",
+        id: UsageLimitSourceId.make("quota"),
+        kind: "http",
+        label: "Quota",
         checkedAt: "2026-09-04T00:00:00Z",
         accounts: [],
       },

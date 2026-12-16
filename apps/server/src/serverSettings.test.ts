@@ -11,7 +11,6 @@ import {
   SecretProviderId,
   ServerSettings,
   ServerSettingsPatch,
-  UsageLimitSourceConfig,
   UsageLimitSourceId,
   type SettingsSecretValue,
   type SimlockDeviceHostConfig,
@@ -41,13 +40,6 @@ import { SECRET_REDACTED } from "./settingsSecrets.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 
 const encodeServerSettings = Schema.encodeSync(ServerSettings);
-// Clients from before HTTP sources decode only "cliproxy" and reject the whole settings payload.
-const decodePreHttpUsageLimitSources = Schema.decodeUnknownSync(
-  Schema.Record(
-    UsageLimitSourceId,
-    Schema.Struct({ ...UsageLimitSourceConfig.fields, kind: Schema.Literal("cliproxy") }),
-  ),
-);
 
 const decodeServerSettings = Schema.decodeUnknownEffect(ServerSettings);
 const decodeServerSettingsJson = Schema.decodeUnknownEffect(Schema.fromJsonString(ServerSettings));
@@ -295,6 +287,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
 
         const client = ServerSettingsModule.redactServerSettingsForClient(saved, {
           secretReferences: true,
+          httpUsageLimitSources: true,
         });
         assert.notInclude(JSON.stringify(client), "otlp-password");
         assert.notInclude(JSON.stringify(client), "otlp-key");
@@ -652,7 +645,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           },
           usageLimitSources: {
             [UsageLimitSourceId.make("hub")]: {
-              kind: "cliproxy",
+              kind: "http",
               url: "https://hub.example.test",
               managementKey: "quota-secret",
               enabled: true,
@@ -681,6 +674,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         ];
         const client = ServerSettingsModule.redactServerSettingsForClient(saved, {
           secretReferences: true,
+          httpUsageLimitSources: true,
         });
         const disk = yield* fs.readFileString(config.settingsPath);
         for (const value of values) {
@@ -970,7 +964,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           },
           usageLimitSources: {
             [hub]: {
-              kind: "cliproxy",
+              kind: "http",
               url: "https://hub.test",
               managementKey: usageReference,
               enabled: true,
@@ -1025,20 +1019,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           openrouter: "",
         });
         assert.equal(legacy.sourceControlHosts.bitbucket?.accessToken, SECRET_REDACTED);
-        assert.equal(legacy.usageLimitSources[hub]?.managementKey, SECRET_REDACTED);
-        assert.deepEqual(
-          Object.keys(
-            decodePreHttpUsageLimitSources(encodeServerSettings(legacy).usageLimitSources),
-          ),
-          [hub],
-        );
-        assert.equal(
-          ServerSettingsModule.redactServerSettingsForClient(withUsage, {
-            secretReferences: false,
-            httpUsageLimitSources: true,
-          }).usageLimitSources[quota]?.kind,
-          "http",
-        );
+        assert.deepEqual(encodeServerSettings(legacy).usageLimitSources, {});
+        const withHttpCapability = ServerSettingsModule.redactServerSettingsForClient(withUsage, {
+          secretReferences: false,
+          httpUsageLimitSources: true,
+        });
+        assert.equal(withHttpCapability.usageLimitSources[hub]?.managementKey, SECRET_REDACTED);
+        assert.equal(withHttpCapability.usageLimitSources[quota]?.kind, "http");
         assert.equal(legacy.textGenerators[router]?.apiKey, SECRET_REDACTED);
         assert.equal(legacy.easDeviceHosts[0]?.accessToken, SECRET_REDACTED);
         assert.equal(legacy.simlockDeviceHosts[0]?.agentToken, SECRET_REDACTED);
@@ -1118,7 +1105,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         },
         usageLimitSources: {
           [hub]: {
-            kind: "cliproxy" as const,
+            kind: "http" as const,
             url: input.hubUrl,
             managementKey: input.secret,
             enabled: true,
@@ -1260,7 +1247,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         cloudSpeechCredentials: { openai: personal("Voice/key"), xai: work },
         usageLimitSources: {
           [hub]: {
-            kind: "cliproxy",
+            kind: "http",
             url: "https://hub.test",
             managementKey: personal("Hub/key"),
             enabled: true,
@@ -1284,7 +1271,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         secretProviders: { [SecretProviderId.make("personal")]: null },
         usageLimitSources: {
           [hub]: {
-            kind: "cliproxy",
+            kind: "http",
             url: "https://hub.test",
             managementKey: SECRET_REDACTED,
             enabled: true,
@@ -2528,4 +2515,45 @@ it.effect("publishes edits made before the restored settings watch is registered
       assert.equal(Option.getOrThrow(published).responseStreamingMode, "paragraph");
     }).pipe(Effect.provide(settingsLayer));
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.effect(
+  "drops unsupported persisted usage limit source kinds on load without resetting other settings",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const config = yield* ServerConfig.ServerConfig;
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      yield* fs.writeFileString(
+        config.settingsPath,
+        JSON.stringify({
+          responseStreamingMode: "paragraph",
+          usageLimitSources: {
+            "retired-source": {
+              kind: "legacy-hub",
+              url: "https://legacy.example.test",
+              managementKey: "secret",
+              enabled: true,
+            },
+            "http-quota": {
+              kind: "http",
+              url: "https://quota.example.test/v1/usage",
+              managementKey: "",
+              enabled: true,
+            },
+          },
+        }),
+      );
+      yield* service.start;
+      const loaded = yield* service.getSettings;
+      assert.equal(loaded.responseStreamingMode, "paragraph");
+      assert.deepEqual(Object.keys(loaded.usageLimitSources), ["http-quota"]);
+      assert.equal(loaded.usageLimitSources[UsageLimitSourceId.make("http-quota")]?.kind, "http");
+    }).pipe(
+      Effect.provide(
+        layerServerSettings().pipe(
+          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+    ),
 );

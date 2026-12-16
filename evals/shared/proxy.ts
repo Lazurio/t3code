@@ -11,8 +11,8 @@ const decodeProxyConfig = Schema.decodeUnknownSync(
   ]),
 );
 /**
- * Reads the CLIProxyAPI provider from `$CODEX_HOME/config.toml` (default `~/.codex`): the one
- * `T3CODE_EVAL_MODEL_PROVIDER` names, else `model_provider` when it is custom, else `vibeproxy`.
+ * Reads the custom OpenAI-compatible provider from `$CODEX_HOME/config.toml` (default `~/.codex`):
+ * the one `T3CODE_EVAL_MODEL_PROVIDER` names, else `model_provider` when it is custom, else `vibeproxy`.
  */
 export const proxyConfig = () => {
   const config = decodeProxyConfig(
@@ -25,7 +25,7 @@ export const proxyConfig = () => {
 import json, os, pathlib, sys, tomllib
 home = pathlib.Path(os.environ.get('CODEX_HOME') or pathlib.Path.home() / '.codex')
 def fail(message):
-  print(json.dumps({'error': message + ' The GPT evals call models through a CLIProxyAPI server set up as a custom model provider in Codex: set model_provider = "<name>" and add [model_providers.<name>] with base_url and its key.'}))
+  print(json.dumps({'error': message + ' The GPT evals call models through a custom OpenAI-compatible model provider in Codex: set model_provider = "<name>" and add [model_providers.<name>] with base_url and its key.'}))
   sys.exit()
 path = home / 'config.toml'
 if not path.is_file(): fail(f'No Codex config at {path}.')

@@ -17,7 +17,7 @@ pnpm workflow-authoring --out runs/baseline
 pnpm workflow-authoring --out runs/shorter --skill /path/to/variant.md --baseline runs/baseline/results.ndjson
 ```
 
-- Models go through the `vibeproxy` CLIProxyAPI provider in `~/.codex/config.toml`. Default models:
+- Models go through the `vibeproxy` custom model provider in `~/.codex/config.toml`. Default models:
   `gpt-6.1-terra` and `gpt-6-luna`. Pass `--model` once per model to change them.
 - Flags: `--skill <file>` (a variant of the skill), `--case <id>` (repeatable), `--samples <n>`
   (default 3), `--reasoning <level>` (default `low`), `--baseline <results.ndjson>`.

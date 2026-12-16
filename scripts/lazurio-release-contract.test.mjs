@@ -68,6 +68,12 @@ const allowedUpstreamChanges = (/allowed_upstream_changes=\(\n([^]*?)\n\s*\)\n/.
   .split("\n")
   .map((line) => line.trim())
   .filter((line) => line.length > 0 && !line.startsWith("#"));
+const allowedUpstreamRemovals = (
+  /allowed_upstream_removals=\(\n([^]*?)\n\s*\)\n/.exec(ci)?.[1] ?? ""
+)
+  .split("\n")
+  .map((line) => line.trim())
+  .filter((line) => line.length > 0 && !line.startsWith("#"));
 const overlayMayChange = (file) =>
   overlayFolder.test(file) || allowedUpstreamChanges.includes(file);
 
@@ -784,10 +790,14 @@ NodeTest.test("the image build context excludes local state and secrets", () => 
 });
 
 NodeTest.test("the overlay changes only listed upstream files and its own folders", async () => {
+  NodeAssert.match(ci, /git diff --name-only --diff-filter=d "\$UPSTREAM_SHA\.\.HEAD"/);
+  NodeAssert.match(ci, /git diff --name-only --diff-filter=D "\$UPSTREAM_SHA\.\.HEAD"/);
   NodeAssert.match(ci, /grep -E '\^\(apps\|packages\|scripts\)\/'/);
   NodeAssert.match(ci, /grep -vE '\^apps\/\[\^\/\]\+\/src\/lazurio\/'/);
   NodeAssert.match(ci, /grep -vxF -f <\(printf '%s\\n' "\$\{allowed_upstream_changes\[@\]\}"\)/);
+  NodeAssert.match(ci, /grep -vxF -f <\(printf '%s\\n' "\$\{allowed_upstream_removals\[@\]\}"\)/);
   NodeAssert.match(ci, /if \[ -n "\$unexpected" \]; then[^]*?exit 1/);
+  NodeAssert.match(ci, /if \[ -n "\$unexpected_removals" \]; then[^]*?exit 1/);
   const list = /allowed_upstream_changes=\(\n([^]*?)\n\s*\)\n/.exec(ci)?.[1];
   NodeAssert.ok(list, "the guard must declare allowed_upstream_changes");
   const lines = list.split("\n").map((line) => line.trim());
@@ -808,6 +818,28 @@ NodeTest.test("the overlay changes only listed upstream files and its own folder
   // The overlay's own folders pass whole only because upstream has nothing there.
   const upstreamSha = /UPSTREAM_SHA: ([0-9a-f]{40})/.exec(ci)?.[1];
   NodeAssert.ok(upstreamSha);
+  NodeAssert.ok(
+    allowedUpstreamRemovals.length > 0,
+    "the guard must declare allowed_upstream_removals",
+  );
+  NodeAssert.equal(
+    new Set(allowedUpstreamRemovals).size,
+    allowedUpstreamRemovals.length,
+    "removal allowlist entries must be unique",
+  );
+  for (const entry of allowedUpstreamRemovals) {
+    NodeAssert.match(entry, /^(apps|packages|scripts)\/[\w./-]+\.[a-z0-9]+$/, entry);
+    NodeAssert.doesNotMatch(entry, /[*?[\]{}]|\.\.|\/$/, entry);
+    NodeAssert.doesNotMatch(entry, overlayFolder, entry);
+    NodeAssert.ok(
+      !allowedUpstreamChanges.includes(entry),
+      `${entry} must not appear in both allowlists`,
+    );
+    NodeAssert.doesNotThrow(() =>
+      NodeChildProcess.execFileSync("git", ["cat-file", "-e", `${upstreamSha}:${entry}`]),
+    );
+    await NodeAssert.rejects(() => NodeFSP.access(entry), `${entry} must be removed from disk`);
+  }
   const upstreamApps = NodeChildProcess.execFileSync(
     "git",
     ["ls-tree", "-r", "--name-only", upstreamSha, "--", "apps"],
@@ -3696,27 +3728,61 @@ NodeTest.test(
 );
 
 NodeTest.test(
-  "upstream translation catalogs stay untouched and default client language is system",
+  "upstream translation catalogs stay untouched except the two retired web usage-hub keys, and default client language is system",
   async () => {
     const upstreamSha = /UPSTREAM_SHA: ([0-9a-f]{40})/.exec(ci)?.[1];
     NodeAssert.ok(upstreamSha);
     const upstreamLocales = ["de", "en", "es", "fr", "ja", "ko", "pl", "pt-BR", "ru", "sv", "zh"];
-    const upstreamTranslationFiles = upstreamLocales.flatMap((locale) => [
-      `apps/web/src/i18n/translations/${locale}.json`,
-      `apps/mobile/src/i18n/translations/${locale}.json`,
-    ]);
+    const mobileTranslationFiles = upstreamLocales.map(
+      (locale) => `apps/mobile/src/i18n/translations/${locale}.json`,
+    );
     NodeAssert.doesNotThrow(() =>
       NodeChildProcess.execFileSync("git", [
         "diff",
         "--quiet",
         upstreamSha,
         "--",
-        ...upstreamTranslationFiles,
+        ...mobileTranslationFiles,
       ]),
     );
-    for (const file of upstreamTranslationFiles) {
+    for (const file of mobileTranslationFiles) {
       NodeAssert.ok(!overlayMayChange(file), `${file} must not be on allowed_upstream_changes`);
     }
+
+    // Decision trace (2026-12-16): web upstream catalogs remove only the two retired keys;
+    // every other key and translation must remain byte-for-byte identical to UPSTREAM_SHA.
+    const retiredWebKeys = new Set(["e3548407052e9e12", "5adabd515ad931c3"]);
+    for (const locale of upstreamLocales) {
+      const file = `apps/web/src/i18n/translations/${locale}.json`;
+      NodeAssert.ok(overlayMayChange(file), `${file} must be explicitly allowlisted`);
+      const upstreamJson = JSON.parse(
+        NodeChildProcess.execFileSync("git", ["show", `${upstreamSha}:${file}`], {
+          encoding: "utf8",
+          maxBuffer: 16 * 1024 * 1024,
+        }),
+      );
+      const currentJson = JSON.parse(await read(file));
+      for (const retiredKey of retiredWebKeys) {
+        NodeAssert.ok(
+          !(retiredKey in currentJson),
+          `${file} must not retain retired key ${retiredKey}`,
+        );
+        delete upstreamJson[retiredKey];
+      }
+      NodeAssert.deepEqual(
+        currentJson,
+        upstreamJson,
+        `${file} may differ from upstream only by removing the two retired keys`,
+      );
+    }
+    const csCatalog = JSON.parse(await read("apps/web/src/i18n/translations/cs.json"));
+    for (const retiredKey of retiredWebKeys) {
+      NodeAssert.ok(
+        !(retiredKey in csCatalog),
+        `cs.json must not retain retired key ${retiredKey}`,
+      );
+    }
+
     const settingsContract = await read("packages/contracts/src/settings.ts");
     NodeAssert.match(
       settingsContract,
@@ -3817,5 +3883,58 @@ NodeTest.test(
     ]) {
       NodeAssert.ok(overlayMayChange(file), file);
     }
+  },
+);
+
+NodeTest.test(
+  "usage limit sources accept only direct HTTP endpoints across contracts, server, and web",
+  async () => {
+    const [
+      settingsContract,
+      usageLimitsContract,
+      serverSettings,
+      usageLimitSources,
+      usageProviderSettings,
+      addUsageDialog,
+      addUsageLogic,
+      settingsSearch,
+    ] = await Promise.all(
+      [
+        "packages/contracts/src/settings.ts",
+        "packages/contracts/src/providerUsageLimits.ts",
+        "apps/server/src/serverSettings.ts",
+        "apps/server/src/usage/UsageLimitSources.ts",
+        "apps/web/src/components/settings/UsageProviderSettings.tsx",
+        "apps/web/src/components/settings/AddUsageLimitSourceDialog.tsx",
+        "apps/web/src/components/settings/AddUsageLimitSourceDialog.logic.ts",
+        "apps/web/src/components/settings/settingsSearch.ts",
+      ].map(read),
+    );
+
+    NodeAssert.match(
+      settingsContract,
+      /export const UsageLimitSourceConfig = Schema\.Struct\(\{\s*kind: Schema\.Literals\(\["http"\]\),/,
+    );
+    NodeAssert.match(
+      usageLimitsContract,
+      /export const UsageLimitSourceSnapshot = Schema\.Struct\(\{\s*id: UsageLimitSourceId,\s*kind: Schema\.Literals\(\["http"\]\),/,
+    );
+    NodeAssert.match(serverSettings, /function stripUnsupportedUsageLimitSources\(/);
+    NodeAssert.match(
+      serverSettings,
+      /usageLimitSources: client\.httpUsageLimitSources \? shaped\.usageLimitSources : \{\},/,
+    );
+    NodeAssert.match(
+      usageLimitSources,
+      /Reset credit redemption is not supported for HTTP usage limit sources\./,
+    );
+    NodeAssert.match(usageProviderSettings, /<T>Add HTTP source<\/T>/);
+    NodeAssert.match(addUsageDialog, /kind = "http"/);
+    NodeAssert.match(addUsageLogic, /kind: "http" = "http"/);
+    NodeAssert.match(
+      settingsSearch,
+      /msg\("usage sources http quota subscription limits add remove"\)/,
+    );
+    NodeAssert.equal(allowedUpstreamRemovals.length, 5);
   },
 );

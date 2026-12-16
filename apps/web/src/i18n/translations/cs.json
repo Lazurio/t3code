@@ -16977,7 +16977,6 @@
   "31effb8eda96d61c": "Klíč pro správu",
   "3c5d56cf95f2d856": "Výchozí je název hostitele hubu",
   "0c026221dcd2820b": "Přidat HTTP zdroj kvót",
-  "e3548407052e9e12": "Přidat hub CLIProxyAPI",
   "cedbce06121a1d2f": [
     "Načítat kvóty z koncového bodu na ",
     {
@@ -22576,7 +22575,6 @@
   "5984818f07f6decd": "Animace při zachycení",
   "7d8c4fc69eb08bd8": "agenti cli codex claude cursor grok fx kiro opencode antigravity google přihlásit se odhlásit se instalace předplatné instance ověření api klíč modely konfigurace cesta k binárce konfigurační adresář codex_home shadow home koncový bod argumenty proměnné prostředí zobrazovaný název barva zvýraznění vlastní oblíbené skryté automatické zhuštění nativní relace import pokračovat",
   "c7d523a8080278d1": "Poskytovatelé využití",
-  "5adabd515ad931c3": "zdroje využití CLIProxyAPI CLI proxy hub kvóta předplatné limity klíč správy přidat odebrat",
   "9064800223f7e641": "Generátory textu",
   "4789486105d5b4aa": "model api api klíč openai openrouter anthropic ollama lm studio vlastní koncový bod základní url názvy vláken zprávy commitů",
   "ba742ef27be1950e": "Interval kontroly stavu",

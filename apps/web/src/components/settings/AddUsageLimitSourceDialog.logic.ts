@@ -3,7 +3,7 @@ import { type UnifiedSettings, UsageLimitSourceId } from "@t3tools/contracts";
 export function sourceIdFromUrl(
   url: string,
   sources: UnifiedSettings["usageLimitSources"],
-  kind: "http" | "cliproxy" = "cliproxy",
+  kind: "http" = "http",
 ): UsageLimitSourceId {
   const saved = Object.entries(sources).find(
     ([, source]) => source.kind === kind && source.url === url,
@@ -17,7 +17,7 @@ export function sourceIdFromUrl(
     .toLowerCase()
     .replace(/[^a-z0-9.-]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  // Settings merge by ID, so adding a different hub must not replace an existing entry.
+  // Settings merge by ID, so adding another endpoint on the same host must not replace an existing entry.
   const base = `${kind}-${slug || "source"}`;
   let id = base;
   for (let suffix = 2; id in sources; suffix += 1) {

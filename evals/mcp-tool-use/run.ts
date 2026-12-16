@@ -117,7 +117,7 @@ const MODELS = {
   "gpt-6-luna": "GPT-6 Luna",
 } as const;
 type Model = keyof typeof MODELS;
-/** GPT models replay a Codex capture through CLIProxyAPI, the rest a Claude Code capture. */
+/** GPT models replay a Codex capture through the configured custom proxy, the rest a Claude Code capture. */
 const isCodex = (model: Model): model is Extract<Model, `gpt-${string}`> =>
   model.startsWith("gpt-");
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -128,7 +128,7 @@ export const PRICES = {
   "claude-opus-5-5": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
 };
 type PricedModel = keyof typeof PRICES;
-/** GPT models that can play the shell through CLIProxyAPI, when no Anthropic key is at hand. */
+/** GPT models that can play the shell through the configured custom proxy, when no Anthropic key is at hand. */
 const PROXY_SHELL_MODELS = ["gpt-6-luna", "gpt-6.1-terra"] as const;
 type ShellModel = PricedModel | (typeof PROXY_SHELL_MODELS)[number];
 const isPricedModel = (model: ShellModel): model is PricedModel => model in PRICES;
@@ -502,7 +502,7 @@ const MessagesRequest = Schema.Struct({
   messages: Schema.Array(Schema.Struct({ role: Schema.String, content: Content })),
   tools: Schema.Array(Schema.StructWithRest(Schema.Struct({ name: Schema.String }), Rest)),
 });
-// A CLIProxyAPI capture keeps the Anthropic body at request.provider_native.
+// A proxy capture keeps the Anthropic body at request.provider_native.
 const Capture = Schema.Struct({ request: Schema.Struct({ provider_native: MessagesRequest }) });
 const ResponsesRequest = Schema.StructWithRest(
   Schema.Struct({
@@ -3447,7 +3447,7 @@ const main = Effect.gen(function* () {
     }),
   );
   // Trimmed captures without user data ship beside the cases. `--template` also takes a raw
-  // CLIProxyAPI capture.
+  // proxy capture.
   const templatePath =
     flags.template ||
     path.join(import.meta.dirname, "templates", codex ? "codex.json.gz" : "claude.json.gz");

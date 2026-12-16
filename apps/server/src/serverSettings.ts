@@ -196,14 +196,8 @@ export function redactServerSettingsForClient(
     ...shaped,
     observability: mapObservabilityUrls(shaped.observability, redactConfiguredUrl),
     secretProviders: withoutUnknownSecretProviderConfigs(shaped),
-    // Older clients decode only "cliproxy" sources and reject the whole settings payload otherwise.
-    usageLimitSources: client.httpUsageLimitSources
-      ? shaped.usageLimitSources
-      : Object.fromEntries(
-          Object.entries(shaped.usageLimitSources).filter(
-            ([, source]) => source.kind === "cliproxy",
-          ),
-        ),
+    // Older clients without the httpUsageLimitSources capability do not decode "http" sources.
+    usageLimitSources: client.httpUsageLimitSources ? shaped.usageLimitSources : {},
   });
 }
 
@@ -617,6 +611,22 @@ function readInstanceBinaryPaths(file: unknown): unknown {
   return { ...file, providerInstances };
 }
 
+/** Drops unsupported persisted usage limit source kinds so upgrades never reset settings. */
+function stripUnsupportedUsageLimitSources(raw: unknown): unknown {
+  if (!Predicate.isObject(raw) || Array.isArray(raw)) return raw;
+  const sources = (raw as { readonly usageLimitSources?: unknown }).usageLimitSources;
+  if (!Predicate.isObject(sources) || Array.isArray(sources)) return raw;
+  const entries = Object.entries(sources);
+  const kept = entries.filter(
+    ([, entry]) =>
+      Predicate.isObject(entry) &&
+      !Array.isArray(entry) &&
+      (entry as { readonly kind?: unknown }).kind === "http",
+  );
+  if (kept.length === entries.length) return raw;
+  return { ...raw, usageLimitSources: Object.fromEntries(kept) };
+}
+
 /**
  * A settings file as the server reads it: its settings, or the defaults when the file or its
  * legacy fields are rejected, with the cause. Pure, so the CLI reads files as the server does.
@@ -629,7 +639,11 @@ function decodeSettingsFile(
   const decoded = Exit.isFailure(parsed)
     ? parsed
     : decodePersistedServerSettingsExit(
-        managed.withDefaults(readInstanceBinaryPaths(readMcpServerSnippets(parsed.value))),
+        managed.withDefaults(
+          stripUnsupportedUsageLimitSources(
+            readInstanceBinaryPaths(readMcpServerSnippets(parsed.value)),
+          ),
+        ),
       );
   const legacy = decodeLegacyProviderSettingsJsonExit(raw);
   const failure = Exit.isFailure(decoded)
