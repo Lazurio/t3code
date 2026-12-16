@@ -999,6 +999,27 @@ export const UsageLimitSourceConfig = Schema.Struct({
 });
 export type UsageLimitSourceConfig = typeof UsageLimitSourceConfig.Type;
 
+const decodeUsageLimitSourceIdOption = Schema.decodeUnknownOption(UsageLimitSourceId);
+const decodeUsageLimitSourceConfigOption = Schema.decodeUnknownOption(UsageLimitSourceConfig);
+
+/** Decodes supported usage limit sources and omits unrecognized entries from older or newer peers. */
+const ForwardCompatibleUsageLimitSources = Schema.Record(Schema.String, Schema.Unknown).pipe(
+  Schema.decodeTo(
+    Schema.Record(UsageLimitSourceId, UsageLimitSourceConfig),
+    SchemaTransformation.transform({
+      decode: (raw) =>
+        Object.fromEntries(
+          Object.entries(raw).filter(
+            ([id, entry]) =>
+              Option.isSome(decodeUsageLimitSourceIdOption(id)) &&
+              Option.isSome(decodeUsageLimitSourceConfigOption(entry)),
+          ),
+        ) as Record<UsageLimitSourceId, Schema.Codec.Encoded<typeof UsageLimitSourceConfig>>,
+      encode: (value) => value,
+    }),
+  ),
+);
+
 export const TextGeneratorKind = Schema.Literals(["openaiCompatible", "anthropic"]);
 export type TextGeneratorKind = typeof TextGeneratorKind.Type;
 
@@ -1667,8 +1688,8 @@ export const ServerSettings = Schema.Struct({
   offeredSourceControlProviders: Schema.Record(Schema.String, Schema.Boolean).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
-  // User-chosen ids preserve rows across edits; undecodable entries round-trip untouched.
-  usageLimitSources: Schema.Record(UsageLimitSourceId, UsageLimitSourceConfig).pipe(
+  // User-chosen ids preserve rows across edits; unrecognized entries from older or newer peers are dropped on decode.
+  usageLimitSources: ForwardCompatibleUsageLimitSources.pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
   textGenerators: Schema.Record(ProviderInstanceId, TextGeneratorConfig).pipe(

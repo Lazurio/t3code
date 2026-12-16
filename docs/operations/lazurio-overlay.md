@@ -730,11 +730,13 @@ odběru `subscribeAppsLocale` rozhraní v1 už načteného shellu. Když údaj
 chybí, včetně staršího shellu, použije první podporovaný jazyk prohlížeče,
 jinak angličtinu. Změna jazyka Apps se projeví i po otevření stránky
 a do osobní volby se nezapisuje. Bublina Buddyho dál používá jazyk své
-hostitelské stránky. Všech 22 upstreamových překladových
-katalogů (`apps/{web,mobile}/src/i18n/translations/{de,en,es,fr,ja,ko,pl,pt-BR,ru,sv,zh}.json`)
-zůstává bajt po bajtu totožných s upstreamem (mimo `allowed_upstream_changes`),
-aby se při budoucích rebasech nehromadily konflikty v cizích katalozích; proto
-fork nepožaduje upstreamové `vp run i18n:check` (z nedotčeného upstream
-`AGENTS.md` a vypnutého `.github/workflows/ci.yml`), ale hlídá pokrytí `cs.json`
-a čistotu upstream katalogů přímo v `.github/workflows/lazurio-fork-ci.yml`,
+hostitelské stránky. Všech 11 upstreamových mobilních překladových
+katalogů (`apps/mobile/src/i18n/translations/{de,en,es,fr,ja,ko,pl,pt-BR,ru,sv,zh}.json`)
+zůstává bajt po bajtu totožných s upstreamem (mimo `allowed_upstream_changes`);
+11 upstreamových webových katalogů (`apps/web/src/i18n/translations/{de,en,es,fr,ja,ko,pl,pt-BR,ru,sv,zh}.json`)
+zůstává klíč po klíči totožných s upstreamem s jedinou zapsanou výjimkou odebrání
+dvou vyřazených klíčů (`e3548407052e9e12`, `5adabd515ad931c3`) podle stopy rozhodnutí
+z 2026-12-16 v `docs/operations/lazurio-fork-release.md`. Fork proto nadále nepožaduje
+upstreamové `vp run i18n:check`, ale hlídá pokrytí `cs.json` a přesnou čistotu obou
+sad upstream katalogů přímo v `.github/workflows/lazurio-fork-ci.yml`,
 `apps/web/src/i18n/locales.test.ts` a `scripts/lazurio-release-contract.test.mjs`.

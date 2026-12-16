@@ -3915,6 +3915,11 @@ NodeTest.test(
       settingsContract,
       /export const UsageLimitSourceConfig = Schema\.Struct\(\{\s*kind: Schema\.Literals\(\["http"\]\),/,
     );
+    NodeAssert.match(settingsContract, /const ForwardCompatibleUsageLimitSources =/);
+    NodeAssert.match(
+      settingsContract,
+      /usageLimitSources: ForwardCompatibleUsageLimitSources\.pipe\(/,
+    );
     NodeAssert.match(
       usageLimitsContract,
       /export const UsageLimitSourceSnapshot = Schema\.Struct\(\{\s*id: UsageLimitSourceId,\s*kind: Schema\.Literals\(\["http"\]\),/,
@@ -3936,5 +3941,15 @@ NodeTest.test(
       /msg\("usage sources http quota subscription limits add remove"\)/,
     );
     NodeAssert.equal(allowedUpstreamRemovals.length, 5);
+
+    const [agentsDoc, overlayDoc] = await Promise.all(
+      ["AGENTS.md", "docs/operations/lazurio-overlay.md"].map(read),
+    );
+    NodeAssert.doesNotMatch(agentsDoc, /22 upstream translation catalogs/);
+    NodeAssert.match(agentsDoc, /11 upstream mobile translation catalogs/);
+    NodeAssert.match(agentsDoc, /e3548407052e9e12.*5adabd515ad931c3/);
+    NodeAssert.doesNotMatch(overlayDoc, /Všech 22 upstreamových překladových/);
+    NodeAssert.match(overlayDoc, /Všech 11 upstreamových mobilních překladových/);
+    NodeAssert.match(overlayDoc, /e3548407052e9e12.*5adabd515ad931c3/);
   },
 );
