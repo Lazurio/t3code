@@ -127,6 +127,38 @@ export function useMediaActions(source: MediaActionSource) {
   return { save, copyImage, readAttachmentFile, canReadMedia, assertCanReadMedia };
 }
 
+// Alpha can save an external image directly from Chromium's context menu. This hint
+// selects the UI only. Never pass a source URL or request image bytes from the shell.
+function nativeImageMenu(source: MediaActionSource, target: EventTarget | null) {
+  if (
+    source.kind !== "image" ||
+    source.asset ||
+    source.reference?.kind === "file" ||
+    !source.src ||
+    !navigator.userAgent?.split(" ").includes("LazurioImageSave/1") ||
+    !(target instanceof HTMLImageElement) ||
+    !target.complete ||
+    !target.naturalWidth
+  )
+    return false;
+  const url = URL.parse(source.src, window.location.href);
+  if (
+    !url ||
+    url.href !== target.currentSrc ||
+    url.protocol !== "https:" ||
+    url.port ||
+    url.username ||
+    url.password
+  )
+    return false;
+  const host = url.hostname.replace(/\.+$/u, "");
+  return (
+    !/(?:^|\.)lazurio\.(?:app|io)$/u.test(host) &&
+    host !== "auth.lazurio.ai" &&
+    host !== "dashboard.lazurio.ai"
+  );
+}
+
 export function MediaActions({
   source,
   children,
@@ -263,8 +295,9 @@ export function MediaActions({
         tabIndex={0}
         onContextMenu={(event) => {
           if (event.defaultPrevented) return;
-          event.preventDefault();
           event.stopPropagation();
+          if (nativeImageMenu(source, event.target)) return;
+          event.preventDefault();
           const bounds = event.currentTarget.getBoundingClientRect();
           void showMenu(
             event.clientX === 0 && event.clientY === 0
@@ -279,8 +312,9 @@ export function MediaActions({
             !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))
           )
             return;
-          event.preventDefault();
           event.stopPropagation();
+          if (nativeImageMenu(source, event.target)) return;
+          event.preventDefault();
           const bounds = event.currentTarget.getBoundingClientRect();
           void showMenu({ x: bounds.left, y: bounds.bottom }, "keyboard");
         }}
