@@ -1420,7 +1420,7 @@ NodeTest.test(
     );
     NodeAssert.match(
       cli,
-      /Command\.withSubcommands\(\[\s*modelCommand,\s*providersCommand,\s*pairingCommand,\s*leaseExtendCommand,\s*capabilitiesCommand,\s*buddyCommand,?\s*\]\)/,
+      /Command\.withSubcommands\(\[\s*modelCommand,\s*providersCommand,\s*pairingCommand,\s*leaseExtendCommand,\s*capabilitiesCommand,\s*buddyCommand,\s*historyCommand,?\s*\]\)/,
     );
     NodeAssert.match(cli, /providerRefresh: true/);
 
@@ -4024,5 +4024,60 @@ NodeTest.test(
     for (const file of Object.values(files)) {
       NodeAssert.ok(overlayMayChange(file), file);
     }
+  },
+);
+
+NodeTest.test(
+  "offline selective thread history recovery (#383) stays strictly inside the Lazurio overlay with zero migrations and unchanged capabilities",
+  async () => {
+    const [historyArchive, historyRecovery, lazurioCli, migrationDoc, overlayDoc] =
+      await Promise.all(
+        [
+          "apps/server/src/lazurio/historyArchive.ts",
+          "apps/server/src/lazurio/historyRecovery.ts",
+          "apps/server/src/lazurio/cli.ts",
+          "docs/user/thread-migration.md",
+          "docs/operations/lazurio-overlay.md",
+        ].map(read),
+      );
+
+    // Zero new upstream files: all implementation lives under apps/server/src/lazurio/.
+    for (const file of [
+      "apps/server/src/lazurio/historyArchive.ts",
+      "apps/server/src/lazurio/historyRecovery.ts",
+      "apps/server/src/lazurio/historyRecovery.test.ts",
+      "apps/server/src/lazurio/cli.ts",
+    ]) {
+      NodeAssert.ok(overlayMayChange(file), file);
+      NodeAssert.ok(overlayFolder.test(file), `${file} must remain inside the Lazurio overlay`);
+    }
+
+    // Exact supported schema profiles and strict excess-property validation.
+    NodeAssert.match(historyArchive, /"0\.1\.10-lazurio\.7"/);
+    NodeAssert.match(historyArchive, /"0\.1\.14-lazurio\.1"/);
+    NodeAssert.match(historyArchive, /onExcessProperty:\s*"error"/);
+    NodeAssert.match(historyArchive, /docs\/user\/portable-handoffs\.md/);
+
+    // Exclusive server ownership lock, EventSinkV2 write path, v1_import origin, external crash journal.
+    NodeAssert.match(historyRecovery, /ServerOwnership\.holdServerOwnershipLock\(/);
+    NodeAssert.match(historyRecovery, /sink\s*\.withProviderBatch\(/);
+    NodeAssert.match(historyRecovery, /historyOrigin:\s*"v1_import"/);
+    NodeAssert.match(historyRecovery, /activeProviderThreadId:\s*null/);
+    NodeAssert.match(historyRecovery, /lazurio-history-restore/);
+    NodeAssert.match(historyRecovery, /NodeFS\.linkSync\(/);
+
+    // CLI wires history export|restore|recover without touching capabilities.
+    NodeAssert.match(lazurioCli, /Command\.make\("history"\)/);
+    NodeAssert.match(lazurioCli, /historyExportCommand/);
+    NodeAssert.match(lazurioCli, /historyRestoreCommand/);
+    NodeAssert.match(lazurioCli, /historyRecoverCommand/);
+    NodeAssert.match(lazurioCli, /nativeLeaseAuthorization:\s*true,\s*\}\)/);
+
+    // Docs state commands, scope, and portable handoff continuation limits.
+    NodeAssert.match(migrationDoc, /t3 lazurio history export/);
+    NodeAssert.match(migrationDoc, /t3 lazurio history restore/);
+    NodeAssert.match(migrationDoc, /t3 lazurio history recover/);
+    NodeAssert.match(migrationDoc, /portable-handoffs\.md/);
+    NodeAssert.match(overlayDoc, /t3 lazurio history/);
   },
 );

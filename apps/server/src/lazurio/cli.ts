@@ -538,7 +538,7 @@ const historyExportCommand = Command.make("export", {
         stateDir: paths.stateDir,
         threadId: ThreadId.make(threadId),
         outputDir: outDir,
-      });
+      }).pipe(Effect.provideService(References.MinimumLogLevel, "Error"));
       if (flags.json) {
         yield* Console.log(yield* encodeJson(result));
       } else {
@@ -581,7 +581,7 @@ const historyRestoreCommand = Command.make("restore", {
         stateDir: paths.stateDir,
         archiveDir,
         dryRun: flags.dryRun,
-      });
+      }).pipe(Effect.provideService(References.MinimumLogLevel, "Error"));
       if (flags.json) {
         yield* Console.log(yield* encodeJson(result));
       } else {
@@ -608,7 +608,9 @@ const historyRecoverCommand = Command.make("recover", {
   Command.withHandler((flags) =>
     Effect.gen(function* () {
       const paths = yield* resolveOfflineHistoryPaths(flags);
-      const result = yield* recoverPendingHistoryRestore({ stateDir: paths.stateDir });
+      const result = yield* recoverPendingHistoryRestore({ stateDir: paths.stateDir }).pipe(
+        Effect.provideService(References.MinimumLogLevel, "Error"),
+      );
       if (flags.json) {
         yield* Console.log(yield* encodeJson(result));
       } else {

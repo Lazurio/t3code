@@ -93,7 +93,7 @@ const REQUIRED_CORE_TABLES = [
   "orchestration_v2_projection_runtime_requests",
   "orchestration_v2_projection_subagents",
   "orchestration_v2_legacy_imports",
-  "orchestration_v2_effect_outbox_next",
+  "orchestration_v2_effect_outbox",
   "orchestration_v2_thread_launch_workflows",
   "scheduled_tasks",
 ] as const;
@@ -300,9 +300,16 @@ function withReadOnlyDatabase<A>(dbPath: string, run: (db: NodeSqlite.DatabaseSy
       detail: `Database file not found at ${dbPath}.`,
     });
   }
+  const hasWalFile = NodeFS.existsSync(`${dbPath}-wal`);
+  const target = hasWalFile
+    ? dbPath
+    : `file:${dbPath
+        .split(NodePath.sep)
+        .map((segment) => encodeURIComponent(segment))
+        .join("/")}?immutable=1`;
   let db: NodeSqlite.DatabaseSync | undefined;
   try {
-    db = new NodeSqlite.DatabaseSync(dbPath, { readOnly: true });
+    db = new NodeSqlite.DatabaseSync(target, { readOnly: true });
     db.exec("BEGIN DEFERRED");
     try {
       return run(db);
@@ -1472,15 +1479,9 @@ export const exportThreadHistory = Effect.fn("LazurioHistoryRecovery.export")(fu
           if (
             countQuery(
               db,
-              "SELECT COUNT(*) AS count FROM orchestration_v2_effect_outbox_next WHERE thread_id = ? AND status IN ('pending', 'running')",
+              "SELECT COUNT(*) AS count FROM orchestration_v2_effect_outbox WHERE thread_id = ? AND status IN ('pending', 'running')",
               tid,
-            ) > 0 ||
-            (tables.has("orchestration_v2_effect_outbox") &&
-              countQuery(
-                db,
-                "SELECT COUNT(*) AS count FROM orchestration_v2_effect_outbox WHERE thread_id = ? AND status IN ('pending', 'running')",
-                tid,
-              ) > 0)
+            ) > 0
           ) {
             throw new HistoryRecoveryError({
               code: "thread_ineligible",
@@ -1491,7 +1492,9 @@ export const exportThreadHistory = Effect.fn("LazurioHistoryRecovery.export")(fu
           if (
             countQuery(
               db,
-              "SELECT COUNT(*) AS count FROM orchestration_v2_thread_launch_workflows WHERE thread_id = ?",
+              `SELECT COUNT(*) AS count
+               FROM orchestration_v2_thread_launch_workflows
+               WHERE thread_id = ? AND status NOT IN ('completed', 'failed', 'cancelled')`,
               tid,
             ) > 0
           ) {

@@ -13,9 +13,36 @@ Sending your first message starts a fresh provider session using the [portable h
 
 ## Keeping a recovery copy
 
-T3 Code does not have a whole-thread export command. Before a major server update, stop the server and back up your `userdata` directory (`~/.t3/userdata` by default, or `<base-dir>/userdata`).
+Before a major server update, stop the server and back up your `userdata` directory (`~/.t3/userdata` by default, or `<base-dir>/userdata`).
 
-If a migrated transcript is missing, inspect your backup read-only without pointing a server at it:
+### Selective offline thread recovery (Lazurio Chat)
+
+For V2 databases (`statev2.sqlite`) on matching release profiles (`0.1.10-lazurio.7` with 96 migrations, or `0.1.14-lazurio.1` with 130 migrations), Lazurio Chat provides an offline single-thread recovery workflow (`t3 lazurio history`) that restores one completed standalone thread into an already-existing matching project on the same version without copying sign-ins, pairing/devices, peer links, webhooks, schedules, workflows, secrets, settings, or overwriting newer work:
+
+```sh
+# 1. Stop the source and destination servers first (required; enforced by exclusive ownership lock).
+# 2. Export one completed standalone thread from the backup or source T3 home:
+t3 lazurio history export --base-dir /path/to/source-home --thread <thread-id> --out /path/to/thread-archive
+
+# 3. Verify compatibility, project match, checksums, and global ID collisions without writing:
+t3 lazurio history restore --base-dir /path/to/dest-home --from /path/to/thread-archive --dry-run
+
+# 4. Commit the verified archive atomically into destination statev2.sqlite and attachments/:
+t3 lazurio history restore --base-dir /path/to/dest-home --from /path/to/thread-archive
+
+# 5. If restore was interrupted mid-operation, reconcile or roll back before restarting the server:
+t3 lazurio history recover --base-dir /path/to/dest-home
+```
+
+Scope and limits of selective offline recovery:
+
+- **What restores**: The exact `threadId`, existing project link (`project_id` and canonical `workspace_root` must already exist on the destination), timeline message order (including identical timestamps), full message text (including deduplicated `textOmitted` items), and verified user and assistant attachments (`image` and `file`, checked by SHA-256). Destination permissions (`runtimeMode`), default model selection, project scripts, sign-ins, schedules, and newer threads are preserved untouched.
+- **Refused without writes**: Running servers, pending crash journals, cross-version restores (`0.1.10-lazurio.7` vs. `0.1.14-lazurio.1`), unsupported schema histories, corrupt/tampered/unknown-key archives, missing or mismatched projects, deleted/active/streaming/forked/subagent/side-chat/linked/delegated/workflow/scheduled/clean-context threads, unsupported or pending attachments, and any global ID or target attachment file collision.
+- **Continuation limits**: Restored threads land as portable `v1_import` history with `activeProviderThreadId: null` and zero auto-replayed runs. When you send the next message after restarting the server, T3 starts a fresh provider session using the [portable handoff budget](./portable-handoffs.md); attachments remain stored and visible in Chat but are not auto-sent to the provider, and native provider CLI sessions are not transferred.
+
+### Inspecting a V1 (`state.sqlite`) backup read-only
+
+If a legacy V1 migrated transcript is missing, inspect your backup read-only without pointing a server at it:
 
 ```sh
 sqlite3 -readonly /path/to/recovery-copy/state.sqlite
