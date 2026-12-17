@@ -2,10 +2,13 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
+import { Blocks, Folder, Zap, Link, CircleUser, type LucideIcon } from "lucide-react";
+import { SidebarMenuButton } from "~/components/ui/sidebar";
+import { SidebarNavigation } from "./sidebarNavigation";
 import { AppRoot } from "~/AppRoot";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import * as primaryAuth from "~/environments/primary/auth";
@@ -29,6 +32,19 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
 
+if (!customElements.get("lazurio-environment")) {
+  customElements.define(
+    "lazurio-environment",
+    class extends HTMLElement {
+      connectedCallback() {
+        this.textContent = this.hasAttribute("environment")
+          ? "Other environment"
+          : "Sample environment";
+      }
+    },
+  );
+}
+
 it("starts one draft above the tools and keeps the page Environment visible after collapse", async () => {
   const thread = threadWithHistory("sample", 1);
   using _environment = installFakeEnvironment([thread]);
@@ -45,32 +61,98 @@ it("starts one draft above the tools and keeps the page Environment visible afte
   );
   await router.load();
   // AppRoot owns the application router.
-  await using screen = await render(<AppRoot router={router} />, { router: false });
+  await using screen = await render(
+    <SidebarNavigation value={null}>
+      <AppRoot router={router} />
+    </SidebarNavigation>,
+    { router: false },
+  );
   const sidebar = screen.getByRole("navigation", { name: "Threads" });
   const search = sidebar.getByRole("combobox", { name: "Search threads" });
   await expect.element(search).toBeVisible();
   await expect.element(sidebar.getByRole("button", { name: "Settings" })).toBeVisible();
   await expect.element(sidebar.getByText(thread.title).first()).toBeVisible();
+  await expect.element(screen.getByTestId("composer-editor")).toBeVisible();
   const start = sidebar.getByRole("button", { name: /^(New chat|New thread)$/ });
   await expect.element(start).toHaveLength(1);
-  const tools = ["Apps", "Files", "Automations", "Connections"].map((name) =>
-    sidebar.getByRole("button", { name, exact: true }),
+
+  expect(screen.container.querySelector("lazurio-column-head")).not.toBeNull();
+  expect(screen.container.querySelector("lazurio-environment")).toBeNull();
+  const open = vi.fn();
+  const control = (label: string, Icon: LucideIcon) => (
+    <SidebarMenuButton onClick={() => open(label)}>
+      <Icon />
+      {label}
+    </SidebarMenuButton>
   );
-  expect(tools.map((tool) => tool.query()?.textContent)).toEqual([
-    "Apps",
-    "Files",
-    "Automations",
-    "Connections",
-  ]);
+  const shell = {
+    apps: control("Apps", Blocks),
+    files: control("Files", Folder),
+    automations: control("Automations", Zap),
+    integrations: control("Integrations", Link),
+    profile: control("Profile", CircleUser),
+  };
+  await screen.rerender(
+    <SidebarNavigation value={shell}>
+      <AppRoot router={router} />
+    </SidebarNavigation>,
+  );
+  const checkEnvironment = () => {
+    const tags = screen.container.querySelectorAll("lazurio-environment");
+    expect(tags).toHaveLength(1);
+    const tag = tags[0]!;
+    expect(tag).not.toHaveAttribute("environment");
+    expect(tag).toBeVisible();
+    expect(tag).toHaveTextContent("Sample environment");
+    const box = tag.getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+    expect(box.width).toBeGreaterThan(0);
+  };
+  await vi.waitFor(checkEnvironment);
+  expect(screen.container.querySelector("lazurio-column-head")).toBeNull();
+  const names = ["Apps", "Files", "Automations", "Integrations"];
+  const tools = names.map((name) => sidebar.getByRole("button", { name, exact: true }));
   const profile = sidebar.getByRole("button", { name: "Profile" });
   await expect.element(profile).toBeVisible();
+
+  await expect.element(start).toHaveLength(1);
+  await expect.element(start).toHaveAccessibleName("New chat");
   const rows = [start, ...tools, search, sidebar.getByText(thread.title).first(), profile];
   const positions = rows.map((row) => row.element().getBoundingClientRect().top);
-  expect(positions).toEqual(positions.toSorted((a, b) => a - b));
+  expect(positions.every((top, index) => index === 0 || top > positions[index - 1]!)).toBe(true);
+  (start.element() as HTMLElement).focus();
+  for (const item of [...tools, search]) {
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe(item.element());
+  }
+  for (const tool of [...tools, profile]) await tool.click();
+  expect(open.mock.calls.flat()).toEqual([...names, "Profile"]);
+  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${thread.id}`);
+  await sidebar.getByRole("combobox", { name: "Projects" }).click();
+  await expect.element(page.getByRole("option", { name: /render/ }).first()).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await userEvent.fill(search, "sample");
+  await expect.element(sidebar.getByRole("option")).toHaveLength(1);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(search).toHaveValue("");
   using navigate = vi.spyOn(router, "navigate");
   await start.click();
   await vi.waitFor(() => expect(router.state.location.pathname).toMatch(/^\/draft\//));
   expect(navigate.mock.calls.filter(([target]) => target.to === "/draft/$draftId")).toHaveLength(1);
   await screen.getByRole("button", { name: "Toggle main sidebar" }).click();
-  await expect.element(screen.getByText("Sample environment")).toBeVisible();
+  await vi.waitFor(() =>
+    expect(sidebar.element().getBoundingClientRect().right).toBeLessThanOrEqual(0),
+  );
+  await vi.waitFor(checkEnvironment);
+  await page.viewport(390, 844);
+  await screen.getByRole("button", { name: "Toggle main sidebar" }).click();
+  const sheet = page.getByRole("navigation", { name: "Threads" });
+  await expect.element(sheet.getByRole("button", { name: "Profile" })).toBeVisible();
+  await vi.waitFor(() => expect(sheet.element().getBoundingClientRect().left).toBe(0));
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() =>
+    expect(document.querySelector('[data-sidebar-state="collapsed"]')).not.toBeNull(),
+  );
+  await vi.waitFor(checkEnvironment);
 });
