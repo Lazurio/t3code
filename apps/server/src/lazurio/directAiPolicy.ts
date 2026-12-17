@@ -34,7 +34,7 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettingsService from "../serverSettings.ts";
 import { SECRET_REDACTED } from "../settingsSecrets.ts";
 
-export const LAZURIO_SINGLE_SLOT_PROVIDER_DETAIL =
+const LAZURIO_SINGLE_SLOT_PROVIDER_DETAIL =
   "On a Lazurio Environment, Codex, Claude, and Antigravity each use their single built-in provider slot.";
 
 export const LAZURIO_PROVIDER_STATUS_UNAVAILABLE =
@@ -282,7 +282,7 @@ export class LazurioCliAuthProbe extends Context.Reference<LazurioCliAuthProbeSh
   { defaultValue: () => defaultCliAuthProbe },
 ) {}
 
-export const isSingleSlotAiDriver = (driver: ProviderDriverKind | string): boolean =>
+const isSingleSlotAiDriver = (driver: ProviderDriverKind | string): boolean =>
   SINGLE_SLOT_AI_DRIVERS.has(driver);
 
 export type SingleAccountVerdict =
@@ -305,7 +305,7 @@ const providerLabel = (
   PROVIDER_DISPLAY_NAMES[provider.driver as keyof typeof PROVIDER_DISPLAY_NAMES] ||
   provider.instanceId;
 
-export const evaluateSingleActiveAiAccount = (
+const evaluateSingleActiveAiAccount = (
   providers: ReadonlyArray<
     Pick<ServerProvider, "instanceId" | "driver" | "displayName" | "enabled" | "installed" | "auth">
   >,
@@ -388,7 +388,7 @@ export const formatSignInInProgressMessage = (labels: ReadonlyArray<string>): st
   return `Another sign-in for this AI provider is already in progress (${names}). Complete or cancel it before signing in again.`;
 };
 
-export const formatMultipleAccountsWriteMessage = (labels: ReadonlyArray<string>): string => {
+const formatMultipleAccountsWriteMessage = (labels: ReadonlyArray<string>): string => {
   const names = labels.join(", ");
   return `Only one account per AI provider can be active on this Environment at a time (${names}). Keep at most one active account per provider and sign out of any existing account first.`;
 };
