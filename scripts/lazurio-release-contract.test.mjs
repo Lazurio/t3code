@@ -789,7 +789,14 @@ NodeTest.test("the image build context excludes local state and secrets", () => 
   }
 });
 
-NodeTest.test("the Alpha image menu overlay is limited to the media action and its test", () => {
+NodeTest.test("the Alpha image menu covers inline images and the expanded keyboard target", () => {
+  for (const file of [
+    "ExpandedImageDialog.tsx",
+    "ExpandedImageDialog.browser.test.tsx",
+    "ZoomableImage.tsx",
+  ]) {
+    NodeAssert.ok(overlayMayChange(`apps/web/src/components/chat/${file}`), file);
+  }
   NodeAssert.deepEqual(
     allowedUpstreamChanges
       .filter((entry) => entry.startsWith("apps/web/src/components/media/"))

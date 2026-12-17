@@ -55,6 +55,10 @@ jobs:
           # change there fails.
           allowed_upstream_changes=(
             # Alpha #340 uses the native image menu for a rendered external image only.
+            # The expanded preview must put keyboard focus on the image, not its wrappers.
+            apps/web/src/components/chat/ExpandedImageDialog.tsx
+            apps/web/src/components/chat/ExpandedImageDialog.browser.test.tsx
+            apps/web/src/components/chat/ZoomableImage.tsx
             apps/web/src/components/media/MediaActions.tsx
             apps/web/src/components/media/MediaActions.test.tsx
             # Shared seams, each with the hooks of several features below: the server's

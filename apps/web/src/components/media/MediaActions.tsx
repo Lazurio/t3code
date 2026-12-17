@@ -129,33 +129,35 @@ export function useMediaActions(source: MediaActionSource) {
 
 // Alpha can save an external image directly from Chromium's context menu. This hint
 // selects the UI only. Never pass a source URL or request image bytes from the shell.
-function nativeImageMenu(source: MediaActionSource, target: EventTarget | null) {
+export function nativeImageUrl(source: MediaActionSource): string | null {
   if (
     source.kind !== "image" ||
     source.asset ||
     source.reference?.kind === "file" ||
     !source.src ||
-    !navigator.userAgent?.split(" ").includes("LazurioImageSave/1") ||
-    !(target instanceof HTMLImageElement) ||
-    !target.complete ||
-    !target.naturalWidth
+    !navigator.userAgent?.split(" ").includes("LazurioImageSave/1")
   )
-    return false;
+    return null;
   const url = URL.parse(source.src, window.location.href);
-  if (
-    !url ||
-    url.href !== target.currentSrc ||
-    url.protocol !== "https:" ||
-    url.port ||
-    url.username ||
-    url.password
-  )
-    return false;
+  if (!url || url.protocol !== "https:" || url.port || url.username || url.password) return null;
   const host = url.hostname.replace(/\.+$/u, "");
+  if (
+    /(?:^|\.)lazurio\.(?:app|io)$/u.test(host) ||
+    host === "auth.lazurio.ai" ||
+    host === "dashboard.lazurio.ai"
+  )
+    return null;
+  return url.href;
+}
+
+function nativeImageMenu(source: MediaActionSource, target: EventTarget | null) {
+  const url = nativeImageUrl(source);
   return (
-    !/(?:^|\.)lazurio\.(?:app|io)$/u.test(host) &&
-    host !== "auth.lazurio.ai" &&
-    host !== "dashboard.lazurio.ai"
+    url !== null &&
+    target instanceof HTMLImageElement &&
+    target.complete &&
+    target.naturalWidth > 0 &&
+    target.currentSrc === url
   );
 }
 
@@ -163,10 +165,12 @@ export function MediaActions({
   source,
   children,
   showTooltip = true,
+  tabIndex = 0,
 }: {
   source: MediaActionSource;
   children: ReactElement;
   showTooltip?: boolean;
+  tabIndex?: 0 | -1;
 }) {
   const { save, copyImage, canReadMedia, assertCanReadMedia } = useMediaActions(source);
   const [tooltipOpen, setTooltipOpen] = useState(false);
@@ -292,7 +296,7 @@ export function MediaActions({
     <Tooltip disabled={!showTooltip} open={tooltipOpen} onOpenChange={setTooltipOpen}>
       <TooltipTrigger
         render={children}
-        tabIndex={0}
+        tabIndex={tabIndex}
         onContextMenu={(event) => {
           if (event.defaultPrevented) return;
           event.stopPropagation();

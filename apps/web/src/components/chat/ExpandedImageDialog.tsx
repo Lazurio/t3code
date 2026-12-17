@@ -16,7 +16,12 @@ import type { ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePre
 import { resolveExternalWebLinkHost } from "./externalLinkContextMenu";
 import { useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
 import { OpenMediaLink } from "../media/OpenMediaLink";
-import { MediaActions, type MediaActionSource, useMediaActions } from "../media/MediaActions";
+import {
+  MediaActions,
+  type MediaActionSource,
+  nativeImageUrl,
+  useMediaActions,
+} from "../media/MediaActions";
 import type { AttachPreviewFile } from "../media/mediaContent";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
 import { isContextMenuOpen } from "../../contextMenuFallback";
@@ -252,6 +257,14 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   const accessibilityDetails = item.source ? snapShotAccessibilityDetails(item.source) : undefined;
   const showingAccessibilityDetails =
     Boolean(accessibilityDetails) && accessibilityDetailsSrc === item.src;
+  // Chromium opens a keyboard image menu only for the focused image itself.
+  const focusImage =
+    !isVideo &&
+    !editing &&
+    !showingAccessibilityDetails &&
+    item.src !== null &&
+    failedImageSrc !== item.src &&
+    nativeImageUrl(actionsSource) !== null;
   const contentsLabel = showingAccessibilityDetails
     ? gt`Show screenshot`
     : accessibilityDetails?.format === "json"
@@ -333,7 +346,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             <ChevronLeftIcon className="size-5" />
           </Button>
         )}
-        <MediaActions source={actionsSource} showTooltip={false}>
+        <MediaActions source={actionsSource} showTooltip={false} tabIndex={focusImage ? -1 : 0}>
           <div className="relative isolate z-10 flex max-h-full max-w-[var(--media-width)] flex-col items-center">
             {item.type === "video" ? (
               <ExpandedVideo key={index} item={item} />
@@ -356,6 +369,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             ) : (
               <ZoomableImage
                 ref={zoomableImageRef}
+                focusImage={focusImage}
                 key={`${index}:${item.src}`}
                 src={item.src}
                 name={item.name}

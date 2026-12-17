@@ -6,6 +6,62 @@ import { render } from "../../../test/render";
 import { ExpandedImageDialog } from "./ExpandedImageDialog";
 
 describe("ExpandedImageDialog", () => {
+  it("tabs directly to the displayed external image and leaves its keyboard menu to Alpha", async () => {
+    const src = "https://images.example.test/photo.png";
+    using _agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("LazurioImageSave/1");
+    const client = cdp();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 96;
+    const body = canvas.toDataURL().split(",")[1] ?? "";
+    const serve = ({ requestId }: { requestId: string }) => {
+      void client.send("Fetch.fulfillRequest", {
+        requestId,
+        responseCode: 200,
+        responseHeaders: [{ name: "Content-Type", value: "image/png" }],
+        body,
+      });
+    };
+    client.on("Fetch.requestPaused", serve);
+    await client.send("Fetch.enable", { patterns: [{ urlPattern: src }] });
+    try {
+      await using screen = await render(
+        <ExpandedImageDialog
+          preview={{ images: [{ src, name: "photo.png", mimeType: "image/png" }], index: 0 }}
+          onClose={vi.fn()}
+        />,
+        { router: false },
+      );
+      const image = screen.getByRole("img", { name: "photo.png" });
+      await expect.element(image).toBeVisible();
+      const element = image.element();
+      if (!(element instanceof HTMLImageElement)) throw new Error("Missing preview image");
+      await element.decode();
+      await expect
+        .element(screen.getByRole("button", { name: "Close image preview" }))
+        .toHaveFocus();
+      await userEvent.keyboard("{Tab}");
+      await expect.element(image).toHaveFocus();
+      const menus: Event[] = [];
+      const record = (event: Event) => menus.push(event);
+      image.element().addEventListener("contextmenu", record);
+      try {
+        await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+        await userEvent.keyboard("{ContextMenu}");
+        expect(menus).toHaveLength(2);
+        for (const menu of menus) {
+          expect(menu.target).toBe(image.element());
+          expect(menu.defaultPrevented).toBe(false);
+        }
+        await expect.element(image).toHaveFocus();
+      } finally {
+        image.element().removeEventListener("contextmenu", record);
+      }
+    } finally {
+      await client.send("Fetch.disable");
+      client.off("Fetch.requestPaused", serve);
+    }
+  });
+
   it("Enter saves after using the canvas following a toolbar click", async () => {
     const canvas = document.createElement("canvas");
     canvas.width = 64;
