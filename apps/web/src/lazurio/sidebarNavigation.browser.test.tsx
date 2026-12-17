@@ -7,7 +7,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import { Blocks, Folder, Zap, Link, CircleUser, type LucideIcon } from "lucide-react";
-import { SidebarMenuButton } from "~/components/ui/sidebar";
+import { Button } from "~/components/ui/button";
 import { SidebarNavigation } from "./sidebarNavigation";
 import { AppRoot } from "~/AppRoot";
 // Load the lazy editor during test collection, as in the sidebar shortcut tests.
@@ -77,10 +77,15 @@ it("starts one draft above the tools and keeps the page Environment visible afte
   expect(screen.container.querySelector("lazurio-environment")).toBeNull();
   const open = vi.fn();
   const control = (label: string, Icon: LucideIcon) => (
-    <SidebarMenuButton onClick={() => open(label)}>
+    <Button
+      variant="ghost"
+      size="sm-touch"
+      className="w-full justify-start"
+      onClick={() => open(label)}
+    >
       <Icon />
       {label}
-    </SidebarMenuButton>
+    </Button>
   );
   const shell = {
     apps: control("Apps", Blocks),

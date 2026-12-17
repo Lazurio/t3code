@@ -3,18 +3,24 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { SharedTooltipProvider } from "~/components/ui/shared-tooltip";
-import { SidebarMenuButton, SidebarProvider } from "~/components/ui/sidebar";
+import { Button } from "~/components/ui/button";
+import { SidebarProvider } from "~/components/ui/sidebar";
 import { render } from "../../test/render";
 import { SidebarThreadHeader } from "~/components/sidebar/SidebarThreadHeader";
 import { SidebarNavigation } from "./sidebarNavigation";
 
 const tools = ["Apps", "Files", "Automations", "Integrations"];
+const control = (label: string) => (
+  <Button variant="ghost" size="sm-touch" className="w-full justify-start">
+    {label}
+  </Button>
+);
 const shell = {
-  apps: <SidebarMenuButton>Apps</SidebarMenuButton>,
-  files: <SidebarMenuButton>Files</SidebarMenuButton>,
-  automations: <SidebarMenuButton>Automations</SidebarMenuButton>,
-  integrations: <SidebarMenuButton>Integrations</SidebarMenuButton>,
-  profile: <SidebarMenuButton>Profile</SidebarMenuButton>,
+  apps: control("Apps"),
+  files: control("Files"),
+  automations: control("Automations"),
+  integrations: control("Integrations"),
+  profile: control("Profile"),
 };
 
 function header(optional: boolean, disabled = false, onNewThread = vi.fn()) {
