@@ -3953,3 +3953,57 @@ NodeTest.test(
     NodeAssert.match(overlayDoc, /e3548407052e9e12.*5adabd515ad931c3/);
   },
 );
+
+NodeTest.test(
+  "direct AI sign-in, per-provider single active account, and Codex removed-provider recovery stay within overlay seams",
+  async () => {
+    const files = {
+      server: "apps/server/src/server.ts",
+      ws: "apps/server/src/ws.ts",
+      codexAdapter: "apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts",
+      authSection: "apps/web/src/components/settings/ProviderAuthenticationSection.tsx",
+      addProvider: "apps/web/src/components/settings/AddProviderInstanceDialog.tsx",
+    };
+    const source = Object.fromEntries(
+      await Promise.all(Object.entries(files).map(async ([key, file]) => [key, await read(file)])),
+    );
+    const [providerSignInServer, codexFallback, providerSignInWeb] = await Promise.all(
+      [
+        "apps/server/src/lazurio/providerSignIn.ts",
+        "apps/server/src/lazurio/codexResumeFallback.ts",
+        "apps/web/src/lazurio/providerSignIn.ts",
+      ].map(read),
+    );
+
+    // Server: shared direct-AI gate & per-provider single-account enforcement.
+    NodeAssert.match(source.server, /LazurioDirectAiPolicy\.layerDirectAiGate/);
+    NodeAssert.match(source.ws, /LazurioDirectAiPolicy\.withProviderInstanceSettingsWriteGuard\(/);
+    NodeAssert.match(providerSignInServer, /DirectAiPolicy\.checkSingleActiveAiAccountLive\(/);
+    NodeAssert.match(
+      providerSignInServer,
+      /complete: Effect\.fn\("LazurioProviderSignIn\.complete"\)/,
+    );
+    NodeAssert.match(
+      providerSignInServer,
+      /respond: Effect\.fn\("LazurioProviderSignIn\.respond"\)/,
+    );
+
+    // Codex removed-provider recovery via generic thread/fork fallback.
+    NodeAssert.match(source.codexAdapter, /isCodexModelProviderNotConfiguredError\(cause\)/);
+    NodeAssert.match(
+      source.codexAdapter,
+      /forkParamsForRemovedModelProvider\(nativeThreadId, resumeParams\)/,
+    );
+    NodeAssert.match(codexFallback, /modelProviderNotConfigured/);
+
+    // Web UI seams: no Change account while signed in and per-provider single-account notice.
+    NodeAssert.match(source.authSection, /!\(lazurioSignIn !== null && signedIn\)/);
+    NodeAssert.match(source.authSection, /<LazurioSingleAccountNotice/);
+    NodeAssert.match(source.addProvider, /<LazurioSingleAccountNotice/);
+    NodeAssert.match(providerSignInWeb, /export function lazurioSingleAccountStatus\(/);
+
+    for (const file of Object.values(files)) {
+      NodeAssert.ok(overlayMayChange(file), file);
+    }
+  },
+);

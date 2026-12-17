@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import {
@@ -26,6 +27,8 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { SettingsRow } from "./settingsLayout";
+import { LazurioSingleAccountNotice, useLazurioSignIn } from "../../lazurio/LazurioSignIn";
+import { lazurioSingleAccountStatus } from "../../lazurio/providerSignIn";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -45,6 +48,8 @@ export function ProviderAuthenticationSection({
   readonly readOnly: boolean;
 }) {
   const gt = useGT();
+  const lazurioSignIn = useLazurioSignIn(environmentId);
+  const environmentProviders = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
   const target = { environmentId, input: { instanceId } };
   const query = useEnvironmentQuery(serverEnvironment.providerAuthState(target), useMessages());
   const commands = { reportFailure: false, reportDefect: false };
@@ -67,6 +72,18 @@ export function ProviderAuthenticationSection({
   const signedIn =
     provider.auth.status === "authenticated" ||
     (provider.auth.status === "unknown" && auth?.phase === "succeeded");
+  const singleAccount = lazurioSignIn
+    ? lazurioSingleAccountStatus(environmentProviders, {
+        targetDriver: provider.driver,
+        targetInstanceId: instanceId,
+      })
+    : null;
+  const signInBlockedBySingleAccount =
+    singleAccount !== null &&
+    !signedIn &&
+    (singleAccount.blockedByActive.length > 0 || singleAccount.blockedByUnknown.length > 0);
+  const showSingleAccountOverlap =
+    singleAccount !== null && signedIn && singleAccount.hasOverlap === true;
   const isDiscovering =
     provider.driver === "acpRegistry" &&
     !active &&
@@ -301,11 +318,20 @@ export function ProviderAuthenticationSection({
               >
                 <T>Cancel</T>
               </Button>
-            ) : !active && !needsExternalSetup && provider.setup?.canAuthenticate !== false ? (
+            ) : !active &&
+              !needsExternalSetup &&
+              provider.setup?.canAuthenticate !== false &&
+              !(lazurioSignIn !== null && signedIn) ? (
               <Button
                 size="sm"
                 variant="outline"
-                disabled={disabled || !provider.enabled || !provider.installed || !auth}
+                disabled={
+                  disabled ||
+                  !provider.enabled ||
+                  !provider.installed ||
+                  !auth ||
+                  signInBlockedBySingleAccount
+                }
                 onClick={() =>
                   void run(() =>
                     start({
@@ -357,9 +383,20 @@ export function ProviderAuthenticationSection({
       interaction?.type === "credentials" ||
       interaction?.type === "deviceCode" ||
       (url && (interaction?.type === "browser" ? interaction.acceptsCallback : !interaction)) ||
+      signInBlockedBySingleAccount ||
+      showSingleAccountOverlap ||
       error ||
       query.error ? (
         <>
+          {signInBlockedBySingleAccount || showSingleAccountOverlap ? (
+            <div className="py-2">
+              <LazurioSingleAccountNotice
+                environmentId={environmentId}
+                status={singleAccount}
+                signedIn={signedIn}
+              />
+            </div>
+          ) : null}
           {interaction?.type === "deviceCode" ? (
             <p className="py-2 text-sm text-muted-foreground">
               <T>
