@@ -1,10 +1,5 @@
+import { useLocale } from "gt-react";
 import { createContext, createElement, use, type ReactElement } from "react";
-import {
-  SidebarThreadHeader,
-  type SidebarThreadHeaderProps,
-} from "../components/sidebar/SidebarThreadHeader";
-
-import "./sidebarNavigation.css";
 
 // Only browser tests supply these slots. The shipped shell still owns the rail and column head.
 export const SidebarNavigation = createContext<{
@@ -28,26 +23,35 @@ export function PageEnvironment() {
     : null;
 }
 
-// T3 places the project picker alongside its new-thread action. In the single panel the
-// tools take that slot and the same picker stays beside search.
-export function NavigationThreadHeader(props: SidebarThreadHeaderProps) {
+function withShortcut(label: string, shortcut: string | null | undefined) {
+  return shortcut ? `${label} (${shortcut})` : label;
+}
+
+export function useNavigationHeader(
+  shortcut: string | null | undefined,
+  projectShortcut: string | null | undefined,
+) {
   const navigation = useSidebarNavigation();
-  if (!navigation) return <SidebarThreadHeader {...props} />;
-  return (
-    <div data-chat-navigation="">
-      <SidebarThreadHeader
-        {...props}
-        hasProjects
-        projectScope={
-          <div data-chat-tools="">
-            {navigation.apps}
-            {navigation.files}
-            {navigation.automations}
-            {navigation.integrations}
-          </div>
-        }
-      />
-      {props.hasProjects ? props.projectScope : null}
-    </div>
-  );
+  const locale = useLocale();
+  if (!navigation) return null;
+  const czech = locale === "cs";
+  const label = czech ? "Nový chat" : "New chat";
+  return {
+    label,
+    tooltip: withShortcut(label, shortcut),
+    projectHint: withShortcut(
+      czech
+        ? "Nový chat v aktuálním projektu: Shift+kliknutí"
+        : "New chat in current project: Shift+click",
+      projectShortcut,
+    ),
+    tools: (
+      <>
+        {navigation.apps}
+        {navigation.files}
+        {navigation.automations}
+        {navigation.integrations}
+      </>
+    ),
+  };
 }

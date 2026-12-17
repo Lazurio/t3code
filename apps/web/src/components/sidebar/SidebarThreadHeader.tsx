@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from "react";
 
+import { useNavigationHeader } from "~/lazurio/sidebarNavigation";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
@@ -55,11 +56,40 @@ export function SidebarThreadHeader({
   const resultsVisible = isSearching && searchResultCount > 0;
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
   const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;
-  const newThreadLabel = newThreadShortcutLabel
-    ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
-    : gt`New thread`;
+  const navigation = useNavigationHeader(newThreadShortcutLabel, newThreadInProjectShortcutLabel);
+  const newThreadLabel =
+    navigation?.tooltip ??
+    (newThreadShortcutLabel
+      ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
+      : gt`New thread`);
 
-  return (
+  const action = (
+    <SidebarHeaderIconButton
+      label={navigation?.label ?? gt`New thread`}
+      showLabel={Boolean(navigation)}
+      tooltip={
+        showNewThreadInProjectHint ? (
+          <span className="flex flex-col gap-0.5">
+            <span>{newThreadLabel}</span>
+            <span className="text-muted-foreground">
+              {navigation?.projectHint ??
+                (newThreadInProjectShortcutLabel
+                  ? gt`New thread in current project: Shift+click (${{ shortcut: newThreadInProjectShortcutLabel }})`
+                  : gt`New thread in current project: Shift+click`)}
+            </span>
+          </span>
+        ) : (
+          newThreadLabel
+        )
+      }
+      disabled={newThreadDisabled}
+      onClick={onNewThread}
+    >
+      <SquarePenIcon />
+    </SidebarHeaderIconButton>
+  );
+
+  const searchRow = (
     <div className="flex items-center gap-1">
       <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
         <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
@@ -128,41 +158,33 @@ export function SidebarThreadHeader({
       </div>
       <div className="flex shrink-0 items-center">
         {hasProjects ? projectScope : null}
-        <SidebarHeaderIconButton
-          label={gt`New thread`}
-          tooltip={
-            showNewThreadInProjectHint ? (
-              <span className="flex flex-col gap-0.5">
-                <span>{newThreadLabel}</span>
-                <span className="text-muted-foreground">
-                  {newThreadInProjectShortcutLabel
-                    ? gt`New thread in current project: Shift+click (${{ shortcut: newThreadInProjectShortcutLabel }})`
-                    : gt`New thread in current project: Shift+click`}
-                </span>
-              </span>
-            ) : (
-              newThreadLabel
-            )
-          }
-          disabled={newThreadDisabled}
-          onClick={onNewThread}
-        >
-          <SquarePenIcon />
-        </SidebarHeaderIconButton>
+        {navigation ? null : action}
       </div>
     </div>
+  );
+  if (!navigation) return searchRow;
+  return (
+    <>
+      <div className="mb-2 border-b border-sidebar-border pb-2">
+        {action}
+        {navigation.tools}
+      </div>
+      {searchRow}
+    </>
   );
 }
 
 export function SidebarHeaderIconButton({
   label,
   tooltip = label,
+  showLabel = false,
   className,
   children,
   ...rest
 }: {
   label: string;
   tooltip?: ReactNode;
+  showLabel?: boolean;
   className?: string | undefined;
   children?: ReactNode;
 } & Omit<
@@ -173,20 +195,24 @@ export function SidebarHeaderIconButton({
     <SharedTooltipTrigger
       render={
         <SidebarMenuButton
-          size="icon"
+          size={showLabel ? "default" : "icon"}
           type="button"
           aria-label={label}
           {...rest}
-          className={cn("relative size-7 shrink-0", className)}
+          className={cn("relative shrink-0", !showLabel && "size-7", className)}
         />
       }
       label={tooltip}
     >
       {children}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute left-1/2 top-1/2 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
-      />
+      {showLabel ? (
+        <span>{label}</span>
+      ) : (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute left-1/2 top-1/2 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
+        />
+      )}
     </SharedTooltipTrigger>
   );
 }
