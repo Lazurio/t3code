@@ -195,6 +195,7 @@ export function SidebarHeaderIconButton({
     <SharedTooltipTrigger
       render={
         <SidebarMenuButton
+          variant={showLabel ? "outline" : "default"}
           size={showLabel ? "default" : "icon"}
           type="button"
           aria-label={label}
