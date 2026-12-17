@@ -199,9 +199,9 @@ const SOURCE_EVENT: ServerConfigStreamEventType = {
   payload: {
     sources: [
       {
-        id: UsageLimitSourceId.make("proxy"),
-        kind: "cliproxy",
-        label: "Proxy",
+        id: UsageLimitSourceId.make("quota"),
+        kind: "http",
+        label: "Quota",
         checkedAt: "2026-09-04T00:00:00Z",
         accounts: [],
       },
@@ -1149,5 +1149,88 @@ describe("RpcSessionFactory", () => {
       expect(config.issues).toEqual([]);
       expect(config.availableEditors).toEqual(["zed"]);
     }),
+  );
+
+  it.effect(
+    "drops unrecognized usageLimitSources entries from an older server across config and serverGetSettings",
+    () =>
+      Effect.gen(function* () {
+        const { factory, sockets } = yield* makeFactory();
+        const session = yield* factory.connect(PREPARED);
+        const readyFiber = yield* Effect.forkChild(session.ready);
+        const socket = yield* awaitSocket(sockets);
+        socket.open();
+
+        const mixedUsageLimitSources = {
+          old: {
+            kind: "legacy-hub",
+            label: "Legacy Hub",
+            url: "https://legacy.example.test",
+            managementKey: "legacy-key",
+            enabled: true,
+          },
+          quota: {
+            kind: "http",
+            label: "HTTP Quota",
+            url: "https://quota.example.test/v1/usage",
+            managementKey: "",
+            enabled: true,
+          },
+        };
+        const mixedSettings = {
+          ...ENCODED_SERVER_CONFIG.settings,
+          responseStreamingMode: "paragraph" as const,
+          usageLimitSources: mixedUsageLimitSources,
+        };
+        yield* completeInitialConfig(socket, {
+          ...ENCODED_SERVER_CONFIG,
+          settings: mixedSettings,
+          usageLimitSources: [
+            {
+              id: "old",
+              kind: "legacy-hub",
+              label: "Legacy Hub",
+              checkedAt: "2026-09-04T00:00:00Z",
+              accounts: [],
+            },
+            {
+              id: "quota",
+              kind: "http",
+              label: "HTTP Quota",
+              checkedAt: "2026-09-04T00:00:00Z",
+              accounts: [],
+              quotaAccounts: [],
+            },
+          ],
+        });
+        yield* Fiber.join(readyFiber);
+
+        const config = yield* session.initialConfig;
+        expect(config.settings.responseStreamingMode).toBe("paragraph");
+        expect(Object.keys(config.settings.usageLimitSources)).toEqual(["quota"]);
+        expect(config.settings.usageLimitSources[UsageLimitSourceId.make("quota")]?.kind).toBe(
+          "http",
+        );
+        expect(config.usageLimitSources?.map((source) => source.id)).toEqual([
+          UsageLimitSourceId.make("quota"),
+        ]);
+
+        const settingsFiber = yield* Effect.forkChild(
+          session.client[WS_METHODS.serverGetSettings]({}),
+        );
+        const settingsRequest = yield* awaitRequest(socket, 1);
+        expect(settingsRequest).toMatchObject({ tag: WS_METHODS.serverGetSettings });
+        socket.serverMessage(
+          encodeJson({
+            _tag: "Exit",
+            requestId: settingsRequest.id,
+            exit: { _tag: "Success", value: mixedSettings },
+          }),
+        );
+        const rpcSettings = yield* Fiber.join(settingsFiber);
+        expect(rpcSettings.responseStreamingMode).toBe("paragraph");
+        expect(Object.keys(rpcSettings.usageLimitSources)).toEqual(["quota"]);
+        expect(rpcSettings.usageLimitSources[UsageLimitSourceId.make("quota")]?.kind).toBe("http");
+      }),
   );
 });

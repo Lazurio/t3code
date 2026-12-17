@@ -852,11 +852,6 @@ export function isUsageLimitsCommand(prompt: string): boolean {
   return prompt.trim().toLowerCase() === "/usage-limits";
 }
 
-// A hub that could not be read may route any driver. An HTTP quota source never lists accounts
-// here, so its failure says nothing about which providers have limits.
-const unreadableHub = (source: UsageLimitSourceSnapshots[number]) =>
-  source.kind === "cliproxy" && source.error !== undefined && source.accounts.length === 0;
-
 export function hasProviderUsageLimits(
   driver: ServerProvider["driver"],
   providers: readonly ServerProvider[],
@@ -864,10 +859,7 @@ export function hasProviderUsageLimits(
 ): boolean {
   return (
     providersWithLimits(providers).some((provider) => provider.driver === driver) ||
-    sources.some(
-      (source) =>
-        source.accounts.some((account) => account.driver === driver) || unreadableHub(source),
-    )
+    sources.some((source) => source.accounts.some((account) => account.driver === driver))
   );
 }
 
@@ -876,11 +868,7 @@ export function sameUsageLimitCommandCoverage(
   next: UsageLimitSourceSnapshots,
 ): boolean {
   const coverage = (sources: UsageLimitSourceSnapshots) =>
-    new Set(
-      sources.flatMap((source) =>
-        unreadableHub(source) ? ["*"] : source.accounts.map((account) => String(account.driver)),
-      ),
-    );
+    new Set(sources.flatMap((source) => source.accounts.map((account) => String(account.driver))));
   const before = coverage(previous);
   const after = coverage(next);
   return before.size === after.size && [...before].every((driver) => after.has(driver));
@@ -895,9 +883,8 @@ export function withUsageLimitsCommands(
     ...providersWithLimits(providers).map((provider) => provider.driver),
     ...sources.flatMap((source) => source.accounts.map((account) => account.driver)),
   ]);
-  const unreadableSource = sources.some(unreadableHub);
   return providers.map((provider) => {
-    if (!unreadableSource && !supportedDrivers.has(provider.driver)) return provider;
+    if (!supportedDrivers.has(provider.driver)) return provider;
     const commands = (items: readonly ServerProviderSlashCommand[]) => [
       ...items.filter((command) => command.name !== USAGE_LIMITS_COMMAND.name),
       USAGE_LIMITS_COMMAND,
@@ -1081,7 +1068,7 @@ export function collectProviderUsageLimits(
         id: `${source.id}:${account.id}`,
         driver: account.driver,
         label: `${source.label} · ${hubAccountName(account)}`,
-        sourceLabel: "CLI Proxy",
+        sourceLabel: source.label,
         ...(account.usageLimits.resetCredits?.nextCreditId
           ? {
               resetCreditInput: {

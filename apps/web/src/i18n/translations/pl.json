@@ -16863,7 +16863,6 @@
   "31effb8eda96d61c": "Klucz zarządzania",
   "3c5d56cf95f2d856": "Domyślnie nazwa hosta huba",
   "0c026221dcd2820b": "Dodaj źródło limitów HTTP",
-  "e3548407052e9e12": "Dodaj hub CLIProxyAPI",
   "cedbce06121a1d2f": [
     "Odczytuje limity z punktu końcowego na ",
     {
@@ -22353,7 +22352,6 @@
   "5984818f07f6decd": "Animacje przechwytywania",
   "7d8c4fc69eb08bd8": "agenci cli codex claude cursor grok fx kiro opencode antigravity google zaloguj się wyloguj się instalacja subskrypcja instancje uwierzytelnianie klucz api modele konfiguracja ścieżka binarna katalog konfiguracji codex_home shadow home punkt końcowy argumenty zmienne środowiskowe nazwa wyświetlana kolor akcentu własne ulubione ukryte auto compact natywne sesje import wznów",
   "c7d523a8080278d1": "Dostawcy użycia",
-  "5adabd515ad931c3": "użycie źródła CLIProxyAPI CLI proxy hub limit subskrypcja limity zarządzanie klucz dodaj usuń",
   "9064800223f7e641": "Generatory tekstu",
   "4789486105d5b4aa": "model api klucz api openai openrouter anthropic ollama lm studio własny punkt końcowy bazowy url tytuły wątków komunikaty commitów",
   "ba742ef27be1950e": "Interwał sprawdzania stanu",

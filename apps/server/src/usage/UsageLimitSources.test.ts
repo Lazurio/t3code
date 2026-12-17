@@ -24,27 +24,18 @@ import * as UsageLimitSources from "./UsageLimitSources.ts";
 
 const encodeConfigEvent = Schema.encodeSync(ServerConfigStreamEvent);
 
-it.effect("keeps malformed source URLs encodable for config subscribers", () =>
+it.effect("keeps malformed HTTP source URLs encodable for config subscribers", () =>
   Effect.gen(function* () {
     const sources = yield* UsageLimitSources.make;
     yield* sources.refresh;
     const snapshots = yield* sources.current;
     expect(snapshots.map((source) => source.label)).toEqual([
-      "local-hub",
-      "opaque-hub",
-      "Named hub",
-      "hub.test:8317",
+      "local-source",
+      "opaque-source",
+      "Named source",
       "Usage limit source",
     ]);
-    // Only an http(s) hub URL names an endpoint an agent can be sent to.
-    expect(snapshots.map((source) => source.origin)).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      "https://hub.test:8317",
-      undefined,
-    ]);
-    expect(snapshots[3]?.endpoint).toBe("https://hub.test:8317/team-a");
+    expect(snapshots.every((source) => source.origin === undefined)).toBe(true);
     expect(() =>
       encodeConfigEvent({
         version: 1,
@@ -52,9 +43,17 @@ it.effect("keeps malformed source URLs encodable for config subscribers", () =>
         payload: { sources: snapshots },
       }),
     ).not.toThrow();
-    expect(snapshots.every((source) => source.error === "No management key configured.")).toBe(
+    expect(snapshots.every((source) => source.error === "Invalid HTTP quota source URL.")).toBe(
       true,
     );
+    const creditError = yield* sources
+      .consumeResetCredit({
+        sourceId: UsageLimitSourceId.make("local-source"),
+        accountId: "account-1",
+        creditId: "credit-1",
+      })
+      .pipe(Effect.flip);
+    expect(creditError._tag).toBe("UsageLimitSourceError");
   }).pipe(
     Effect.provide([
       Layer.succeed(SecretResolver.SecretResolver, {
@@ -64,33 +63,27 @@ it.effect("keeps malformed source URLs encodable for config subscribers", () =>
       }),
       ServerSettings.layerTest({
         usageLimitSources: {
-          [UsageLimitSourceId.make("local-hub")]: {
-            kind: "cliproxy",
+          [UsageLimitSourceId.make("local-source")]: {
+            kind: "http",
             url: "localhost:8317",
             managementKey: "",
             enabled: true,
           },
-          [UsageLimitSourceId.make("opaque-hub")]: {
-            kind: "cliproxy",
-            url: "file:///tmp/hub",
+          [UsageLimitSourceId.make("opaque-source")]: {
+            kind: "http",
+            url: "file:///tmp/quota",
             managementKey: "",
             enabled: true,
           },
-          [UsageLimitSourceId.make("named-hub")]: {
-            kind: "cliproxy",
+          [UsageLimitSourceId.make("named-source")]: {
+            kind: "http",
             url: "localhost:8317",
-            label: "Named hub",
-            managementKey: "",
-            enabled: true,
-          },
-          [UsageLimitSourceId.make("valid-hub")]: {
-            kind: "cliproxy",
-            url: "https://hub.test:8317/team-a/management.html",
+            label: "Named source",
             managementKey: "",
             enabled: true,
           },
           [UsageLimitSourceId.make(" ")]: {
-            kind: "cliproxy",
+            kind: "http",
             url: "localhost:8317",
             managementKey: "",
             enabled: true,
@@ -185,7 +178,7 @@ it.effect("publishes validated HTTP quotas as display-only accounts", () => {
   );
 });
 
-it.effect("reads a management key from its secret provider", () => {
+it.effect("reads a quota source bearer token from its secret provider", () => {
   const authorizations: Array<string | undefined> = [];
   const keySource = (reference: string) => ({
     provider: SecretProviderId.make("homelab"),
@@ -199,10 +192,10 @@ it.effect("reads a management key from its secret provider", () => {
       Effect.flatMap(Effect.fromOption),
     );
     expect(snapshots.map(({ id, error }) => ({ id, error }))).toEqual([
-      { id: "resolved-hub", error: undefined },
+      { id: "resolved-quota", error: undefined },
       {
-        id: "unresolved-hub",
-        error: "Could not read the management key from its secret provider.",
+        id: "unresolved-quota",
+        error: "Could not resolve the quota source token.",
       },
     ]);
     expect(authorizations).toEqual(["Bearer resolved-key"]);
@@ -210,15 +203,15 @@ it.effect("reads a management key from its secret provider", () => {
     Effect.provide([
       ServerSettings.layerTest({
         usageLimitSources: {
-          [UsageLimitSourceId.make("resolved-hub")]: {
-            kind: "cliproxy",
-            url: "https://resolved.test",
-            managementKey: keySource("cliproxy#key"),
+          [UsageLimitSourceId.make("resolved-quota")]: {
+            kind: "http",
+            url: "https://resolved.test/v1",
+            managementKey: keySource("quota#key"),
             enabled: true,
           },
-          [UsageLimitSourceId.make("unresolved-hub")]: {
-            kind: "cliproxy",
-            url: "https://unresolved.test",
+          [UsageLimitSourceId.make("unresolved-quota")]: {
+            kind: "http",
+            url: "https://unresolved.test/v1",
             managementKey: keySource("missing#key"),
             enabled: true,
           },
@@ -232,7 +225,7 @@ it.effect("reads a management key from its secret provider", () => {
         read: (references) =>
           Effect.succeed(
             references.map((reference) =>
-              reference.reference === "cliproxy#key" ? "resolved-key" : undefined,
+              reference.reference === "quota#key" ? "resolved-key" : undefined,
             ),
           ),
         invalidate: () => Effect.void,
@@ -242,7 +235,7 @@ it.effect("reads a management key from its secret provider", () => {
         HttpClient.make((request) =>
           Effect.sync(() => {
             authorizations.push(request.headers.authorization);
-            return HttpClientResponse.fromWeb(request, Response.json({ files: [] }));
+            return HttpClientResponse.fromWeb(request, Response.json({ version: 1, accounts: [] }));
           }),
         ),
       ),
@@ -269,7 +262,7 @@ const hub = (
   }>,
 ): UsageLimitSourceSnapshot => ({
   id: UsageLimitSourceId.make("hub"),
-  kind: "cliproxy",
+  kind: "http",
   label: "hub",
   checkedAt: at(0),
   accounts: accounts.map((account, index) => ({

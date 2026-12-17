@@ -523,14 +523,70 @@ jobs:
             apps/web/src/speech/browserVoiceInput.ts
             scripts/build-lazurio-chat-bundle.mjs
             scripts/build-lazurio-chat-bundle.test.mjs
+            # Decision trace (2026-12-16): retire the external AI-proxy usage-limit hub integration
+            # from the fork while keeping direct HTTP quota sources (`kind: "http"`), unrelated
+            # network/eval proxies, and all other upstream behavior intact. Upstream settings files
+            # loaded from disk drop unrecognized usageLimitSources kinds cleanly (positive allowlist,
+            # no blacklist), mobile translation catalogs stay untouched, and web translation catalogs
+            # (`de`..`zh`, plus `cs.json` above) drop only the two retired keys (`e3548407052e9e12`,
+            # `5adabd515ad931c3`), verified key-for-key against UPSTREAM_SHA in the contract test.
+            apps/server/scripts/record-claude-agent-sdk-replay-fixture.ts
+            apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
+            apps/server/src/orchestration-v2/testkit/fixtures/usage_limit/claude_output.ts
+            apps/server/src/orchestration-v2/testkit/fixtures/usage_limit/claude_transcript.ndjson
+            apps/server/src/provider/codexUsageLimits.ts
+            apps/server/src/serverSettings.test.ts
+            apps/server/src/sourceControl/sourceControlHostSecrets.test.ts
+            apps/server/src/testUtils/shardWeights.json
+            apps/server/src/usage/UsageLimitSources.test.ts
+            apps/server/src/usage/UsageLimitSources.ts
+            apps/web/src/components/chat/ThreadDetailsUsage.logic.test.ts
+            apps/web/src/components/settings/AddUsageLimitSourceDialog.logic.test.ts
+            apps/web/src/components/settings/AddUsageLimitSourceDialog.logic.ts
+            apps/web/src/components/settings/AddUsageLimitSourceDialog.tsx
+            apps/web/src/components/settings/UsageProviderSettings.tsx
+            apps/web/src/components/settings/settingsSearch.ts
+            apps/web/src/i18n/translations/de.json
+            apps/web/src/i18n/translations/en.json
+            apps/web/src/i18n/translations/es.json
+            apps/web/src/i18n/translations/fr.json
+            apps/web/src/i18n/translations/ja.json
+            apps/web/src/i18n/translations/ko.json
+            apps/web/src/i18n/translations/pl.json
+            apps/web/src/i18n/translations/pt-BR.json
+            apps/web/src/i18n/translations/ru.json
+            apps/web/src/i18n/translations/sv.json
+            apps/web/src/i18n/translations/zh.json
+            packages/contracts/src/providerUsageLimits.ts
+            packages/shared/src/testing/providerEnv.ts
+            packages/shared/src/usageLimits.test.ts
+            packages/shared/src/usageLimits.ts
           )
-          unexpected="$(git diff --name-only "$UPSTREAM_SHA..HEAD" |
+          # Decision trace (2026-12-16): exact upstream files deleted to remove the retired
+          # external AI-proxy usage-limit hub integration and its standalone fixture.
+          allowed_upstream_removals=(
+            apps/server/src/usage/cliproxyApi.test.ts
+            apps/server/src/usage/cliproxyApi.ts
+            apps/web/test/fixtures/usage-limits-hub/README.md
+            apps/web/test/fixtures/usage-limits-hub/hub.mjs
+            apps/web/test/fixtures/usage-limits-hub/scenarios.json
+          )
+          unexpected="$(git diff --name-only --diff-filter=d "$UPSTREAM_SHA..HEAD" |
             grep -E '^(apps|packages|scripts)/' |
             grep -vE '^apps/[^/]+/src/lazurio/' |
             grep -vxF -f <(printf '%s\n' "${allowed_upstream_changes[@]}") || true)"
           if [ -n "$unexpected" ]; then
             echo "Fork overlay changed an upstream file that is not on its allowlist:" >&2
             echo "$unexpected" >&2
+            exit 1
+          fi
+          unexpected_removals="$(git diff --name-only --diff-filter=D "$UPSTREAM_SHA..HEAD" |
+            grep -E '^(apps|packages|scripts)/' |
+            grep -vE '^apps/[^/]+/src/lazurio/' |
+            grep -vxF -f <(printf '%s\n' "${allowed_upstream_removals[@]}") || true)"
+          if [ -n "$unexpected_removals" ]; then
+            echo "Fork overlay deleted an upstream file that is not on its removal allowlist:" >&2
+            echo "$unexpected_removals" >&2
             exit 1
           fi
 

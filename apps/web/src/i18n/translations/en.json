@@ -15342,7 +15342,6 @@
   "31effb8eda96d61c": "Management key",
   "3c5d56cf95f2d856": "Defaults to the hub's host name",
   "0c026221dcd2820b": "Add an HTTP quota source",
-  "e3548407052e9e12": "Add a CLIProxyAPI hub",
   "cedbce06121a1d2f": [
     "Read quotas from an endpoint on ",
     {
@@ -20605,7 +20604,6 @@
   "5984818f07f6decd": "Capture animations",
   "7d8c4fc69eb08bd8": "agents cli codex claude cursor grok fx kiro opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
   "c7d523a8080278d1": "Usage providers",
-  "5adabd515ad931c3": "usage sources CLIProxyAPI CLI proxy hub quota subscription limits management key add remove",
   "9064800223f7e641": "Text generators",
   "4789486105d5b4aa": "model api api key openai openrouter anthropic ollama lm studio custom endpoint base url thread titles commit messages",
   "ba742ef27be1950e": "Health check interval",

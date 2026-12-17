@@ -188,7 +188,7 @@ describe("pools", () => {
   const claude = ProviderDriverKind.make("claudeAgent");
   const source = {
     id: UsageLimitSourceId.make("hub"),
-    kind: "cliproxy" as const,
+    kind: "http" as const,
     label: "hub",
     checkedAt,
   };
@@ -895,7 +895,7 @@ describe("/usage-limits", () => {
   const sources = [
     {
       id: UsageLimitSourceId.make("hub"),
-      kind: "cliproxy" as const,
+      kind: "http" as const,
       label: "Accounts",
       origin: "http://hub:8317",
       checkedAt: limits.checkedAt,
@@ -972,7 +972,7 @@ describe("/usage-limits", () => {
     });
     expect(report?.accounts[2]).toMatchObject({
       label: "Accounts · oss",
-      sourceLabel: "CLI Proxy",
+      sourceLabel: "Accounts",
       plan: "Codex OSS",
     });
     expect(report?.notices).toEqual([]);
@@ -1024,7 +1024,7 @@ describe("/usage-limits", () => {
       withUsageLimitsCommands([withWorkspace], [unreadable])[0]?.slashCommands.map(
         (command) => command.name,
       ),
-    ).toEqual(["usage-limits"]);
+    ).toEqual([]);
     expect(
       withUsageLimitsCommands([selected], [])[0]?.slashCommands.map((command) => command.name),
     ).toEqual(["usage-limits"]);
@@ -1050,7 +1050,7 @@ describe("sameUsageLimitCommandCoverage", () => {
   };
   const base = {
     id: UsageLimitSourceId.make("hub"),
-    kind: "cliproxy" as const,
+    kind: "http" as const,
     label: "Accounts",
     checkedAt: "2026-09-03T11:00:00.000Z",
   };
