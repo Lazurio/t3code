@@ -10,6 +10,8 @@ import { Blocks, Folder, Zap, Link, CircleUser, type LucideIcon } from "lucide-r
 import { SidebarMenuButton } from "~/components/ui/sidebar";
 import { SidebarNavigation } from "./sidebarNavigation";
 import { AppRoot } from "~/AppRoot";
+// Load the lazy editor during test collection, as in the sidebar shortcut tests.
+import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import * as primaryAuth from "~/environments/primary/auth";
 import { getRouter } from "~/router";
