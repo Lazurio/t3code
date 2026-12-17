@@ -149,6 +149,10 @@ import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as LazurioAgentBrowserSession from "../../lazurio/agentBrowserSession.ts";
+import {
+  forkParamsForRemovedModelProvider,
+  isCodexModelProviderNotConfiguredError,
+} from "../../lazurio/codexResumeFallback.ts";
 import * as LazurioQuestionTool from "../../lazurio/questionTool.ts";
 import { sessionApprovalsAllowed, withoutSchemaDefaults } from "../../lazurio/sessionApprovals.ts";
 import * as ServerSettings from "../../serverSettings.ts";
@@ -8954,7 +8958,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const appThreadId = threadInput.threadId ?? threadInput.providerThread.appThreadId;
               if (appThreadId != null) appThreadByNativeThread.set(nativeThreadId, appThreadId);
               const stdioMcpServers = yield* readStdioMcpServers(threadInput.runtimePolicy?.cwd);
-              const resume = resumeNativeThread(nativeThreadId, stdioMcpServers, {
+              const resumeParams: Record<string, unknown> = {
                 excludeTurns: true,
                 ...codexThreadRuntimeParams({
                   threadId: appThreadId,
@@ -8974,7 +8978,18 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                     ? {}
                     : { runtimePolicy: threadInput.runtimePolicy }),
                 }),
-              });
+              };
+              const resume = resumeNativeThread(nativeThreadId, stdioMcpServers, resumeParams).pipe(
+                Effect.catchTags({
+                  CodexAppServerRequestError: (cause) =>
+                    isCodexModelProviderNotConfiguredError(cause)
+                      ? client.raw.request(
+                          "thread/fork",
+                          forkParamsForRemovedModelProvider(nativeThreadId, resumeParams),
+                        )
+                      : Effect.fail(cause),
+                }),
+              );
               // Codex resumes an active goal's turns right after the response; own them before it.
               const previousRoot = rootProviderThreads.get(nativeThreadId);
               rootProviderThreads.set(nativeThreadId, threadInput.providerThread);
@@ -8993,6 +9008,18 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   }),
                 ),
               );
+              const resolvedNativeThreadId = response.thread.id;
+              pinStdioMcpServers(resolvedNativeThreadId, stdioMcpServers);
+              if (resolvedNativeThreadId !== nativeThreadId) {
+                if (appThreadId != null) {
+                  appThreadByNativeThread.set(resolvedNativeThreadId, appThreadId);
+                }
+                if (previousRoot !== undefined) {
+                  rootProviderThreads.set(nativeThreadId, previousRoot);
+                } else {
+                  rootProviderThreads.delete(nativeThreadId);
+                }
+              }
               const resumed = {
                 ...threadInput.providerThread,
                 providerSessionId: input.providerSessionId,
@@ -9000,15 +9027,15 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 status: "idle",
                 nativeThreadRef: {
                   driver: CODEX_PROVIDER,
-                  nativeId: response.thread.id,
+                  nativeId: resolvedNativeThreadId,
                   strength: "strong",
                 },
                 nativeConversationHeadRef: threadInput.providerThread.nativeConversationHeadRef,
                 updatedAt: codexTimestamp(response.thread.updatedAt),
               } satisfies OrchestrationV2ProviderThread;
-              rootProviderThreads.set(nativeThreadId, resumed);
+              rootProviderThreads.set(resolvedNativeThreadId, resumed);
               yield* releaseGoalUpdates(nativeThreadId);
-              return rootProviderThreads.get(nativeThreadId) ?? resumed;
+              return rootProviderThreads.get(resolvedNativeThreadId) ?? resumed;
             },
             (effect, threadInput) =>
               effect.pipe(

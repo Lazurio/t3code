@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
@@ -32,6 +33,7 @@ import {
 import { cn } from "../../lib/utils";
 import { normalizeProviderAccentColor } from "../../providerInstances";
 import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
+import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
 import { ChatGptConnectionButton } from "./ChatGptConnectionButton";
@@ -65,7 +67,15 @@ import { AddManagedCodexAccountDialog } from "./CodexSetupSection";
 import { MultipleAccountsNote } from "./MultipleAccountsNote";
 import { ProviderEnvironmentSection } from "./ProviderInstanceCard";
 import { useSecretSources } from "./SecretSourceInput";
-import { LazurioSignInChoice } from "../../lazurio/LazurioSignIn";
+import {
+  LazurioSignInChoice,
+  LazurioSingleAccountNotice,
+  useLazurioSignIn,
+} from "../../lazurio/LazurioSignIn";
+import {
+  isSingleSlotProviderOnLazurio,
+  lazurioSingleAccountStatus,
+} from "../../lazurio/providerSignIn";
 
 const INSTANCE_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
 const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
@@ -166,6 +176,8 @@ export function AddProviderInstanceDialog({
 }: AddProviderInstanceDialogProps) {
   const gt = useGT();
   const m = useMessages();
+  const lazurioSignIn = useLazurioSignIn(environmentId);
+  const environmentProviders = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
   const settings = useEnvironmentSettings(environmentId);
   const secretSources = useSecretSources(environmentId);
   const persistProviderInstance = usePersistEnvironmentProviderInstanceMutation(environmentId);
@@ -381,9 +393,20 @@ export function AddProviderInstanceDialog({
 
   // A policy that owns this driver's launch settings also rules out ChatGPT's own runtime.
   const driverLocks = managedInstanceLocks(managedPolicy, driver, m);
+  const lazurioSingleAccount = lazurioSignIn
+    ? lazurioSingleAccountStatus(environmentProviders, { targetDriver: driver })
+    : null;
+  const lazurioSingleSlotBlocked = lazurioSignIn !== null && isSingleSlotProviderOnLazurio(driver);
+  const lazurioHasActiveOrUnknownAccount =
+    lazurioSingleAccount !== null &&
+    (lazurioSingleAccount.blockedByActive.length > 0 ||
+      lazurioSingleAccount.blockedByUnknown.length > 0);
+  const addProviderBlockedByLazurio =
+    lazurioSignIn !== null && (lazurioSingleSlotBlocked || lazurioHasActiveOrUnknownAccount);
 
   const handleSave = async () => {
     if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
+    if (addProviderBlockedByLazurio) return;
     if (isSaving || createdInstanceId) return;
     setHasAttemptedSubmit(true);
     if (instanceIdError !== null || (isAcpRegistry && acpSelectionError !== null)) return;
@@ -509,7 +532,15 @@ export function AddProviderInstanceDialog({
                   onValueChange={selectDriver}
                   aria-labelledby="add-instance-driver-label"
                 />
-                <MultipleAccountsNote environmentId={environmentId} driver={driver} />
+                {lazurioSignIn ? (
+                  <LazurioSingleAccountNotice
+                    environmentId={environmentId}
+                    status={lazurioSingleAccount}
+                    singleSlotDriver={lazurioSingleSlotBlocked ? driverOption.label : undefined}
+                  />
+                ) : (
+                  <MultipleAccountsNote environmentId={environmentId} driver={driver} />
+                )}
               </div>
 
               {wizardStep === 0 && (moreDriverOptions.length > 0 || acpRegistryAllowed) ? (
@@ -769,24 +800,31 @@ export function AddProviderInstanceDialog({
               </Button>
               {wizardStep === 0 && driver === "codex" ? (
                 <>
-                  <Button variant="outline" size="sm" onClick={() => navigateToStep(1)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={addProviderBlockedByLazurio}
+                    onClick={() => navigateToStep(1)}
+                  >
                     <T>Configure manually</T>
                   </Button>
                   {/* Lazurio: Codex signs in on Getting started (root decision 0201); the lock
                       rules out only T3's managed runtime, so the link stays under it. */}
-                  <LazurioSignInChoice environmentId={environmentId}>
-                    {driverLocks?.configKeys.has("setupMode") ? null : (
-                      <ChatGptConnectionButton
-                        size="sm"
-                        onClick={() => setAddingChatGptAccount(true)}
-                      />
-                    )}
-                  </LazurioSignInChoice>
+                  {lazurioHasActiveOrUnknownAccount ? null : (
+                    <LazurioSignInChoice environmentId={environmentId}>
+                      {driverLocks?.configKeys.has("setupMode") ? null : (
+                        <ChatGptConnectionButton
+                          size="sm"
+                          onClick={() => setAddingChatGptAccount(true)}
+                        />
+                      )}
+                    </LazurioSignInChoice>
+                  )}
                 </>
               ) : wizardStep < (isAcpRegistry ? 1 : 2) ? (
                 <Button
                   size="sm"
-                  disabled={isPreparingRegistryAgent}
+                  disabled={isPreparingRegistryAgent || addProviderBlockedByLazurio}
                   onClick={() => navigateToStep(wizardStep + 1)}
                 >
                   <T>Next</T>
@@ -794,7 +832,7 @@ export function AddProviderInstanceDialog({
               ) : (
                 <Button
                   size="sm"
-                  disabled={isSaving || !canManageProviders}
+                  disabled={isSaving || !canManageProviders || addProviderBlockedByLazurio}
                   onClick={() => void handleSave()}
                 >
                   {isSaving

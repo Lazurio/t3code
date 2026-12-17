@@ -908,6 +908,13 @@ v `CodexSetupSection.tsx` (včetně předání stavu instance kvůli odpojení)
 a odkaz v `AddProviderInstanceDialog.tsx`;
 `cli.test.ts` drží výstup příkazu bajt po bajtu.
 
+**Přímé přihlášení, nejvýše jeden aktivní účet u každého poskytovatele AI a obnova vláken Codexu (rozhodnutí 0181, 0201, 0209, 0229, 2026-12-16):**
+Nad čistými HTTP zdroji kvót z `#379` drží overlay na Lazurio Environmentech (`T3CODE_LAZURIO_FOLDER`) výhradně přímé oficiální přihlášení (Codex, Claude přes CLI a Antigravity v Nastavení → Poskytovatelé) s nejvýše jedním aktivním účtem u každého poskytovatele současně (jeden účet Codex, jeden Claude a jeden Antigravity mohou být přihlášeny zároveň; změna účtu u téhož poskytovatele vyžaduje ruční odhlášení):
+
+- `apps/server/src/lazurio/directAiPolicy.ts` a `apps/server/src/lazurio/providerSignIn.ts` (sdílený `LazurioDirectAiGate` v `server.ts`, stráž zápisu instancí v `ws.ts`) blokují zakládání duplicitních instancí Codex/Claude/Antigravity i přidání druhého účtu u téhož poskytovatele přes `ProviderAuthService` nebo přihlašovací údaje v nastavení při již aktivním nebo neověřeném účtu téhož poskytovatele (včetně živé CLI sondy při vypnutém Codexu/Claudu v nastavení a změny `driver` na výchozím ID s aktivními údaji). Různí poskytovatelé (Codex, Claude, Antigravity) se navzájem neblokují; stávající přihlášení se nikdy automaticky neodhlašuje a ruční odhlášení zůstává vždy otevřené.
+- `apps/server/src/lazurio/codexResumeFallback.ts` (šev v `CodexAdapterV2.ts`) při chybě `modelProviderNotConfigured` z `thread/resume` genericky obnoví stávající vlákno přes `thread/fork` na aktuálně nakonfigurovaném výchozím poskytovateli se zachováním nativní historie a beze změny původního rolloutu.
+- Web (`apps/web/src/lazurio/providerSignIn.ts`, `LazurioSignIn.tsx` a minimální švy v `ProviderAuthenticationSection.tsx`, `AddProviderInstanceDialog.tsx`) skrývá „Change account“ u přihlášeného poskytovatele, dovoluje souběh různých poskytovatelů, blokuje duplicitní instance i druhý účet téhož poskytovatele a při existujícím souběhu u téhož poskytovatele zobrazuje přehled pro ruční odhlášení.
+
 ### Párování prohlížeče
 
 **Rozhodnutí Admina 2026-10-17 (řádek 19): Environment páruje svůj prohlížeč
