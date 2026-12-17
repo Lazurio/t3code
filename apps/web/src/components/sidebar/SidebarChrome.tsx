@@ -113,6 +113,8 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader(props: {
   );
 });
 
+export { SidebarChromeTitlebar };
+
 export function SidebarBrandWidthProbe({
   isElectron,
   onWidthChange,
@@ -318,7 +320,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   );
 });
 
-export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+export const SidebarChromeFooter = memo(function SidebarChromeFooter({
+  children,
+}: {
+  children?: ReactNode;
+}) {
   return (
     <SidebarFooter>
       {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
@@ -328,6 +334,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
         <SidebarUpdateArchitectureWarning />
       </div>
       <SidebarUtilityMenu />
+      {children}
     </SidebarFooter>
   );
 });
