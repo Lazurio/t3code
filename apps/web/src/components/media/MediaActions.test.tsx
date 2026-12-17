@@ -82,18 +82,30 @@ function hostSource(_tag: "workspace-file" | "media-file" = "media-file"): Media
   };
 }
 
-function openMenu(source: MediaActionSource) {
+function openMenu(source: MediaActionSource, keyboard = false, target?: unknown) {
+  const preventDefault = vi.fn();
   const find = (node: ReactNode): ((event: unknown) => void) | undefined => {
     if (Array.isArray(node)) return node.map(find).find((handler) => handler !== undefined);
-    if (!isValidElement<{ children?: ReactNode; onContextMenu?: (event: unknown) => void }>(node))
+    if (
+      !isValidElement<{
+        children?: ReactNode;
+        onKeyDown?: (event: unknown) => void;
+        onContextMenu?: (event: unknown) => void;
+      }>(node)
+    )
       return undefined;
-    return node.props.onContextMenu ?? find(node.props.children);
+    return (
+      (keyboard ? node.props.onKeyDown : node.props.onContextMenu) ?? find(node.props.children)
+    );
   };
   const handler = find(MediaActions({ source, children: createElement("img") }));
   if (!handler) throw new Error("Media menu handler missing");
   handler({
     defaultPrevented: false,
-    preventDefault() {},
+    preventDefault,
+    target,
+    key: "F10",
+    shiftKey: true,
     stopPropagation() {},
     currentTarget: { getBoundingClientRect: () => ({ left: 0, bottom: 0 }) },
     type: "contextmenu",
@@ -101,6 +113,7 @@ function openMenu(source: MediaActionSource) {
     clientX: 1,
     clientY: 1,
   });
+  return preventDefault;
 }
 
 beforeEach(() => {
@@ -146,5 +159,44 @@ it.each(["workspace-file"] as const)(
     expect(state.mint).not.toHaveBeenCalled();
     expect(state.download).not.toHaveBeenCalled();
     expect(state.clipboard).not.toHaveBeenCalled();
+  },
+);
+
+it.each([true, false])(
+  "leaves a public image to Alpha's native menu only when supported (keyboard %s)",
+  (keyboard) => {
+    const source: MediaActionSource = {
+      kind: "image",
+      src: "https://images.example.test/photo.png",
+      name: "photo.png",
+    };
+    class ImageTarget {
+      complete = true;
+      naturalWidth = 10;
+      constructor(readonly currentSrc: string | null) {}
+    }
+    vi.stubGlobal("HTMLImageElement", ImageTarget);
+    vi.stubGlobal("window", { location: { href: "https://t3code.env.example.lazurio.io/thread" } });
+    const image = new ImageTarget(source.src);
+    const browser = "LazurioApp/0.1.15";
+    vi.stubGlobal("navigator", { userAgent: browser });
+    expect(openMenu(source, keyboard, image)).toHaveBeenCalled();
+    vi.stubGlobal("navigator", { userAgent: browser + " LazurioImageSave/1" });
+    state.showMenu.mockClear();
+    expect(openMenu(source, keyboard, image)).not.toHaveBeenCalled();
+    expect(state.showMenu).not.toHaveBeenCalled();
+    expect(state.download).not.toHaveBeenCalled();
+    for (const src of [
+      "/file.png",
+      "blob:https://example.test/1",
+      "data:image/png;base64,AA==",
+      "https://images.env.example.lazurio.io/photo.png",
+      "https://example.test:444/photo",
+      "http://images.example.test/a",
+    ]) {
+      expect(openMenu({ ...source, src }, keyboard, new ImageTarget(src))).toHaveBeenCalled();
+    }
+    expect(openMenu({ ...source, kind: "video" }, keyboard, image)).toHaveBeenCalled();
+    expect(openMenu({ ...hostSource(), src: source.src }, keyboard, image)).toHaveBeenCalled();
   },
 );

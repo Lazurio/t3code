@@ -789,6 +789,25 @@ NodeTest.test("the image build context excludes local state and secrets", () => 
   }
 });
 
+NodeTest.test("the Alpha image menu covers inline images and the expanded keyboard target", () => {
+  for (const file of [
+    "ExpandedImageDialog.tsx",
+    "ExpandedImageDialog.browser.test.tsx",
+    "ZoomableImage.tsx",
+  ]) {
+    NodeAssert.ok(overlayMayChange(`apps/web/src/components/chat/${file}`), file);
+  }
+  NodeAssert.deepEqual(
+    allowedUpstreamChanges
+      .filter((entry) => entry.startsWith("apps/web/src/components/media/"))
+      .sort(),
+    [
+      "apps/web/src/components/media/MediaActions.test.tsx",
+      "apps/web/src/components/media/MediaActions.tsx",
+    ],
+  );
+});
+
 NodeTest.test("the overlay changes only listed upstream files and its own folders", async () => {
   NodeAssert.match(ci, /git diff --name-only --diff-filter=d "\$UPSTREAM_SHA\.\.HEAD"/);
   NodeAssert.match(ci, /git diff --name-only --diff-filter=D "\$UPSTREAM_SHA\.\.HEAD"/);

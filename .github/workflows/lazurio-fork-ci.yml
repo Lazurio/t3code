@@ -54,6 +54,13 @@ jobs:
           # apps/*/src/lazurio/, which upstream does not have, pass whole. Any other
           # change there fails.
           allowed_upstream_changes=(
+            # Alpha #340 uses the native image menu for a rendered external image only.
+            # The expanded preview must put keyboard focus on the image, not its wrappers.
+            apps/web/src/components/chat/ExpandedImageDialog.tsx
+            apps/web/src/components/chat/ExpandedImageDialog.browser.test.tsx
+            apps/web/src/components/chat/ZoomableImage.tsx
+            apps/web/src/components/media/MediaActions.tsx
+            apps/web/src/components/media/MediaActions.test.tsx
             # Shared seams, each with the hooks of several features below: the server's
             # CLI and runtime config (hosted settings, the managed Folder), SessionStore.ts (the
             # hosted session's TTL and cookie, who a session acts as signed into its token, and

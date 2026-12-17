@@ -127,14 +127,50 @@ export function useMediaActions(source: MediaActionSource) {
   return { save, copyImage, readAttachmentFile, canReadMedia, assertCanReadMedia };
 }
 
+// Alpha can save an external image directly from Chromium's context menu. This hint
+// selects the UI only. Never pass a source URL or request image bytes from the shell.
+export function nativeImageUrl(source: MediaActionSource): string | null {
+  if (
+    source.kind !== "image" ||
+    source.asset ||
+    source.reference?.kind === "file" ||
+    !source.src ||
+    !navigator.userAgent?.split(" ").includes("LazurioImageSave/1")
+  )
+    return null;
+  const url = URL.parse(source.src, window.location.href);
+  if (!url || url.protocol !== "https:" || url.port || url.username || url.password) return null;
+  const host = url.hostname.replace(/\.+$/u, "");
+  if (
+    /(?:^|\.)lazurio\.(?:app|io)$/u.test(host) ||
+    host === "auth.lazurio.ai" ||
+    host === "dashboard.lazurio.ai"
+  )
+    return null;
+  return url.href;
+}
+
+function nativeImageMenu(source: MediaActionSource, target: EventTarget | null) {
+  const url = nativeImageUrl(source);
+  return (
+    url !== null &&
+    target instanceof HTMLImageElement &&
+    target.complete &&
+    target.naturalWidth > 0 &&
+    target.currentSrc === url
+  );
+}
+
 export function MediaActions({
   source,
   children,
   showTooltip = true,
+  tabIndex = 0,
 }: {
   source: MediaActionSource;
   children: ReactElement;
   showTooltip?: boolean;
+  tabIndex?: 0 | -1;
 }) {
   const { save, copyImage, canReadMedia, assertCanReadMedia } = useMediaActions(source);
   const [tooltipOpen, setTooltipOpen] = useState(false);
@@ -260,11 +296,12 @@ export function MediaActions({
     <Tooltip disabled={!showTooltip} open={tooltipOpen} onOpenChange={setTooltipOpen}>
       <TooltipTrigger
         render={children}
-        tabIndex={0}
+        tabIndex={tabIndex}
         onContextMenu={(event) => {
           if (event.defaultPrevented) return;
-          event.preventDefault();
           event.stopPropagation();
+          if (nativeImageMenu(source, event.target)) return;
+          event.preventDefault();
           const bounds = event.currentTarget.getBoundingClientRect();
           void showMenu(
             event.clientX === 0 && event.clientY === 0
@@ -279,8 +316,9 @@ export function MediaActions({
             !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))
           )
             return;
-          event.preventDefault();
           event.stopPropagation();
+          if (nativeImageMenu(source, event.target)) return;
+          event.preventDefault();
           const bounds = event.currentTarget.getBoundingClientRect();
           void showMenu({ x: bounds.left, y: bounds.bottom }, "keyboard");
         }}
