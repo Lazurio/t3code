@@ -61,19 +61,14 @@ it("starts one draft above the tools and keeps the page Environment visible afte
   );
   await router.load();
   // AppRoot owns the application router.
-  await using screen = await render(
-    <SidebarNavigation value={null}>
-      <AppRoot router={router} />
-    </SidebarNavigation>,
-    { router: false },
-  );
+  await using screen = await render(<AppRoot router={router} />, { router: false });
   const sidebar = screen.getByRole("navigation", { name: "Threads" });
   const search = sidebar.getByRole("combobox", { name: "Search threads" });
   await expect.element(search).toBeVisible();
   await expect.element(sidebar.getByRole("button", { name: "Settings" })).toBeVisible();
   await expect.element(sidebar.getByText(thread.title).first()).toBeVisible();
   await expect.element(screen.getByTestId("composer-editor")).toBeVisible();
-  const start = sidebar.getByRole("button", { name: /^(New chat|New thread)$/ });
+  const start = sidebar.getByRole("button", { name: "New thread", exact: true });
   await expect.element(start).toHaveLength(1);
 
   expect(screen.container.querySelector("lazurio-column-head")).not.toBeNull();
@@ -117,15 +112,10 @@ it("starts one draft above the tools and keeps the page Environment visible afte
   await expect.element(profile).toBeVisible();
 
   await expect.element(start).toHaveLength(1);
-  await expect.element(start).toHaveAccessibleName("New chat");
+  await expect.element(sidebar.getByText(thread.title).first()).toBeVisible();
   const rows = [start, ...tools, search, sidebar.getByText(thread.title).first(), profile];
   const positions = rows.map((row) => row.element().getBoundingClientRect().top);
   expect(positions.every((top, index) => index === 0 || top > positions[index - 1]!)).toBe(true);
-  (start.element() as HTMLElement).focus();
-  for (const item of [...tools, search]) {
-    await userEvent.keyboard("{Tab}");
-    expect(document.activeElement).toBe(item.element());
-  }
   for (const tool of [...tools, profile]) await tool.click();
   expect(open.mock.calls.flat()).toEqual([...names, "Profile"]);
   expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${thread.id}`);
@@ -136,6 +126,13 @@ it("starts one draft above the tools and keeps the page Environment visible afte
   await expect.element(sidebar.getByRole("option")).toHaveLength(1);
   await userEvent.keyboard("{Escape}");
   await expect.element(search).toHaveValue("");
+  await search.click();
+  await expect.element(search).toHaveFocus();
+  (start.element() as HTMLElement).focus();
+  for (const item of [...tools, search]) {
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe(item.element());
+  }
   using navigate = vi.spyOn(router, "navigate");
   await start.click();
   await vi.waitFor(() => expect(router.state.location.pathname).toMatch(/^\/draft\//));

@@ -1,5 +1,4 @@
-import { useLocale } from "gt-react";
-import { createContext, createElement, use, type ReactElement, type ReactNode } from "react";
+import { createContext, createElement, use, type ReactElement } from "react";
 import {
   SidebarThreadHeader,
   type SidebarThreadHeaderProps,
@@ -29,29 +28,6 @@ export function PageEnvironment() {
     : null;
 }
 
-// The native icon button exposes its name only through aria-label. Keep the visible
-// row and its accessible name in sync without replacing the button or its handler.
-function NavigationTools({ children }: { children: ReactNode }) {
-  const locale = useLocale();
-  const labelAction = (tools: HTMLDivElement) => {
-    const action = tools.nextElementSibling;
-    if (!(action instanceof HTMLButtonElement) || action.dataset.slot !== "sidebar-menu-button")
-      return;
-    if (locale !== "cs" && locale !== "en") return;
-    const original = action.ariaLabel;
-    const label = locale === "cs" ? "Nový chat" : "New chat";
-    action.ariaLabel = label;
-    return () => {
-      if (action.ariaLabel === label) action.ariaLabel = original;
-    };
-  };
-  return (
-    <div data-chat-tools="" ref={labelAction}>
-      {children}
-    </div>
-  );
-}
-
 // T3 places the project picker alongside its new-thread action. In the single panel the
 // tools take that slot and the same picker stays beside search.
 export function NavigationThreadHeader(props: SidebarThreadHeaderProps) {
@@ -63,12 +39,12 @@ export function NavigationThreadHeader(props: SidebarThreadHeaderProps) {
         {...props}
         hasProjects
         projectScope={
-          <NavigationTools>
+          <div data-chat-tools="">
             {navigation.apps}
             {navigation.files}
             {navigation.automations}
             {navigation.integrations}
-          </NavigationTools>
+          </div>
         }
       />
       {props.hasProjects ? props.projectScope : null}
