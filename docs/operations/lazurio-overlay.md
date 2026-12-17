@@ -781,8 +781,12 @@ samostatného vlákna do existujícího ověřeného projektu na stejné verzi d
 - **Obnova po pádu mimo SQLite.** Staging příloh a žurnál
   `<stateDir>/lazurio-history-restore/pending.json` jsou ukotvené na `event_id` události
   `thread.created` v `orchestration_events` a publikují přílohy bez přepisu přes `linkSync`.
-  `t3 lazurio history recover` před restartem serveru podle přítomnosti události v DB,
-  shody identity hardlinku (`dev`/`ino`) se staging souborem a shody SHA-256 buď dočistí
-  staging po commitu (`completed_cleanup`), nebo bezpečně odstraní jen ověřené vlastní
-  soubory před commitem (`rolled_back`); při jakékoli nejednoznačnosti, neshodě identity
-  hardlinku nebo neshodě součtu selže bezpečně (`recovery_ambiguous`) a cizí soubory nikdy nemaže.
+  `t3 lazurio history recover` před restartem serveru podle přítomnosti události v DB
+  rozhodne mezi dvěma větvemi: po commitu (`completed_cleanup`) ověří přítomnost,
+  typ běžného souboru, velikost a SHA-256 každé cílové přílohy, cílové soubory ponechá
+  beze změny a dočistí pouze staging a žurnál; před commitem (`rolled_back`) ověří
+  navíc identitu hardlinku (`dev`/`ino`) každé existující cílové přílohy vůči jejímu
+  staging souboru a teprve pak odstraní výhradně ověřené vlastní soubory. Při jakékoli
+  nejednoznačnosti, chybějícím staging souboru před commitem, neshodě `dev`/`ino` při
+  rollbacku nebo neshodě součtu selže bezpečně (`recovery_ambiguous`) a cizí soubory
+  nikdy nemaže.
