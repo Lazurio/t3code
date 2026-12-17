@@ -61,15 +61,15 @@ it("starts one draft above the tools and keeps the page Environment visible afte
   );
   await router.load();
   // AppRoot owns the application router.
-  await using screen = await render(<AppRoot router={router} />, { router: false });
+  await using screen = await render(<AppRoot router={router} />, { router: false, locale: false });
   const sidebar = screen.getByRole("navigation", { name: "Threads" });
   const search = sidebar.getByRole("combobox", { name: "Search threads" });
   await expect.element(search).toBeVisible();
   await expect.element(sidebar.getByRole("button", { name: "Settings" })).toBeVisible();
   await expect.element(sidebar.getByText(thread.title).first()).toBeVisible();
   await expect.element(screen.getByTestId("composer-editor")).toBeVisible();
-  const start = sidebar.getByRole("button", { name: "New thread", exact: true });
-  await expect.element(start).toHaveLength(1);
+  const original = sidebar.getByRole("button", { name: "New thread", exact: true });
+  await expect.element(original).toHaveLength(1);
 
   expect(screen.container.querySelector("lazurio-column-head")).not.toBeNull();
   expect(screen.container.querySelector("lazurio-environment")).toBeNull();
@@ -111,6 +111,8 @@ it("starts one draft above the tools and keeps the page Environment visible afte
   const profile = sidebar.getByRole("button", { name: "Profile" });
   await expect.element(profile).toBeVisible();
 
+  const start = sidebar.getByRole("button", { name: "New chat", exact: true });
+  await expect.element(original).not.toBeInTheDocument();
   await expect.element(start).toHaveLength(1);
   await expect.element(sidebar.getByText(thread.title).first()).toBeVisible();
   const rows = [start, ...tools, search, sidebar.getByText(thread.title).first(), profile];
@@ -120,19 +122,22 @@ it("starts one draft above the tools and keeps the page Environment visible afte
   expect(open.mock.calls.flat()).toEqual([...names, "Profile"]);
   expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${thread.id}`);
   await sidebar.getByRole("combobox", { name: "Projects" }).click();
-  await expect.element(page.getByRole("option", { name: /render/ }).first()).toBeVisible();
-  await userEvent.keyboard("{Escape}");
+  await page
+    .getByRole("option", { name: /render/ })
+    .first()
+    .click();
+  await expect.element(sidebar.getByRole("combobox", { name: "Projects: render" })).toBeVisible();
   await userEvent.fill(search, "sample");
   await expect.element(sidebar.getByRole("option")).toHaveLength(1);
   await userEvent.keyboard("{Escape}");
   await expect.element(search).toHaveValue("");
   await search.click();
   await expect.element(search).toHaveFocus();
-  (start.element() as HTMLElement).focus();
-  for (const item of [...tools, search]) {
-    await userEvent.keyboard("{Tab}");
-    expect(document.activeElement).toBe(item.element());
-  }
+  await sidebar.getByRole("button", { name: "Recent searches" }).click();
+  await page.getByRole("menuitem", { name: "sample", exact: true }).click();
+  await expect.element(search).toHaveValue("sample");
+  await expect.element(search).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
   using navigate = vi.spyOn(router, "navigate");
   await start.click();
   await vi.waitFor(() => expect(router.state.location.pathname).toMatch(/^\/draft\//));

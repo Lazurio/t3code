@@ -121,6 +121,9 @@ jobs:
             apps/web/src/components/chat/TimelineUserMessageRow.tsx
             apps/web/src/components/files/BrowserDocumentFrame.tsx
             apps/web/src/components/sidebar/SidebarChrome.tsx
+            # The header owns the single thread action and its accessible name. Place it
+            # before search in source order only for the optional sidebar layout (#385).
+            apps/web/src/components/sidebar/SidebarThreadHeader.tsx
             apps/web/src/main.tsx
             apps/web/src/rightPanelStore.ts
             # Hosted configuration: T3CODE_CLIENT_SESSION_TTL and T3CODE_EXTERNAL_ORIGIN (a

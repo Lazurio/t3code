@@ -271,7 +271,7 @@ import {
   useComboboxFilter,
 } from "./ui/combobox";
 import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
-import { useSidebarNavigation, NavigationThreadHeader } from "../lazurio/sidebarNavigation";
+import { useSidebarNavigation } from "../lazurio/sidebarNavigation";
 import {
   SidebarChromeFooter,
   SidebarChromeHeader,
@@ -279,7 +279,7 @@ import {
 } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
-import { SidebarHeaderIconButton } from "./sidebar/SidebarThreadHeader";
+import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
 import {
   composerDraftHasUserContent,
@@ -3295,7 +3295,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         className="min-h-full"
         fixedHeader={
           <SidebarGroup className="z-[1]">
-            <NavigationThreadHeader
+            <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               projectScope={
                 <Combobox
