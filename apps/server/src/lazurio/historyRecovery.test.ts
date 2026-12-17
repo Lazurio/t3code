@@ -47,7 +47,11 @@ import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderRepl
 import { runMigrations } from "../persistence/Migrations.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
-import { type HistorySchemaProfile, sha256Hex } from "./historyArchive.ts";
+import {
+  type HistorySchemaProfile,
+  parseStrictHistoryManifest,
+  sha256Hex,
+} from "./historyArchive.ts";
 import {
   exportThreadHistory,
   recoverPendingHistoryRestore,
@@ -1666,6 +1670,113 @@ describe("lazurio offline history recovery (#383)", () => {
         );
         assert.strictEqual(ambigErr.code, "recovery_ambiguous");
         assert.strictEqual(NodeFS.readFileSync(foreignPath, "utf8"), "FOREIGN_REPLACED_CONTENT");
+
+        // Identical-byte separate file (different inode) placed after `after-journal` must NOT be deleted on rollback.
+        const sameBytesDest = yield* seedSyntheticHome({
+          role: "destination",
+          toMigrationInclusive: 130,
+          workspaceDir,
+        });
+        const targetUserImgPath = NodePath.join(
+          sameBytesDest.attachmentsDir,
+          `${src.attachmentIds.userImage}.png`,
+        );
+        yield* Effect.flip(
+          restoreThreadHistory({
+            stateDir: sameBytesDest.stateDir,
+            archiveDir,
+            onPhase: (phase) => {
+              if (phase === "after-journal") {
+                NodeFS.writeFileSync(targetUserImgPath, USER_IMG_BYTES);
+                throw new Error("simulated interrupt after unrelated identical-byte copy appeared");
+              }
+            },
+          }),
+        );
+        const sameBytesErr = yield* Effect.flip(
+          recoverPendingHistoryRestore({ stateDir: sameBytesDest.stateDir }),
+        );
+        assert.strictEqual(sameBytesErr.code, "recovery_ambiguous");
+        assert.isTrue(NodeFS.existsSync(targetUserImgPath));
+        assert.strictEqual(
+          sha256Hex(NodeFS.readFileSync(targetUserImgPath)),
+          sha256Hex(USER_IMG_BYTES),
+        );
+
+        // Real EEXIST race during publish with identical bytes at second attachment fails closed on recover.
+        const eexistRaceDest = yield* seedSyntheticHome({
+          role: "destination",
+          toMigrationInclusive: 130,
+          workspaceDir,
+        });
+        const parsedManifest = parseStrictHistoryManifest(
+          NodeFS.readFileSync(NodePath.join(archiveDir, "manifest.json"), "utf8"),
+        );
+        assert.isTrue(parsedManifest.ok);
+        const secondRelPath = parsedManifest.value.attachments[1]!.relativePath;
+        const secondArchiveBytes = NodeFS.readFileSync(
+          NodePath.join(archiveDir, "attachments", secondRelPath),
+        );
+        const secondTargetPath = NodePath.join(eexistRaceDest.attachmentsDir, secondRelPath);
+        const eexistErr = yield* Effect.flip(
+          restoreThreadHistory({
+            stateDir: eexistRaceDest.stateDir,
+            archiveDir,
+            onPhase: (phase) => {
+              if (phase === "mid-link") {
+                NodeFS.writeFileSync(secondTargetPath, secondArchiveBytes);
+              }
+            },
+          }),
+        );
+        assert.strictEqual(eexistErr.code, "collision");
+        const raceRecoverErr = yield* Effect.flip(
+          recoverPendingHistoryRestore({ stateDir: eexistRaceDest.stateDir }),
+        );
+        assert.strictEqual(raceRecoverErr.code, "recovery_ambiguous");
+        assert.isTrue(NodeFS.existsSync(secondTargetPath));
+        assert.strictEqual(
+          sha256Hex(NodeFS.readFileSync(secondTargetPath)),
+          sha256Hex(secondArchiveBytes),
+        );
+
+        // Missing staged file during uncommitted rollback prevents proving hard-link ownership -> fail closed.
+        const missingStageDest = yield* seedSyntheticHome({
+          role: "destination",
+          toMigrationInclusive: 130,
+          workspaceDir,
+        });
+        yield* Effect.flip(
+          restoreThreadHistory({
+            stateDir: missingStageDest.stateDir,
+            archiveDir,
+            onPhase: (phase) => {
+              if (phase === "mid-link") throw new Error("simulated crash mid-link");
+            },
+          }),
+        );
+        const journalDirMissingStage = NodePath.join(
+          missingStageDest.stateDir,
+          "lazurio-history-restore",
+        );
+        const stagedSubdir = NodeFS.readdirSync(journalDirMissingStage).find((n) =>
+          n.startsWith("op-"),
+        )!;
+        NodeFS.rmSync(NodePath.join(journalDirMissingStage, stagedSubdir), {
+          recursive: true,
+          force: true,
+        });
+        const linkedStillPresent = NodeFS.readdirSync(missingStageDest.attachmentsDir).filter(
+          (name) => name !== "dest-existing-attachment.txt",
+        );
+        assert.lengthOf(linkedStillPresent, 1);
+        const missingStageErr = yield* Effect.flip(
+          recoverPendingHistoryRestore({ stateDir: missingStageDest.stateDir }),
+        );
+        assert.strictEqual(missingStageErr.code, "recovery_ambiguous");
+        assert.isTrue(
+          NodeFS.existsSync(NodePath.join(missingStageDest.attachmentsDir, linkedStillPresent[0]!)),
+        );
 
         // Corrupt pending.json and unexpected extra file in journal dir fail closed without deleting files.
         const corruptDest = yield* seedSyntheticHome({

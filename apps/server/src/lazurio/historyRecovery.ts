@@ -1998,6 +1998,16 @@ export const recoverPendingHistoryRestore = Effect.fn("LazurioHistoryRecovery.re
                 detail: `Restore journal contains unsafe attachment path "${file.relativePath}".`,
               });
             }
+            if (
+              file.stagedName.includes("/") ||
+              file.stagedName.includes("\\") ||
+              file.stagedName.includes("..")
+            ) {
+              throw new HistoryRecoveryError({
+                code: "recovery_ambiguous",
+                detail: `Restore journal contains unsafe staged filename "${file.stagedName}".`,
+              });
+            }
           }
 
           const committedCount = withReadOnlyDatabase(paths.dbPath, (db) => {
@@ -2057,15 +2067,33 @@ export const recoverPendingHistoryRestore = Effect.fn("LazurioHistoryRecovery.re
             });
           }
 
+          const stagedDir = NodePath.join(paths.journalDir, journal.stagedDirName);
           const filesToRemove: string[] = [];
           for (const file of journal.files) {
             const targetPath = NodePath.join(paths.attachmentsDir, file.relativePath);
-            if (!NodeFS.existsSync(targetPath)) continue;
-            const stat = NodeFS.lstatSync(targetPath);
+            const stat = NodeFS.lstatSync(targetPath, { bigint: true, throwIfNoEntry: false });
+            if (stat === undefined) continue;
             if (!stat.isFile() || stat.isSymbolicLink()) {
               throw new HistoryRecoveryError({
                 code: "recovery_ambiguous",
                 detail: `Uncommitted attachment target for ${file.attachmentId} is not a regular file.`,
+              });
+            }
+            const stagedPath = NodePath.join(stagedDir, file.stagedName);
+            const stagedStat = NodeFS.lstatSync(stagedPath, {
+              bigint: true,
+              throwIfNoEntry: false,
+            });
+            if (stagedStat === undefined || !stagedStat.isFile() || stagedStat.isSymbolicLink()) {
+              throw new HistoryRecoveryError({
+                code: "recovery_ambiguous",
+                detail: `Refusing to delete target file for ${file.attachmentId}: staged file is missing or invalid.`,
+              });
+            }
+            if (stat.dev !== stagedStat.dev || stat.ino !== stagedStat.ino) {
+              throw new HistoryRecoveryError({
+                code: "recovery_ambiguous",
+                detail: `Refusing to delete target file for ${file.attachmentId}: target is not a hard link to this restore's staged file.`,
               });
             }
             const bytes = NodeFS.readFileSync(targetPath);
