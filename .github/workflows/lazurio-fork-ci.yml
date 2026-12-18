@@ -534,13 +534,13 @@ jobs:
             apps/web/src/speech/browserVoiceInput.ts
             scripts/build-lazurio-chat-bundle.mjs
             scripts/build-lazurio-chat-bundle.test.mjs
-            # Decision trace (2026-12-16): retire the external AI-proxy usage-limit hub integration
-            # from the fork while keeping direct HTTP quota sources (`kind: "http"`), unrelated
-            # network/eval proxies, and all other upstream behavior intact. Upstream settings files
-            # loaded from disk drop unrecognized usageLimitSources kinds cleanly (positive allowlist,
-            # no blacklist), mobile translation catalogs stay untouched, and web translation catalogs
-            # (`de`..`zh`, plus `cs.json` above) drop only the two retired keys (`e3548407052e9e12`,
-            # `5adabd515ad931c3`), verified key-for-key against UPSTREAM_SHA in the contract test.
+            # Usage-limit sources stay limited to direct HTTP quota sources (`kind: "http"`),
+            # keeping unrelated network/eval proxies and all other upstream behavior intact.
+            # Settings files loaded from disk drop unrecognized usageLimitSources kinds cleanly
+            # (positive allowlist, no blacklist), mobile translation catalogs stay untouched,
+            # and web translation catalogs (`de`..`zh`, plus `cs.json` above) drop only the two
+            # retired keys (`e3548407052e9e12`, `5adabd515ad931c3`), verified key-for-key
+            # against UPSTREAM_SHA in the contract test.
             apps/server/scripts/record-claude-agent-sdk-replay-fixture.ts
             apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
             apps/server/src/orchestration-v2/testkit/fixtures/usage_limit/claude_output.ts
@@ -573,16 +573,11 @@ jobs:
             packages/shared/src/usageLimits.test.ts
             packages/shared/src/usageLimits.ts
           )
-          # Decision trace (2026-12-16): exact upstream files deleted to remove the retired
-          # external AI-proxy usage-limit hub integration and its standalone fixture.
-          allowed_upstream_removals=(
-            apps/server/src/usage/cliproxyApi.test.ts
-            apps/server/src/usage/cliproxyApi.ts
-            apps/web/test/fixtures/usage-limits-hub/README.md
-            apps/web/test/fixtures/usage-limits-hub/hub.mjs
-            apps/web/test/fixtures/usage-limits-hub/scenarios.json
-          )
-          unexpected="$(git diff --name-only --diff-filter=d "$UPSTREAM_SHA..HEAD" |
+          # Reviewed upstream deletions under apps/, packages/ and scripts/, sorted bytewise
+          # and NUL-delimited. Update only after reviewing the full deleted path list against
+          # UPSTREAM_SHA (`git diff --no-renames --name-status --diff-filter=D "$UPSTREAM_SHA" HEAD -- apps packages scripts`).
+          allowed_upstream_removals_sha256='0067b2a97766bfb3d8a9665dd931b723e1fd678b00781fac148406f38dffd91e'
+          unexpected="$(git diff --no-renames --name-only --diff-filter=d "$UPSTREAM_SHA..HEAD" |
             grep -E '^(apps|packages|scripts)/' |
             grep -vE '^apps/[^/]+/src/lazurio/' |
             grep -vxF -f <(printf '%s\n' "${allowed_upstream_changes[@]}") || true)"
@@ -591,13 +586,16 @@ jobs:
             echo "$unexpected" >&2
             exit 1
           fi
-          unexpected_removals="$(git diff --name-only --diff-filter=D "$UPSTREAM_SHA..HEAD" |
-            grep -E '^(apps|packages|scripts)/' |
-            grep -vE '^apps/[^/]+/src/lazurio/' |
-            grep -vxF -f <(printf '%s\n' "${allowed_upstream_removals[@]}") || true)"
-          if [ -n "$unexpected_removals" ]; then
-            echo "Fork overlay deleted an upstream file that is not on its removal allowlist:" >&2
-            echo "$unexpected_removals" >&2
+          actual_removals="$(
+            git diff --no-renames --name-only --diff-filter=D -z \
+              "$UPSTREAM_SHA" HEAD -- apps packages scripts |
+              LC_ALL=C sort -z |
+              sha256sum
+          )"
+          if [ "${actual_removals%% *}" != "$allowed_upstream_removals_sha256" ]; then
+            echo "Fork overlay deleted upstream files that differ from the reviewed set:" >&2
+            git diff --no-renames --name-status --diff-filter=D \
+              "$UPSTREAM_SHA" HEAD -- apps packages scripts >&2
             exit 1
           fi
 

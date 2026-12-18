@@ -2,6 +2,7 @@
 //   node --test scripts/lazurio-release-contract.test.mjs
 import * as NodeAssert from "node:assert/strict";
 import * as NodeChildProcess from "node:child_process";
+import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeTest from "node:test";
 
@@ -68,12 +69,51 @@ const allowedUpstreamChanges = (/allowed_upstream_changes=\(\n([^]*?)\n\s*\)\n/.
   .split("\n")
   .map((line) => line.trim())
   .filter((line) => line.length > 0 && !line.startsWith("#"));
-const allowedUpstreamRemovals = (
-  /allowed_upstream_removals=\(\n([^]*?)\n\s*\)\n/.exec(ci)?.[1] ?? ""
-)
-  .split("\n")
-  .map((line) => line.trim())
-  .filter((line) => line.length > 0 && !line.startsWith("#"));
+const allowedUpstreamRemovalsSha256Matches = [
+  ...ci.matchAll(/allowed_upstream_removals_sha256='([^']*)'/g),
+];
+const allowedUpstreamRemovalsSha256 = allowedUpstreamRemovalsSha256Matches[0]?.[1] ?? "";
+const splitNullTerminatedBuffers = (raw) => {
+  if (raw.length === 0) return [];
+  NodeAssert.equal(raw[raw.length - 1], 0, "git diff -z output must end with a NUL delimiter");
+  const entries = [];
+  let start = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    if (raw[i] === 0) {
+      entries.push(raw.subarray(start, i));
+      start = i + 1;
+    }
+  }
+  return entries;
+};
+const hashCanonicalPathSet = (pathBuffers) => {
+  const sorted = [...pathBuffers].sort(Buffer.compare);
+  const payload =
+    sorted.length === 0
+      ? Buffer.alloc(0)
+      : Buffer.concat(sorted.flatMap((entry) => [entry, Buffer.from([0])]));
+  return NodeCrypto.createHash("sha256").update(payload).digest("hex");
+};
+const readDeletedUpstreamPathBuffers = (upstreamSha) =>
+  splitNullTerminatedBuffers(
+    NodeChildProcess.execFileSync(
+      "git",
+      [
+        "diff",
+        "--no-renames",
+        "--name-only",
+        "--diff-filter=D",
+        "-z",
+        upstreamSha,
+        "HEAD",
+        "--",
+        "apps",
+        "packages",
+        "scripts",
+      ],
+      { maxBuffer: 64 * 1024 * 1024 },
+    ),
+  );
 const overlayMayChange = (file) =>
   overlayFolder.test(file) || allowedUpstreamChanges.includes(file);
 
@@ -809,14 +849,41 @@ NodeTest.test("the Alpha image menu covers inline images and the expanded keyboa
 });
 
 NodeTest.test("the overlay changes only listed upstream files and its own folders", async () => {
-  NodeAssert.match(ci, /git diff --name-only --diff-filter=d "\$UPSTREAM_SHA\.\.HEAD"/);
-  NodeAssert.match(ci, /git diff --name-only --diff-filter=D "\$UPSTREAM_SHA\.\.HEAD"/);
+  NodeAssert.match(
+    ci,
+    /git diff --no-renames --name-only --diff-filter=d "\$UPSTREAM_SHA\.\.HEAD"/,
+  );
   NodeAssert.match(ci, /grep -E '\^\(apps\|packages\|scripts\)\/'/);
   NodeAssert.match(ci, /grep -vE '\^apps\/\[\^\/\]\+\/src\/lazurio\/'/);
   NodeAssert.match(ci, /grep -vxF -f <\(printf '%s\\n' "\$\{allowed_upstream_changes\[@\]\}"\)/);
-  NodeAssert.match(ci, /grep -vxF -f <\(printf '%s\\n' "\$\{allowed_upstream_removals\[@\]\}"\)/);
   NodeAssert.match(ci, /if \[ -n "\$unexpected" \]; then[^]*?exit 1/);
-  NodeAssert.match(ci, /if \[ -n "\$unexpected_removals" \]; then[^]*?exit 1/);
+  NodeAssert.doesNotMatch(ci, /allowed_upstream_removals=\(/);
+  const removalGuardMatch =
+    /actual_removals="\$\(\n([^]*?)\n\s*\)"\n\s*if \[ "\$\{actual_removals%% \*\}" != "\$allowed_upstream_removals_sha256" \]; then\n([^]*?)\n\s*fi/.exec(
+      ci,
+    );
+  NodeAssert.ok(
+    removalGuardMatch,
+    "the guard must hash the canonical deleted upstream path set and fail closed on mismatch",
+  );
+  const removalPipeline = removalGuardMatch[1] ?? "";
+  const removalFailBody = removalGuardMatch[2] ?? "";
+  NodeAssert.match(
+    removalPipeline,
+    /git diff --no-renames --name-only --diff-filter=D -z \\\n\s*"\$UPSTREAM_SHA" HEAD -- apps packages scripts \|/,
+  );
+  NodeAssert.match(removalPipeline, /LC_ALL=C sort -z \|/);
+  NodeAssert.match(removalPipeline, /\bsha256sum\b/);
+  NodeAssert.doesNotMatch(
+    removalPipeline,
+    /\|\|\s*true/,
+    "the removal guard pipeline must never swallow git/sort/sha256sum errors",
+  );
+  NodeAssert.match(
+    removalFailBody,
+    /git diff --no-renames --name-status --diff-filter=D \\\n\s*"\$UPSTREAM_SHA" HEAD -- apps packages scripts >&2/,
+  );
+  NodeAssert.match(removalFailBody, /\bexit 1\b/);
   const list = /allowed_upstream_changes=\(\n([^]*?)\n\s*\)\n/.exec(ci)?.[1];
   NodeAssert.ok(list, "the guard must declare allowed_upstream_changes");
   const lines = list.split("\n").map((line) => line.trim());
@@ -837,16 +904,30 @@ NodeTest.test("the overlay changes only listed upstream files and its own folder
   // The overlay's own folders pass whole only because upstream has nothing there.
   const upstreamSha = /UPSTREAM_SHA: ([0-9a-f]{40})/.exec(ci)?.[1];
   NodeAssert.ok(upstreamSha);
-  NodeAssert.ok(
-    allowedUpstreamRemovals.length > 0,
-    "the guard must declare allowed_upstream_removals",
+  NodeAssert.equal(
+    allowedUpstreamRemovalsSha256Matches.length,
+    1,
+    "the guard must declare allowed_upstream_removals_sha256 exactly once",
+  );
+  NodeAssert.match(
+    allowedUpstreamRemovalsSha256,
+    /^[0-9a-f]{64}$/,
+    "allowed_upstream_removals_sha256 must be a 64-char lowercase SHA-256 hex digest",
+  );
+  const deletedPathBuffers = readDeletedUpstreamPathBuffers(upstreamSha);
+  const deletedPaths = deletedPathBuffers.map((entry) => entry.toString("utf8"));
+  NodeAssert.equal(deletedPaths.length, 5, "expected exact reviewed upstream deletion count");
+  NodeAssert.equal(
+    hashCanonicalPathSet(deletedPathBuffers),
+    allowedUpstreamRemovalsSha256,
+    "deleted upstream paths must match the reviewed canonical SHA-256 digest",
   );
   NodeAssert.equal(
-    new Set(allowedUpstreamRemovals).size,
-    allowedUpstreamRemovals.length,
-    "removal allowlist entries must be unique",
+    new Set(deletedPaths).size,
+    deletedPaths.length,
+    "deleted upstream paths must be unique",
   );
-  for (const entry of allowedUpstreamRemovals) {
+  for (const entry of deletedPaths) {
     NodeAssert.match(entry, /^(apps|packages|scripts)\/[\w./-]+\.[a-z0-9]+$/, entry);
     NodeAssert.doesNotMatch(entry, /[*?[\]{}]|\.\.|\/$/, entry);
     NodeAssert.doesNotMatch(entry, overlayFolder, entry);
@@ -857,16 +938,49 @@ NodeTest.test("the overlay changes only listed upstream files and its own folder
     NodeAssert.doesNotThrow(() =>
       NodeChildProcess.execFileSync("git", ["cat-file", "-e", `${upstreamSha}:${entry}`]),
     );
-    await NodeAssert.rejects(() => NodeFSP.access(entry), `${entry} must be removed from disk`);
+    await NodeAssert.rejects(
+      () => NodeFSP.access(entry),
+      (error) => error?.code === "ENOENT",
+      `${entry} must be removed from disk`,
+    );
   }
   const upstreamApps = NodeChildProcess.execFileSync(
     "git",
     ["ls-tree", "-r", "--name-only", upstreamSha, "--", "apps"],
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
   );
+  const upstreamAppFiles = upstreamApps.split("\n").filter((file) => file.length > 0);
   NodeAssert.deepEqual(
-    upstreamApps.split("\n").filter((file) => overlayFolder.test(file)),
+    upstreamAppFiles.filter((file) => overlayFolder.test(file)),
     [],
+  );
+  // Behavioral proof: any extra deletion, replacement (same count), or omission changes the digest.
+  const deletedSet = new Set(deletedPaths);
+  const extraUpstreamPath = upstreamAppFiles.find(
+    (file) => !deletedSet.has(file) && !overlayFolder.test(file),
+  );
+  NodeAssert.ok(extraUpstreamPath, "expected an existing upstream app path for negative proof");
+  await NodeFSP.access(extraUpstreamPath);
+  const extraPathBuffer = Buffer.from(extraUpstreamPath, "utf8");
+  NodeAssert.notEqual(
+    hashCanonicalPathSet([...deletedPathBuffers, extraPathBuffer]),
+    allowedUpstreamRemovalsSha256,
+    "adding one extra deleted upstream path must fail the removal digest guard",
+  );
+  NodeAssert.notEqual(
+    hashCanonicalPathSet([...deletedPathBuffers.slice(1), extraPathBuffer]),
+    allowedUpstreamRemovalsSha256,
+    "replacing one deleted upstream path (preserving count) must fail the removal digest guard",
+  );
+  NodeAssert.notEqual(
+    hashCanonicalPathSet(deletedPathBuffers.slice(1)),
+    allowedUpstreamRemovalsSha256,
+    "omitting one reviewed deleted upstream path must fail the removal digest guard",
+  );
+  NodeAssert.notEqual(
+    hashCanonicalPathSet([]),
+    allowedUpstreamRemovalsSha256,
+    "an empty deleted path set must not match the reviewed digest",
   );
 });
 
@@ -3959,7 +4073,11 @@ NodeTest.test(
       settingsSearch,
       /msg\("usage sources http quota subscription limits add remove"\)/,
     );
-    NodeAssert.equal(allowedUpstreamRemovals.length, 5);
+    const upstreamSha = /UPSTREAM_SHA: ([0-9a-f]{40})/.exec(ci)?.[1];
+    NodeAssert.ok(upstreamSha);
+    const deletedPathBuffers = readDeletedUpstreamPathBuffers(upstreamSha);
+    NodeAssert.equal(deletedPathBuffers.length, 5);
+    NodeAssert.equal(hashCanonicalPathSet(deletedPathBuffers), allowedUpstreamRemovalsSha256);
 
     const [agentsDoc, overlayDoc] = await Promise.all(
       ["AGENTS.md", "docs/operations/lazurio-overlay.md"].map(read),
@@ -3967,9 +4085,13 @@ NodeTest.test(
     NodeAssert.doesNotMatch(agentsDoc, /22 upstream translation catalogs/);
     NodeAssert.match(agentsDoc, /11 upstream mobile translation catalogs/);
     NodeAssert.match(agentsDoc, /e3548407052e9e12.*5adabd515ad931c3/);
+    NodeAssert.match(agentsDoc, /allowed_upstream_removals_sha256/);
+    NodeAssert.doesNotMatch(agentsDoc, /allowed_upstream_removals\b/);
     NodeAssert.doesNotMatch(overlayDoc, /Všech 22 upstreamových překladových/);
     NodeAssert.match(overlayDoc, /Všech 11 upstreamových mobilních překladových/);
     NodeAssert.match(overlayDoc, /e3548407052e9e12.*5adabd515ad931c3/);
+    NodeAssert.match(docs, /allowed_upstream_removals_sha256/);
+    NodeAssert.doesNotMatch(docs, /allowed_upstream_removals\b/);
   },
 );
 
