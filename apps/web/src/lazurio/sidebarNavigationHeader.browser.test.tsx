@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
-import { cdp, page, server, userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { SharedTooltipProvider } from "~/components/ui/shared-tooltip";
@@ -115,12 +115,10 @@ it.each([
 );
 
 it("keeps navigation row edges clickable across the small-screen breakpoint", async () => {
+  // The runner shares a page across files. Touch runs set the pointer when the browser context starts.
   const coarse = matchMedia("(pointer: coarse)");
-  const client = server.browser === "chromium" && !coarse.matches ? cdp() : null;
   const viewport = [window.innerWidth, window.innerHeight] as const;
   try {
-    await client?.send("Emulation.setTouchEmulationEnabled", { enabled: true });
-    if (client) expect(coarse.matches).toBe(true);
     const start = vi.fn();
     await using screen = await render(header(true, false, start));
     for (const width of [639, 640]) {
@@ -138,8 +136,6 @@ it("keeps navigation row edges clickable across the small-screen breakpoint", as
     }
     expect(start).toHaveBeenCalledTimes(2);
   } finally {
-    await client?.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     await page.viewport(...viewport);
-    if (client) expect(coarse.matches).toBe(false);
   }
 });
