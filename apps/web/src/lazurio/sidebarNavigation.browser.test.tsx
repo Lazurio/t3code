@@ -80,7 +80,7 @@ it("starts one draft above the tools and keeps the page Environment visible afte
     <Button
       variant="ghost"
       size="sm-touch"
-      className="w-full justify-start"
+      className="w-full justify-start pointer-coarse:min-h-11"
       onClick={() => open(label)}
     >
       <Icon />

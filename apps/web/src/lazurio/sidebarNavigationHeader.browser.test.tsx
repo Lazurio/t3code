@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { cdp, page, server, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { SharedTooltipProvider } from "~/components/ui/shared-tooltip";
@@ -11,7 +11,7 @@ import { SidebarNavigation } from "./sidebarNavigation";
 
 const tools = ["Apps", "Files", "Automations", "Integrations"];
 const control = (label: string) => (
-  <Button variant="ghost" size="sm-touch" className="w-full justify-start">
+  <Button variant="ghost" size="sm-touch" className="w-full justify-start pointer-coarse:min-h-11">
     {label}
   </Button>
 );
@@ -113,3 +113,33 @@ it.each([
     expect(start).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ shiftKey: true }));
   },
 );
+
+it("keeps navigation row edges clickable across the small-screen breakpoint", async () => {
+  const coarse = matchMedia("(pointer: coarse)");
+  const client = server.browser === "chromium" && !coarse.matches ? cdp() : null;
+  const viewport = [window.innerWidth, window.innerHeight] as const;
+  try {
+    await client?.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    if (client) expect(coarse.matches).toBe(true);
+    const start = vi.fn();
+    await using screen = await render(header(true, false, start));
+    for (const width of [639, 640]) {
+      await page.viewport(width, 844);
+      for (const name of ["New chat", ...tools]) {
+        const button = screen.getByRole("button", { name, exact: true }).element();
+        const box = button.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        expect(document.elementFromPoint(x, box.top + 4)?.closest("button")).toBe(button);
+        const bottom = document.elementFromPoint(x, box.bottom - 4)?.closest("button");
+        expect(bottom, `${width}px, bottom of ${name}`).toBe(button);
+        if (coarse.matches) expect.soft(box.height).toBeGreaterThanOrEqual(44);
+        bottom?.click();
+      }
+    }
+    expect(start).toHaveBeenCalledTimes(2);
+  } finally {
+    await client?.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await page.viewport(...viewport);
+    if (client) expect(coarse.matches).toBe(false);
+  }
+});
