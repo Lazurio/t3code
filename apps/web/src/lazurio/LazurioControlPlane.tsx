@@ -41,6 +41,11 @@ export function receiveControlPlaneSnapshot(environmentId: string, snapshot: Con
   for (const listener of snapshotListeners) listener();
 }
 
+/** The thread's latest snapshot outside React, so an async send loop checks live revisions. */
+export function getControlPlaneSnapshot(threadKey: string): ControlPlaneSnapshot | null {
+  return snapshots.get(threadKey) ?? null;
+}
+
 /** The thread's latest Control Plane revision as Buddy's window received it, for the panel's form. */
 export function useControlPlaneSnapshot(
   threadRef: ScopedThreadRef | null,
