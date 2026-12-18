@@ -194,14 +194,24 @@ export function SidebarHeaderIconButton({
   return (
     <SharedTooltipTrigger
       render={
-        <SidebarMenuButton
-          variant={showLabel ? "outline" : "default"}
-          size={showLabel ? "default" : "icon"}
-          type="button"
-          aria-label={label}
-          {...rest}
-          className={cn("relative shrink-0", !showLabel && "size-7", className)}
-        />
+        showLabel ? (
+          <Button
+            {...rest}
+            type="button"
+            aria-label={label}
+            variant="outline"
+            size="default"
+            className={cn("w-full justify-start pointer-coarse:min-h-11", className)}
+          />
+        ) : (
+          <SidebarMenuButton
+            size="icon"
+            type="button"
+            aria-label={label}
+            {...rest}
+            className={cn("relative size-7 shrink-0", className)}
+          />
+        )
       }
       label={tooltip}
     >
