@@ -212,8 +212,9 @@ zprávy od agenta zvenku vlákna a u rozhodnuté žádosti zeptá serveru, kdo j
 (řádek 27), a build distribuce se v aplikaci jmenuje „Lazurio Chat“. Řádek odeberte, jakmile
 upstream nabídne ekvivalent.
 Upstream soubory pod `apps/`, `packages/` a `scripts/` overlay mění jen
-v přesných souborech z allowlistu `allowed_upstream_changes` a odebírá jen
-přesné soubory z `allowed_upstream_removals` v `lazurio-fork-ci.yml`. Allowlist je seskupený podle funkce, které soubor patří.
+v přesných souborech z allowlistu `allowed_upstream_changes` a jejich odstranění
+hlídá přesným SHA-256 otiskem celé kanonické množiny odstraněných cest
+(`allowed_upstream_removals_sha256`) v `lazurio-fork-ci.yml`. Allowlist změn je seskupený podle funkce, které soubor patří.
 Soubory, které mění víc funkcí, má v jedné skupině společných švů: konfiguraci
 serveru (`apps/server/src/cli/config.ts`, `config.ts`), `server.ts`
 (přesměrování `t3` po aktivaci, sezení agent-browser, brána prohlížeče upstreamu,
@@ -909,7 +910,7 @@ a odkaz v `AddProviderInstanceDialog.tsx`;
 `cli.test.ts` drží výstup příkazu bajt po bajtu.
 
 **Přímé přihlášení, nejvýše jeden aktivní účet u každého poskytovatele AI a obnova vláken Codexu (rozhodnutí 0181, 0201, 0209, 0229, 2026-12-16):**
-Nad čistými HTTP zdroji kvót z `#379` drží overlay na Lazurio Environmentech (`T3CODE_LAZURIO_FOLDER`) výhradně přímé oficiální přihlášení (Codex, Claude přes CLI a Antigravity v Nastavení → Poskytovatelé) s nejvýše jedním aktivním účtem u každého poskytovatele současně (jeden účet Codex, jeden Claude a jeden Antigravity mohou být přihlášeny zároveň; změna účtu u téhož poskytovatele vyžaduje ruční odhlášení):
+Nad čistými HTTP zdroji kvót (`kind: "http"`) z `#379` (nezávislé síťové a eval proxy zůstávají zachovány, nepodporované položky `usageLimitSources` ve starším `settings.json` se při načtení tiše vynechají pozitivním povolením `kind === "http"` bez blacklistu, 11 upstreamových mobilních překladových katalogů zůstává netknutých a 11 upstreamových webových katalogů odebírá pouze klíče `e3548407052e9e12` a `5adabd515ad931c3`) drží overlay na Lazurio Environmentech (`T3CODE_LAZURIO_FOLDER`) výhradně přímé oficiální přihlášení (Codex, Claude přes CLI a Antigravity v Nastavení → Poskytovatelé) s nejvýše jedním aktivním účtem u každého poskytovatele současně (jeden účet Codex, jeden Claude a jeden Antigravity mohou být přihlášeny zároveň; změna účtu u téhož poskytovatele vyžaduje ruční odhlášení):
 
 - `apps/server/src/lazurio/directAiPolicy.ts` a `apps/server/src/lazurio/providerSignIn.ts` (sdílený `LazurioDirectAiGate` v `server.ts`, stráž zápisu instancí v `ws.ts`) blokují zakládání duplicitních instancí Codex/Claude/Antigravity i přidání druhého účtu u téhož poskytovatele přes `ProviderAuthService` nebo přihlašovací údaje v nastavení při již aktivním nebo neověřeném účtu téhož poskytovatele (včetně živé CLI sondy při vypnutém Codexu/Claudu v nastavení a změny `driver` na výchozím ID s aktivními údaji). Různí poskytovatelé (Codex, Claude, Antigravity) se navzájem neblokují; stávající přihlášení se nikdy automaticky neodhlašuje a ruční odhlášení zůstává vždy otevřené.
 - `apps/server/src/lazurio/codexResumeFallback.ts` (šev v `CodexAdapterV2.ts`) při chybě `modelProviderNotConfigured` z `thread/resume` genericky obnoví stávající vlákno přes `thread/fork` na aktuálně nakonfigurovaném výchozím poskytovateli se zachováním nativní historie a beze změny původního rolloutu.
@@ -1475,7 +1476,22 @@ Pak je upravte na novou bázi:
   s rozhodnutím z issue a se zdůvodněním, do skupiny funkce, které patří.
   Co candidate (i s necommitnutými změnami) pod `apps/`, `packages/`
   a `scripts/` mění, vypíše
-  `git diff --name-only "$NEW_SHA" -- apps packages scripts | grep -vE '^apps/[^/]+/src/lazurio/'`.
+  `git diff --no-renames --name-only "$NEW_SHA" -- apps packages scripts | grep -vE '^apps/[^/]+/src/lazurio/'`.
+- Odstraněné upstream soubory (`allowed_upstream_removals_sha256`): CI hlídá
+  přesnou rovnost bajtově seřazené, NUL-oddělené množiny cest z
+  `git diff --no-renames --name-only --diff-filter=D -z "$UPSTREAM_SHA" HEAD -- apps packages scripts`.
+  Při přestavbě na budoucí `v0.1.15+` si reviewer nejdřív prohlédne čitelný
+  seznam všech odstranění příkazem
+  `git diff --no-renames --name-status --diff-filter=D "$NEW_SHA" HEAD -- apps packages scripts`;
+  pokud upstream všech 5 odstraněných souborů stále nese, přehraje se jejich
+  odebrání a otisk zůstane beze změny; pokud část odebere nebo přejmenuje,
+  starý otisk neprojde a po posouzení výsledného seznamu se vědomě přepočítá
+  příkazem
+  `git diff --no-renames --name-only --diff-filter=D -z "$NEW_SHA" HEAD -- apps packages scripts | LC_ALL=C sort -z | sha256sum`
+  a upraví se očekávaný počet v kontraktním testu. Jakmile upstream všechny
+  dotčené soubory odebere sám, nahraďte otisk přímým zákazem jakéhokoli
+  odstranění (`git diff --quiet --no-renames --diff-filter=D "$UPSTREAM_SHA" HEAD -- apps packages scripts`)
+  a zachovejte negativní test.
 - Pevná brána testů (`gate` v kroku „Test what the overlay changes“): cesta,
   kterou upstream smazal nebo přejmenoval, krok shodí (v0.1.2 smazala
   `ServerEnvironmentLabel.test.ts`, `VcsProvisioningService.test.ts`
@@ -2830,26 +2846,3 @@ Aktivní zůstávají jen workflow Lazuria:
 Do září 2026 vycházely jen OCI image pod tagy `lazurio-vX.Y.Z-rN`, bez CLI
 archivů. Tyto tagy a vydání zůstávají jako neměnný archiv. Launcher je
 ignoruje, protože tagy nezačínají na `v`. Nové verze je nepoužívají.
-
-### Stopa rozhodnutí: vyřazení externího AI-proxy hubu limitů využití (2026-12-16)
-
-Prostředí Lazuria dříve experimentovala s externím sdílením účtů přes AI proxy hub, ale
-tento směr byl 2026-12-16 definitivně opuštěn ve prospěch výhradně přímého oficiálního
-přihlášení k poskytovatelům (nejvýše jeden aktivní AI účet u každého poskytovatele
-v Prostředí, změna účtu u téhož poskytovatele jen ručním odhlášením). V důsledku tohoto
-rozhodnutí fork v samostatné úzké změně odstraňuje upstreamovou integraci proxy hubu pro
-limity využití, její fixture, překladové klíče (`e3548407052e9e12`, `5adabd515ad931c3`) i
-zmínky v uživatelské dokumentaci a evalech:
-
-- **Smazané soubory upstreamu** hlídá přesný seznam `allowed_upstream_removals` v
-  `.github/workflows/lazurio-fork-ci.yml` (`git diff --diff-filter=D` oproti
-  `UPSTREAM_SHA`) a kontraktní test `scripts/lazurio-release-contract.test.mjs`.
-- **Zachované schopnosti:** nezávislé přímé HTTP zdroje kvót (`kind: "http"`), běžné
-  síťové a eval proxy i bezešvé načtení staršího `settings.json` (nepodporovaný druh
-  položky `usageLimitSources` se při načtení tiše vynechá pozitivním povolením
-  `kind === "http"`, bez blacklistu). Mobilní překlady zůstávají 100 % netknuté a
-  upstream webové překlady (`de`..`zh`) se liší výhradně odebráním dvou vyřazených klíčů.
-- **Rebase na budoucí `v0.1.15+`:** pokud upstream těchto 5 souborů stále nese, přestavba
-  jejich odebrání a zúžení schématu `UsageLimitSourceConfig` / `UsageLimitSourceSnapshot`
-  na `"http"` přehraje znovu; jakmile je upstream odebere sám, záznamy z
-  `allowed_upstream_removals` odpadnou.
