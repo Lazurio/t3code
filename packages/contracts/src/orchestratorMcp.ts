@@ -805,6 +805,8 @@ export const OrchestratorMcpEnvironmentLink = Schema.Struct({
   access: AuthMcpClientAccess,
   expiresAt: IsoDateTime,
   lastError: Schema.NullOr(Schema.String),
+  /** Lazurio overlay: the addresses it was linked at, which name the Lazurio Environment. */
+  urls: Schema.optional(Schema.Array(Schema.String)),
 });
 export type OrchestratorMcpEnvironmentLink = typeof OrchestratorMcpEnvironmentLink.Type;
 
