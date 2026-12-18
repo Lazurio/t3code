@@ -114,6 +114,8 @@ export function createNewThreadHandler(router: AnyRouter) {
       replace?: boolean;
       /** Composer text for the draft, set before it shows. A draft with user text keeps it. */
       prompt?: string;
+      /** Lazurio: marks the history entry, so Lazurio App's open request knows its own move. */
+      historyState?: { readonly lazurioOpen: number };
     },
   ): Promise<{ draftId: DraftId; threadId: ThreadId } | null> => {
     const projects = readProjects();
@@ -368,6 +370,7 @@ export function createNewThreadHandler(router: AnyRouter) {
           to: "/draft/$draftId",
           params: { draftId: emptyStoredDraftThread.draftId },
           replace: options?.replace ?? false,
+          ...(options?.historyState ? { state: options.historyState as never } : {}),
         });
         return opened;
       })();
@@ -432,6 +435,7 @@ export function createNewThreadHandler(router: AnyRouter) {
         to: "/draft/$draftId",
         params: { draftId },
         replace: options?.replace ?? false,
+        ...(options?.historyState ? { state: options.historyState as never } : {}),
       });
       return { draftId, threadId };
     })();

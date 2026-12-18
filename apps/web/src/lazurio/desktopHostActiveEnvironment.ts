@@ -1,6 +1,4 @@
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { ScopedProjectRef } from "@t3tools/contracts";
-
+import type { HostOpenOrder } from "./desktopHostOpenRequests";
 import { isValidHostedEnvironmentId } from "./hostedEnvironments";
 import {
   hasLazurioHostedTransport,
@@ -10,18 +8,35 @@ import {
 
 /**
  * Lazurio overlay: Lazurio App frames its window by the Environment of the thread open in this
- * Chat, and its Environment switcher asks the Chat to open one. Only the host's own hosted
- * Environments ever cross: their list is the only proof the app knows an id.
+ * Chat, and its Environment switcher sends numbered orders to open one (desktopHostOpenRequests).
+ * Only the host's own hosted Environments ever cross: their list is the only proof the app knows
+ * an id.
  */
 export interface ActiveEnvironmentLink {
   readonly report: (environmentId: string | null) => void;
+  readonly isHosted: (environmentId: string) => boolean;
   readonly dispose: () => void;
+}
+
+/** Only the three orders, a request id and, for prepare, an Environment id pass. */
+export function decodeHostOpenOrder(value: unknown): HostOpenOrder | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { kind, requestId, environmentId } = value as Record<string, unknown>;
+  if (typeof requestId !== "number" || !Number.isSafeInteger(requestId) || requestId <= 0) {
+    return null;
+  }
+  if (kind === "cancel" || kind === "commit") return { kind, requestId };
+  if (kind === "prepare" && typeof environmentId === "string" && environmentId.length > 0) {
+    return { kind, requestId, environmentId };
+  }
+  return null;
 }
 
 /** Null when the host has no hosted transport or neither active Environment hook. */
 export function connectActiveEnvironmentHost(
   host: LazurioRemoteDesktopHost | undefined,
-  openEnvironment: (environmentId: string) => void,
+  onOrder: (order: HostOpenOrder) => void,
+  onHostedChange: () => void = () => {},
 ): ActiveEnvironmentLink | null {
   if (!hasLazurioHostedTransport(host)) return null;
   if (host.reportActiveEnvironment === undefined && host.onOpenEnvironmentRequest === undefined) {
@@ -49,6 +64,7 @@ export function connectActiveEnvironmentHost(
         .filter((environmentId) => isValidHostedEnvironmentId(environmentId)),
     );
     flush();
+    if (!disposed) onHostedChange();
   };
 
   const unsubscribeList = host.onHostedEnvironmentsChange((environments) => {
@@ -63,11 +79,11 @@ export function connectActiveEnvironmentHost(
       if (!listedBySubscription) setHosted([]);
     },
   );
-  const unsubscribeOpen = host.onOpenEnvironmentRequest?.((environmentId) => {
-    if (disposed || typeof environmentId !== "string" || hosted?.has(environmentId) !== true) {
-      return;
-    }
-    openEnvironment(environmentId);
+  // An order before the host's list arrived waits for nothing: the app repeats a choice it needs.
+  const unsubscribeOpen = host.onOpenEnvironmentRequest?.((value) => {
+    const order = decodeHostOpenOrder(value);
+    if (disposed || order === null || hosted === null) return;
+    onOrder(order);
   });
 
   return {
@@ -75,6 +91,7 @@ export function connectActiveEnvironmentHost(
       active = environmentId;
       flush();
     },
+    isHosted: (environmentId) => hosted?.has(environmentId) === true,
     // The Chat's view goes (the pairing page, a reload): the app stops framing a thread's
     // Environment the person no longer sees.
     dispose: () => {
@@ -87,49 +104,4 @@ export function connectActiveEnvironmentHost(
       unsubscribeOpen?.();
     },
   };
-}
-
-type ProjectLike = Pick<EnvironmentProject, "environmentId" | "archivedAt">;
-
-export interface StartThreadInEnvironmentDeps<P extends ProjectLike> {
-  readonly readProjects: () => ReadonlyArray<P>;
-  readonly subscribeProjects: (listener: (projects: ReadonlyArray<P>) => void) => () => void;
-  /** Picks among the Environment's own live projects, as the app's default project choice does. */
-  readonly pickProject: (projects: ReadonlyArray<P>) => ScopedProjectRef | null;
-  readonly startThread: (projectRef: ScopedProjectRef) => void;
-  readonly timeoutMs?: number;
-}
-
-/**
- * Starts a new thread in the Environment, waiting a bounded while for its first project when its
- * connection is still coming up. Returns a cancel that stops the wait.
- */
-export function startThreadInEnvironment<P extends ProjectLike>(
-  environmentId: string,
-  deps: StartThreadInEnvironmentDeps<P>,
-): () => void {
-  const tryStart = (projects: ReadonlyArray<P>) => {
-    const own = projects.filter(
-      (project) => project.environmentId === environmentId && project.archivedAt == null,
-    );
-    const projectRef = own.length === 0 ? null : deps.pickProject(own);
-    if (projectRef === null) return false;
-    deps.startThread(projectRef);
-    return true;
-  };
-  if (tryStart(deps.readProjects())) return () => {};
-
-  let done = false;
-  let unsubscribe: (() => void) | null = null;
-  const stop = () => {
-    done = true;
-    clearTimeout(timeout);
-    unsubscribe?.();
-  };
-  const timeout = setTimeout(stop, deps.timeoutMs ?? 15_000);
-  unsubscribe = deps.subscribeProjects((projects) => {
-    if (!done && tryStart(projects)) stop();
-  });
-  if (done) unsubscribe();
-  return stop;
 }

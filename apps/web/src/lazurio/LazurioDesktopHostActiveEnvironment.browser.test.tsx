@@ -9,11 +9,12 @@ const WORK = EnvironmentId.make("env-work");
 const TEAM = EnvironmentId.make("env-team");
 
 // The app's new-thread handler stands in for the router's draft navigation and records its project.
-const started = vi.hoisted(() => ({ projectRefs: [] as unknown[] }));
+const started = vi.hoisted(() => ({ projectRefs: [] as unknown[], options: [] as unknown[] }));
 vi.mock(import("../hooks/useHandleNewThread"), async (original) => ({
   ...(await original()),
-  createNewThreadHandler: (() => async (projectRef: unknown) => {
+  createNewThreadHandler: (() => async (projectRef: unknown, options: unknown) => {
     started.projectRefs.push(projectRef);
+    started.options.push(options);
     return null;
   }) as never,
 }));
@@ -34,8 +35,9 @@ function installHost(
   { withOpenRequests = true } = {},
 ) {
   const previous = window.lazurioDesktopHost;
-  let openListener: ((environmentId: string) => void) | undefined;
+  let openListener: ((order: unknown) => void) | undefined;
   const unsubscribeOpen = vi.fn();
+  const answers: unknown[] = [];
   // Only the fields the active Environment link reads; validation sees a full v2 host elsewhere.
   window.lazurioDesktopHost = {
     contractVersion: "lazurio.remote-desktop-bridge.v2",
@@ -63,16 +65,20 @@ function installHost(
     ...(report ? { reportActiveEnvironment: report } : {}),
     ...(withOpenRequests
       ? {
-          onOpenEnvironmentRequest: (listener: (environmentId: string) => void) => {
+          onOpenEnvironmentRequest: (listener: (order: unknown) => void) => {
             openListener = listener;
             return unsubscribeOpen;
+          },
+          answerOpenEnvironmentRequest: (answer: unknown) => {
+            answers.push(answer);
           },
         }
       : {}),
   };
   return {
     unsubscribeOpen,
-    requestOpen: (environmentId: string) => openListener?.(environmentId),
+    answers,
+    order: (order: unknown) => openListener?.(order),
     [Symbol.dispose]: () => {
       if (previous === undefined) delete window.lazurioDesktopHost;
       else window.lazurioDesktopHost = previous;
@@ -86,8 +92,9 @@ const threadIn = (environmentId: EnvironmentId): ThreadRouteTarget => ({
 });
 
 describe("the chat layout and Lazurio App's active Environment", () => {
-  it("reports the shown thread's Environment and opens a new thread where the app asks", async () => {
+  it("reports the shown thread's Environment and answers the app's orders to open one", async () => {
     started.projectRefs = [];
+    started.options = [];
     const reportActiveEnvironment = vi.fn((_environmentId: string | null) => {});
     using host = installHost(reportActiveEnvironment);
 
@@ -99,9 +106,23 @@ describe("the chat layout and Lazurio App's active Environment", () => {
     await screen.rerender(<LazurioDesktopHostActiveEnvironment target={null} />);
     expect(reportActiveEnvironment.mock.calls).toEqual([[WORK], [TEAM], [null]]);
 
-    host.requestOpen("env-unlisted");
-    host.requestOpen(TEAM);
-    expect(started.projectRefs).toEqual([scopeProjectRef(TEAM, ProjectId.make("team-project"))]);
+    // The contract before sent an id string: no longer an order. An unlisted Environment fails.
+    host.order(TEAM);
+    host.order({ kind: "prepare", requestId: 1, environmentId: "env-unlisted" });
+    expect(host.answers).toEqual([{ kind: "failed", requestId: 1 }]);
+    // Prepare writes nothing; commit makes the one write, marked as the order's own move.
+    host.order({ kind: "prepare", requestId: 2, environmentId: TEAM });
+    expect(host.answers.at(-1)).toEqual({ kind: "ready", requestId: 2 });
+    expect(started.projectRefs).toEqual([]);
+    host.order({ kind: "commit", requestId: 2 });
+    await expect
+      .poll(() => started.projectRefs)
+      .toEqual([scopeProjectRef(TEAM, ProjectId.make("team-project"))]);
+    expect(started.options).toEqual([{ historyState: { lazurioOpen: 2 } }]);
+    // The write found nothing to open: failed, and a later cancel is confirmed all the same.
+    await expect.poll(() => host.answers.at(-1)).toEqual({ kind: "failed", requestId: 2 });
+    host.order({ kind: "cancel", requestId: 2 });
+    expect(host.answers.at(-1)).toEqual({ kind: "cancelled", requestId: 2 });
 
     await screen.unmount();
     expect(host.unsubscribeOpen).toHaveBeenCalledTimes(1);

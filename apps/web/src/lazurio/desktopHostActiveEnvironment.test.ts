@@ -1,11 +1,7 @@
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ProjectId, type ScopedProjectRef } from "@t3tools/contracts";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
-import {
-  connectActiveEnvironmentHost,
-  startThreadInEnvironment,
-} from "./desktopHostActiveEnvironment";
+import { connectActiveEnvironmentHost, decodeHostOpenOrder } from "./desktopHostActiveEnvironment";
+import type { HostOpenOrder } from "./desktopHostOpenRequests";
 import {
   LAZURIO_REMOTE_DESKTOP_BRIDGE_CONTRACT,
   type LazurioHostedEnvironment,
@@ -19,7 +15,7 @@ type ActiveEnvironmentHook = "reportActiveEnvironment" | "onOpenEnvironmentReque
 
 function makeHost(without: ReadonlyArray<ActiveEnvironmentHook> = []) {
   let listListener: ((environments: readonly LazurioHostedEnvironment[]) => void) | undefined;
-  let openListener: ((environmentId: string) => void) | undefined;
+  let openListener: ((order: unknown) => void) | undefined;
   const unsubscribeList = vi.fn();
   const unsubscribeOpen = vi.fn();
   const reportActiveEnvironment = vi.fn((_environmentId: string | null) => {});
@@ -54,7 +50,7 @@ function makeHost(without: ReadonlyArray<ActiveEnvironmentHook> = []) {
     ...(without.includes("onOpenEnvironmentRequest")
       ? {}
       : {
-          onOpenEnvironmentRequest: (listener: (environmentId: string) => void) => {
+          onOpenEnvironmentRequest: (listener: (order: unknown) => void) => {
             openListener = listener;
             return unsubscribeOpen;
           },
@@ -68,15 +64,17 @@ function makeHost(without: ReadonlyArray<ActiveEnvironmentHook> = []) {
     // The link's own handler was attached first, so it has run once this settles.
     hostListed: () => hostList.then(() => {}),
     pushList: (environments: readonly LazurioHostedEnvironment[]) => listListener?.(environments),
-    requestOpen: (environmentId: string) => openListener?.(environmentId),
+    requestOpen: (order: unknown) => openListener?.(order),
   };
 }
 
-describe("Lazurio active Environment host link", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+const prepare = (requestId: number, environmentId: string): HostOpenOrder => ({
+  kind: "prepare",
+  requestId,
+  environmentId,
+});
 
+describe("Lazurio active Environment host link", () => {
   it("reports the shown thread's hosted Environment once per change, and null otherwise", async () => {
     const { host, reportActiveEnvironment, hostListed } = makeHost();
     const link = connectActiveEnvironmentHost(host, () => {});
@@ -130,21 +128,41 @@ describe("Lazurio active Environment host link", () => {
     expect(unframed.reportActiveEnvironment.mock.calls).toEqual([[null]]);
   });
 
-  it("opens only a listed Environment and unsubscribes both listeners on dispose", async () => {
+  it("passes only well-formed orders once the list is there, and unsubscribes on dispose", async () => {
     const { host, requestOpen, unsubscribeList, unsubscribeOpen, hostListed } = makeHost();
-    const openEnvironment = vi.fn((_environmentId: string) => {});
-    const link = connectActiveEnvironmentHost(host, openEnvironment);
+    const onOrder = vi.fn((_order: HostOpenOrder) => {});
+    const link = connectActiveEnvironmentHost(host, onOrder);
+    // Before the host's list: nothing passes.
+    requestOpen(prepare(1, TEAM));
     await hostListed();
+    expect(link?.isHosted(TEAM)).toBe(true);
+    expect(link?.isHosted("env-unlisted")).toBe(false);
 
-    requestOpen("env-unlisted");
+    // The id string of the contract before (Lazurio/t3code#361), and malformed orders: dropped.
     requestOpen(TEAM);
-    expect(openEnvironment.mock.calls).toEqual([[TEAM]]);
+    requestOpen({ kind: "prepare", requestId: 0, environmentId: TEAM });
+    requestOpen({ kind: "prepare", requestId: 2 });
+    requestOpen({ kind: "open", requestId: 2, environmentId: TEAM });
+    requestOpen({ kind: "commit", requestId: 2.5 });
+    requestOpen(prepare(2, TEAM));
+    requestOpen({ kind: "commit", requestId: 2, threadId: "never-passed" });
+    expect(onOrder.mock.calls).toEqual([[prepare(2, TEAM)], [{ kind: "commit", requestId: 2 }]]);
 
     link?.dispose();
     expect(unsubscribeList).toHaveBeenCalledTimes(1);
     expect(unsubscribeOpen).toHaveBeenCalledTimes(1);
-    requestOpen(WORK);
-    expect(openEnvironment).toHaveBeenCalledTimes(1);
+    requestOpen(prepare(3, WORK));
+    expect(onOrder).toHaveBeenCalledTimes(2);
+  });
+
+  it("decodes the three orders and nothing else", () => {
+    expect(decodeHostOpenOrder({ kind: "cancel", requestId: 7 })).toEqual({
+      kind: "cancel",
+      requestId: 7,
+    });
+    expect(decodeHostOpenOrder({ kind: "prepare", requestId: 7, environmentId: "" })).toBeNull();
+    expect(decodeHostOpenOrder(null)).toBeNull();
+    expect(decodeHostOpenOrder("env-work")).toBeNull();
   });
 
   it("works with either hook alone and stays inert for a host without them", async () => {
@@ -154,83 +172,15 @@ describe("Lazurio active Environment host link", () => {
     expect(onlyReport.reportActiveEnvironment.mock.calls).toEqual([[WORK]]);
 
     const onlyOpen = makeHost(["reportActiveEnvironment"]);
-    const openEnvironment = vi.fn((_environmentId: string) => {});
-    const link = connectActiveEnvironmentHost(onlyOpen.host, openEnvironment);
+    const onOrder = vi.fn((_order: HostOpenOrder) => {});
+    const link = connectActiveEnvironmentHost(onlyOpen.host, onOrder);
     await onlyOpen.hostListed();
     expect(() => link?.report(WORK)).not.toThrow();
-    onlyOpen.requestOpen(WORK);
-    expect(openEnvironment.mock.calls).toEqual([[WORK]]);
+    onlyOpen.requestOpen(prepare(1, WORK));
+    expect(onOrder.mock.calls).toEqual([[prepare(1, WORK)]]);
 
     const older = makeHost(["reportActiveEnvironment", "onOpenEnvironmentRequest"]);
     expect(connectActiveEnvironmentHost(older.host, () => {})).toBeNull();
     expect(connectActiveEnvironmentHost(undefined, () => {})).toBeNull();
-  });
-});
-
-describe("starting a thread in a requested Environment", () => {
-  const project = (environmentId: string, id: string, archivedAt: string | null = null) => ({
-    environmentId: EnvironmentId.make(environmentId),
-    id: ProjectId.make(id),
-    archivedAt,
-  });
-  const pickFirst = (projects: ReadonlyArray<ReturnType<typeof project>>) => {
-    const [first] = projects;
-    return first ? scopeProjectRef(first.environmentId, first.id) : null;
-  };
-
-  it("starts a new thread in a live project of that Environment only", () => {
-    const startThread = vi.fn((_projectRef: ScopedProjectRef) => {});
-    const pickProject = vi.fn(pickFirst);
-    startThreadInEnvironment(TEAM, {
-      readProjects: () => [
-        project(WORK, "work-project"),
-        project(TEAM, "team-archived", "2026-01-01T00:00:00.000Z"),
-        project(TEAM, "team-folder"),
-      ],
-      subscribeProjects: () => () => {},
-      pickProject,
-      startThread,
-    });
-    expect(pickProject.mock.calls[0]?.[0].map((candidate) => candidate.id)).toEqual([
-      "team-folder",
-    ]);
-    expect(startThread.mock.calls).toEqual([
-      [scopeProjectRef(EnvironmentId.make(TEAM), ProjectId.make("team-folder"))],
-    ]);
-  });
-
-  it("waits for the Environment's first project, and a cancel or the time limit stops the wait", () => {
-    vi.useFakeTimers();
-    let listener: ((projects: ReadonlyArray<ReturnType<typeof project>>) => void) | undefined;
-    const unsubscribe = vi.fn();
-    const startThread = vi.fn((_projectRef: ScopedProjectRef) => {});
-    const deps = {
-      readProjects: () => [project(WORK, "work-project")],
-      subscribeProjects: (next: NonNullable<typeof listener>) => {
-        listener = next;
-        return unsubscribe;
-      },
-      pickProject: pickFirst,
-      startThread,
-      timeoutMs: 1_000,
-    };
-
-    startThreadInEnvironment(TEAM, deps);
-    listener?.([project(WORK, "work-project")]);
-    expect(startThread).not.toHaveBeenCalled();
-    listener?.([project(TEAM, "team-folder")]);
-    expect(startThread).toHaveBeenCalledTimes(1);
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
-
-    const cancel = startThreadInEnvironment(TEAM, deps);
-    cancel();
-    listener?.([project(TEAM, "team-folder")]);
-    expect(startThread).toHaveBeenCalledTimes(1);
-
-    startThreadInEnvironment(TEAM, deps);
-    vi.advanceTimersByTime(1_000);
-    listener?.([project(TEAM, "team-folder")]);
-    expect(startThread).toHaveBeenCalledTimes(1);
-    expect(unsubscribe).toHaveBeenCalledTimes(3);
   });
 });
