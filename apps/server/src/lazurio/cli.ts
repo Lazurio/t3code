@@ -10,6 +10,7 @@ import {
   AuthStandardClientScopes,
   ModelSelection,
   type ProjectId,
+  ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
@@ -32,6 +33,11 @@ import { requiredScopeForRpcMethod } from "../auth/RpcAuthorization.ts";
 import { DurationFromString, projectLocationFlags, resolveCliAuthConfig } from "../cli/config.ts";
 import { formatIssuedPairingCredential } from "../cliAuthFormat.ts";
 import { buddyCommand } from "./buddySurfaceCli.ts";
+import {
+  exportThreadHistory,
+  recoverPendingHistoryRestore,
+  restoreThreadHistory,
+} from "./historyRecovery.ts";
 import * as ServerConfig from "../config.ts";
 import { resolveBaseDir } from "../os-jank.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -489,6 +495,140 @@ const leaseExtendCommand = Command.make("lease-extend", {
   ),
 );
 
+const resolveOfflineHistoryPaths = Effect.fn("LazurioCli.resolveOfflineHistoryPaths")(
+  function* (flags: { readonly baseDir: Option.Option<string> }) {
+    const configuredHome = yield* Config.String("T3CODE_HOME").pipe(Config.option);
+    const baseDir = yield* resolveBaseDir(
+      Option.getOrUndefined(Option.orElse(flags.baseDir, () => configuredHome)),
+    );
+    return yield* ServerConfig.deriveServerPaths(baseDir, undefined, {
+      baseDirIsExplicit: true,
+    });
+  },
+);
+
+const historyExportCommand = Command.make("export", {
+  ...projectLocationFlags,
+  thread: Flag.String("thread").pipe(
+    Flag.withDescription("Completed standalone thread ID to export from statev2.sqlite."),
+  ),
+  out: Flag.String("out").pipe(
+    Flag.withDescription("Destination archive directory (must not exist yet)."),
+  ),
+  json: Flag.Boolean("json").pipe(
+    Flag.withDescription("Emit JSON output instead of human-readable output."),
+    Flag.withDefault(false),
+  ),
+}).pipe(
+  Command.withDescription(
+    "Export one completed standalone thread and its verified attachments offline while the server is stopped.",
+  ),
+  Command.withHandler((flags) =>
+    Effect.gen(function* () {
+      const threadId = flags.thread.trim();
+      if (threadId.length === 0) {
+        return yield* new CliError.UserError({ cause: "--thread must be a non-empty thread ID." });
+      }
+      const outDir = flags.out.trim();
+      if (outDir.length === 0) {
+        return yield* new CliError.UserError({ cause: "--out must be a non-empty archive path." });
+      }
+      const paths = yield* resolveOfflineHistoryPaths(flags);
+      const result = yield* exportThreadHistory({
+        stateDir: paths.stateDir,
+        threadId: ThreadId.make(threadId),
+        outputDir: outDir,
+      }).pipe(Effect.provideService(References.MinimumLogLevel, "Error"));
+      if (flags.json) {
+        yield* Console.log(yield* encodeJson(result));
+      } else {
+        yield* Console.log(
+          `Exported thread ${result.threadId} (project ${result.projectId}, schema ${result.schemaProfile}, ${result.messageCount} messages, ${result.attachmentCount} attachments) to ${result.outputDir}.`,
+        );
+        yield* Console.log(result.continuation.note);
+      }
+    }),
+  ),
+);
+
+const historyRestoreCommand = Command.make("restore", {
+  ...projectLocationFlags,
+  from: Flag.String("from").pipe(
+    Flag.withDescription("Verified archive directory created by `t3 lazurio history export`."),
+  ),
+  dryRun: Flag.Boolean("dry-run").pipe(
+    Flag.withDescription(
+      "Verify schema, project, archive, and collisions without writing anything.",
+    ),
+    Flag.withDefault(false),
+  ),
+  json: Flag.Boolean("json").pipe(
+    Flag.withDescription("Emit JSON output instead of human-readable output."),
+    Flag.withDefault(false),
+  ),
+}).pipe(
+  Command.withDescription(
+    "Restore one verified standalone thread archive into an existing matching project on the same version while the server is stopped.",
+  ),
+  Command.withHandler((flags) =>
+    Effect.gen(function* () {
+      const archiveDir = flags.from.trim();
+      if (archiveDir.length === 0) {
+        return yield* new CliError.UserError({ cause: "--from must be a non-empty archive path." });
+      }
+      const paths = yield* resolveOfflineHistoryPaths(flags);
+      const result = yield* restoreThreadHistory({
+        stateDir: paths.stateDir,
+        archiveDir,
+        dryRun: flags.dryRun,
+      }).pipe(Effect.provideService(References.MinimumLogLevel, "Error"));
+      if (flags.json) {
+        yield* Console.log(yield* encodeJson(result));
+      } else {
+        const verb = result.dryRun ? "Dry-run verified" : "Restored";
+        yield* Console.log(
+          `${verb} thread ${result.threadId} into project ${result.projectId} (schema ${result.schemaProfile}, ${result.messageCount} messages, ${result.attachmentCount} attachments, provider ${result.destinationProviderInstanceId}, runtime ${result.destinationRuntimeMode}).`,
+        );
+        yield* Console.log(result.continuation.note);
+      }
+    }),
+  ),
+);
+
+const historyRecoverCommand = Command.make("recover", {
+  ...projectLocationFlags,
+  json: Flag.Boolean("json").pipe(
+    Flag.withDescription("Emit JSON output instead of human-readable output."),
+    Flag.withDefault(false),
+  ),
+}).pipe(
+  Command.withDescription(
+    "Reconcile or roll back an interrupted offline history restore journal before restarting the server.",
+  ),
+  Command.withHandler((flags) =>
+    Effect.gen(function* () {
+      const paths = yield* resolveOfflineHistoryPaths(flags);
+      const result = yield* recoverPendingHistoryRestore({ stateDir: paths.stateDir }).pipe(
+        Effect.provideService(References.MinimumLogLevel, "Error"),
+      );
+      if (flags.json) {
+        yield* Console.log(yield* encodeJson(result));
+      } else {
+        yield* Console.log(
+          `History recovery status: ${result.status} (thread=${result.threadId ?? "none"}, preservedFiles=${result.preservedFiles}, removedFiles=${result.removedFiles}).`,
+        );
+      }
+    }),
+  ),
+);
+
+const historyCommand = Command.make("history").pipe(
+  Command.withDescription(
+    "Offline selective export, restore, and crash recovery for a single completed standalone thread.",
+  ),
+  Command.withSubcommands([historyExportCommand, historyRestoreCommand, historyRecoverCommand]),
+);
+
 const capabilitiesCommand = Command.make("capabilities").pipe(
   Command.withDescription(
     "Report the versioned Lazurio hosting contract without reading or changing user state.",
@@ -523,5 +663,6 @@ export const lazurioCommand = Command.make("lazurio").pipe(
     leaseExtendCommand,
     capabilitiesCommand,
     buddyCommand,
+    historyCommand,
   ]),
 );

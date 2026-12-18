@@ -915,6 +915,10 @@ Nad čistými HTTP zdroji kvót z `#379` drží overlay na Lazurio Environmentec
 - `apps/server/src/lazurio/codexResumeFallback.ts` (šev v `CodexAdapterV2.ts`) při chybě `modelProviderNotConfigured` z `thread/resume` genericky obnoví stávající vlákno přes `thread/fork` na aktuálně nakonfigurovaném výchozím poskytovateli se zachováním nativní historie a beze změny původního rolloutu.
 - Web (`apps/web/src/lazurio/providerSignIn.ts`, `LazurioSignIn.tsx` a minimální švy v `ProviderAuthenticationSection.tsx`, `AddProviderInstanceDialog.tsx`) skrývá „Change account“ u přihlášeného poskytovatele, dovoluje souběh různých poskytovatelů, blokuje duplicitní instance i druhý účet téhož poskytovatele a při existujícím souběhu u téhož poskytovatele zobrazuje přehled pro ruční odhlášení.
 
+### Selektivní offline obnova historie (`t3 lazurio history`)
+
+**Lazurio/t3code#383.** Overlay přidává čistě v `apps/server/src/lazurio/` (`historyArchive.ts`, `historyRecovery.ts`, `cli.ts`, `historyRecovery.test.ts`, bez nových změn upstreamových souborů, bez DB migrací a beze změny `t3 lazurio capabilities`) offline příkazy `t3 lazurio history export`, `t3 lazurio history restore [--dry-run]` a `t3 lazurio history recover` pro obnovu jednoho dokončeného samostatného vlákna do existujícího shodného projektu na stejné verzi (`0.1.10-lazurio.7` / 96 migrací nebo `0.1.14-lazurio.1` / 130 migrací). Podrobnosti, invarianty a obnovu po pádu drží [specifikace overlaye](./lazurio-overlay.md#selektivní-offline-obnova-historie-vlákna-t3-lazurio-history) a [docs/user/thread-migration.md](../user/thread-migration.md).
+
 ### Párování prohlížeče
 
 **Rozhodnutí Admina 2026-10-17 (řádek 19): Environment páruje svůj prohlížeč

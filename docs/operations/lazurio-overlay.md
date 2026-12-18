@@ -740,3 +740,53 @@ z 2026-12-16 v `docs/operations/lazurio-fork-release.md`. Fork proto nadále nep
 upstreamové `vp run i18n:check`, ale hlídá pokrytí `cs.json` a přesnou čistotu obou
 sad upstream katalogů přímo v `.github/workflows/lazurio-fork-ci.yml`,
 `apps/web/src/i18n/locales.test.ts` a `scripts/lazurio-release-contract.test.mjs`.
+
+## Selektivní offline obnova historie vlákna (`t3 lazurio history`)
+
+**Lazurio/t3code#383.** Overlay přidává čistě v adresáři `apps/server/src/lazurio/`
+(`historyArchive.ts`, `historyRecovery.ts`, `cli.ts`, `historyRecovery.test.ts`)
+— bez jakékoli nové změny upstreamového souboru, bez nové databázové migrace a beze změny
+kontraktu `t3 lazurio capabilities` — offline obnovu právě jednoho dokončeného
+samostatného vlákna do existujícího ověřeného projektu na stejné verzi databáze:
+
+- **Příkazy.** `t3 lazurio history export --thread <id> --out <adresář> [--base-dir <dir>] [--json]`,
+  `t3 lazurio history restore --from <adresář> [--base-dir <dir>] [--dry-run] [--json]`
+  a `t3 lazurio history recover [--base-dir <dir>] [--json]`.
+- **Zámek a přesné profily schématu.** Všechny operace vyžadují vypnutý server přes
+  `ServerOwnership.holdServerOwnershipLock` a ověřují přesnou shodu všech řádků
+  `effect_sql_migrations` s podporovanými profily `0.1.10-lazurio.7` (96 migrací)
+  nebo `0.1.14-lazurio.1` (130 migrací). Obnova běží jen v rámci téže verze
+  (`0.1.10 -> 0.1.10`, `0.1.14 -> 0.1.14`), nikdy nespouští migrace nad cílovou databází
+  a nepodporovaná schémata nebo meziverzní obnovy odmítá bez zápisu.
+- **Export a izolace citlivých dat.** Zdrojová `statev2.sqlite` se čte jen pro čtení
+  (bez kopírování celé DB a bez vytváření `-wal`/`-shm`, pokud zdroj nemá `-wal`) do soukromého
+  verzovaného archivu (`0700`/`0600`) obsahujícího pouze `manifest.json`, `thread.json`
+  a `attachments/*` s kontrolními součty SHA-256. Nikdy neexportuje přihlášení, párování,
+  zařízení, propojení Prostředí, webhooky, plánované úlohy, workflows, integrace, outbox,
+  tajemství ani nastavení; odmítá smazaná, běžící, streamující, forknutá, subagentová,
+  side-chat, propojená, delegovaná, workflow, plánovaná vlákna, vlákna s `freshContext`
+  hranicí, nedokončeným V1 importem nebo nepodporovanými/pending přílohami.
+- **Atomický zápis, přílohy a pokračování.** `restore --dry-run` ověří archiv, projekt
+  (`project_id` + kanonický `workspace_root`), globální kolize ID (`thread_id` včetně
+  hrobků, `message_id`, `turn_item_id`, `event_id`, `scheduled_tasks.thread_id`,
+  `workflow_steps.thread_id`) a neexistenci cílových příloh bez jakéhokoli zápisu.
+  Ostrá obnova zapisuje přes `EventSinkV2.withProviderBatch` + `write` s
+  `historyOrigin: "v1_import"`, `activeProviderThreadId: null`, `runId: null` a `effects: []`,
+  přebírá výlučně cílová oprávnění (`runtimeMode`) a výchozí model (nikdy zdroje ani
+  `projection_projects.scripts_json`), zachovává přesné `threadId`, pořadí zpráv i při
+  shodných časových značkách, plný text u `textOmitted` i přílohy uživatele a asistenta
+  (`image` i `file`). Další zpráva po restartu zahájí novou relaci poskytovatele přes
+  přenositelný rozpočet kontextu (`docs/user/portable-handoffs.md`); nativní CLI relace
+  poskytovatelů se nepřenášejí.
+- **Obnova po pádu mimo SQLite.** Staging příloh a žurnál
+  `<stateDir>/lazurio-history-restore/pending.json` jsou ukotvené na `event_id` události
+  `thread.created` v `orchestration_events` a publikují přílohy bez přepisu přes `linkSync`.
+  `t3 lazurio history recover` před restartem serveru podle přítomnosti události v DB
+  rozhodne mezi dvěma větvemi: po commitu (`completed_cleanup`) ověří přítomnost,
+  typ běžného souboru, velikost a SHA-256 každé cílové přílohy, cílové soubory ponechá
+  beze změny a dočistí pouze staging a žurnál; před commitem (`rolled_back`) ověří
+  navíc identitu hardlinku (`dev`/`ino`) každé existující cílové přílohy vůči jejímu
+  staging souboru a teprve pak odstraní výhradně ověřené vlastní soubory. Při jakékoli
+  nejednoznačnosti, chybějícím staging souboru před commitem, neshodě `dev`/`ino` při
+  rollbacku nebo neshodě součtu selže bezpečně (`recovery_ambiguous`) a cizí soubory
+  nikdy nemaže.
