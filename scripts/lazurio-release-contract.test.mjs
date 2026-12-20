@@ -117,11 +117,17 @@ const readDeletedUpstreamPathBuffers = (upstreamSha) =>
 const overlayMayChange = (file) =>
   overlayFolder.test(file) || allowedUpstreamChanges.includes(file);
 
+const verify = release.slice(release.indexOf("\n  verify:\n"), release.indexOf("\n  archives:\n"));
+
 NodeTest.test("release is manual, gated, and never overwrites", () => {
   const triggers = release.slice(release.indexOf("\non:"), release.indexOf("\npermissions:"));
   NodeAssert.match(triggers, /workflow_dispatch:/);
   NodeAssert.doesNotMatch(triggers, /^ {2}(push|schedule|release|pull_request\w*):/m);
   NodeAssert.match(release, /^permissions:\n {2}contents: read\n {2}id-token: none/m);
+  NodeAssert.equal(
+    /^ {4}if: (.+)\n {4}\S/m.exec(verify)?.[1],
+    "github.repository == 'Lazurio/t3code'",
+  );
   NodeAssert.match(release, /environment: lazurio-t3code-release/);
   NodeAssert.match(release, /test "\$RELEASE_CONTROL" = "reviewed-v1"/);
   NodeAssert.match(release, /test "\$GITHUB_REF" = "refs\/heads\/main"/);
@@ -153,10 +159,6 @@ NodeTest.test("release is manual, gated, and never overwrites", () => {
   NodeAssert.match(release, /vars\.LAZURIO_RELEASE_APP_ID != ''/);
   NodeAssert.match(release, /secrets\.LAZURIO_RELEASE_APP_PRIVATE_KEY != ''/);
   NodeAssert.match(release, /uses: actions\/create-github-app-token@[0-9a-f]{40}/);
-  NodeAssert.match(
-    release,
-    /if: github\.repository == 'Lazurio\/t3code' \|\| github\.repository == 'Lazurio\/lazurio-chat'/,
-  );
   NodeAssert.match(
     release,
     /owner: Lazurio\n {10}repositories: \$\{\{ github\.event\.repository\.name \}\}\n/,
@@ -196,10 +198,6 @@ NodeTest.test("fork CI runs the release's version check as the release runs it",
     const end = /\n {6}[-#]/.exec(workflow.slice(start + 1));
     return workflow.slice(start, end ? start + 1 + end.index + 1 : undefined).replace(/\n+$/, "\n");
   };
-  const verify = release.slice(
-    release.indexOf("\n  verify:\n"),
-    release.indexOf("\n  archives:\n"),
-  );
   NodeAssert.equal(step(verify, "Install the version check's locked dependencies"), install);
   NodeAssert.match(
     step(verify, "Refuse an existing or non-increasing version"),

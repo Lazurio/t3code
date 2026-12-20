@@ -642,9 +642,9 @@ neoficiálního forku a MIT licenci.
   and MIT license. Stable and preview releases use `Lazurio Chat v<version>`. The image carries
   the OCI labels `title` (`Lazurio Chat`), `description`, `licenses` (MIT), `source` and `url`
   (derived from `github.repository`), and `vendor`.
-  The [release workflow](../../.github/workflows/lazurio-release.yml) still accepts both
-  `Lazurio/t3code` and `Lazurio/lazurio-chat` from the abandoned rename plan. This condition
-  neither authorizes a Beta release nor establishes trust in its signer.
+  The [Alpha release workflow](../../.github/workflows/lazurio-release.yml) runs its
+  `verify` job only in `Lazurio/t3code`. Both `archives` and `publish` require that job
+  to succeed. Beta will need its own release workflow and signer identity.
   Use `1-lazurio-chat.yml` for issues. Both `README.md` and `.github/README.md` carry the fork
   notice and MIT license. Archives and OCI images use `scripts/apply-lazurio-brand-assets.mjs`
   for Lazurio web icons.

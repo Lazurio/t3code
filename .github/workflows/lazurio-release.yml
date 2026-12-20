@@ -49,7 +49,7 @@ env:
 jobs:
   verify:
     name: Verify source and version
-    if: github.repository == 'Lazurio/t3code' || github.repository == 'Lazurio/lazurio-chat'
+    if: github.repository == 'Lazurio/t3code'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
