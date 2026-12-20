@@ -1,8 +1,7 @@
 # Lazurio Chat
 
-**Lazurio Chat** (web client for Lazurio Environments) and **Lazurio App** (desktop client packaged
-in [`Lazurio/lazurio-app-v2`](https://github.com/Lazurio/lazurio-app-v2), planned mobile client in
-this repository's `apps/mobile-nitro`) form an
+**Lazurio Chat** is the web client and server for Lazurio Environments. This repository hosts
+**Lazurio Chat (Alpha)**, an
 **unofficial fork based on the [T3 Code](https://github.com/pingdotgg/t3code) source code**,
 maintained by [Lazurio](https://github.com/Lazurio).
 
@@ -10,6 +9,12 @@ maintained by [Lazurio](https://github.com/Lazurio).
 > affiliated with, endorsed by, or maintained by T3 Tools, Inc. All T3 Code names, wordmarks,
 > logos, and icons have been removed and replaced with Lazurio branding. Report problems with
 > Lazurio Chat here, not to the T3 Code team (see [Reporting issues](#reporting-issues)).
+
+`Lazurio/t3code` keeps its name and release history. The planned **Lazurio Chat (Beta)** would
+start separately in `Lazurio/lazurio-chat` from a verified stable T3 Code release with upstream
+history. The existing desktop [Lazurio App (Alpha)](https://github.com/Lazurio/lazurio-app)
+is intended to open either distribution without a reinstall.
+People see the name **Lazurio Chat** in either case.
 
 ## How it differs from upstream T3 Code
 
@@ -76,10 +81,10 @@ offers are suppressed.
 - **Hosting behind a reverse proxy.** `T3CODE_EXTERNAL_ORIGIN` serves Lazurio Chat at the root of
   its own HTTPS hostname with a Secure session cookie, and `T3CODE_CLIENT_SESSION_TTL` sets how
   long a paired browser stays signed in.
-- **Updates from this repository.** The server offers the newest release of this repository and
-  installs it with the Update button, and `t3 update` and the install scripts take it from here
-  too. `T3CODE_RELEASE_REPOSITORY=owner/name` picks another repository's releases. After the
-  update, the `t3` command follows the version the server runs.
+- **Updates from this repository.** By default, the server, `t3 update` and the install scripts
+  use `Lazurio/t3code`. The Update button offers stable releases. After the update, the `t3`
+  command follows the version the server runs. `T3CODE_RELEASE_REPOSITORY` overrides the source.
+  Never switch distributions based on a version number.
 
 Apart from the branding and the default release repository, each overlay feature stays off until
 its setting is present or the page runs on a Lazurio Environment.
@@ -93,8 +98,9 @@ change upstream now covers is dropped.
 
 ## Releases
 
-Releases are published on this repository's Releases page, and Lazurio Environments install and
-update from there.
+For Alpha, use [this repository's releases](https://github.com/Lazurio/t3code/releases) and the
+[Alpha release runbook](../docs/operations/lazurio-fork-release.md). The upstream T3 Code
+installation and release guides cover a different distribution. Alpha has two channels.
 
 - **Stable:** `X.Y.Z-lazurio.N`, tagged `vX.Y.Z-lazurio.N`. `X.Y.Z` is the upstream source release
   it is built on, and `N` counts the releases on that base.
