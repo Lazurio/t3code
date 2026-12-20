@@ -1,5 +1,7 @@
 # Server updates
 
+> This page describes the upstream launcher. For **Lazurio Chat (Alpha)**, see [managed updates](../operations/lazurio-fork-release.md#kanál-aktualizací) and [recovery limits](../operations/lazurio-fork-release.md#rollback). The SQLite snapshot protects a failed trial before commit. It cannot restore external files or establish a safe return between distributions.
+
 ## Launcher ownership and compatibility
 
 A [stable launcher](../../apps/server/src/serviceLauncher.ts) owns the runtime selected by systemd,

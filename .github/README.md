@@ -14,7 +14,8 @@ maintained by [Lazurio](https://github.com/Lazurio).
 start separately in `Lazurio/lazurio-chat` from a verified stable T3 Code release with upstream
 history. The existing desktop [Lazurio App (Alpha)](https://github.com/Lazurio/lazurio-app)
 is intended to open either distribution without a reinstall.
-People see the name **Lazurio Chat** in either case.
+People see the name **Lazurio Chat** in either case. See the
+[distribution decision](https://github.com/Lazurio/LazurioPlatform/blob/e0145ef8e836011c7a9253d922a75a4867b949ed/docs/decision-register.md#L889-L898).
 
 ## How it differs from upstream T3 Code
 
@@ -77,7 +78,9 @@ offers are suppressed.
   Providers` sign-in directly.
 - **Pairing.** A Lazurio Environment pairs your browser itself over HTTPS (`/.lazurio/chat/pairing`)
   without a manual pairing token and keeps you on the page you opened. **Settings → Connections**
-  shows authorized clients. Environment pairing never grants `relay:write` or `relay:configure`.
+  shows authorized clients. A pairing link alone cannot authorize an
+  [upstream desktop or mobile client](../docs/operations/lazurio-fork-release.md#desktop-a-mobil-proti-serveru-z-forku).
+  Environment pairing never grants `relay:write` or `relay:configure`.
 - **Hosting behind a reverse proxy.** `T3CODE_EXTERNAL_ORIGIN` serves Lazurio Chat at the root of
   its own HTTPS hostname with a Secure session cookie, and `T3CODE_CLIENT_SESSION_TTL` sets how
   long a paired browser stays signed in.

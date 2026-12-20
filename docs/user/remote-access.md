@@ -1,5 +1,7 @@
 # Remote access
 
+> These connection options are for upstream T3 Code. For **Lazurio Chat (Alpha)**, use your Environment's web chat or the existing Lazurio App. Neither requires manual T3 pairing. [Upstream client compatibility](../operations/lazurio-fork-release.md#desktop-a-mobil-proti-serveru-z-forku) must be verified separately.
+
 Drive T3 Code from your phone, browser (`app.t3.codes`), or another desktop app while your agents run on a host computer or server. The host must stay awake and running while you work.
 
 ## T3 Connect (recommended)

@@ -1,10 +1,8 @@
 # Lazurio Chat: vydávání
 
-Runbook vydávání Lazurio Chatu v Lazuriu (neoficiální fork založený na zdrojovém kódu
-T3 Code, rozhodnutí 0200 ve znění dodatku z 2026-12-06). Vydání spouští bot, který vydání
-vlastní, účtem Organization Admina `immakermatty`, a schvaluje ho persona
-`agentrozjedemeai` po ověření zalogovaných vstupů (rozhodnutí Organization
-Admina z 2026-11-03 k 0218, viz [Schválení](#schválení)).
+Vydání spouští bot vlastníka vydání účtem Organization Admina `immakermatty`.
+Před spuštěním ověřte, kdo má schválit konkrétní vydání a jaké ochrany GitHub
+právě vynucuje. Postup a výjimky drží [Schválení](#schválení).
 
 **Lazurio Chat (Alpha)** is the maintained Environment web client and server in
 `Lazurio/t3code`. It keeps its name. This runbook covers only Alpha, including the
@@ -26,8 +24,12 @@ Environmentu světlý vzhled design systému Lazuria (viz [Jméno a vzhled](#jm�
 
 ## Distribution boundaries
 
-Maintain Alpha until the transition is verified. The planned **Lazurio Chat (Beta)** needs
-separate approval and its own guide before creating `Lazurio/lazurio-chat` from a verified
+[Decision 0200](https://github.com/Lazurio/LazurioPlatform/blob/e0145ef8e836011c7a9253d922a75a4867b949ed/docs/decision-register.md#L889-L898)
+keeps Alpha under maintenance until the last consumer has verified its transition and the
+[return path](#rollback) is settled. Archiving requires separate approval. Never delete Alpha.
+
+The planned **Lazurio Chat (Beta)** needs separate approval and its own guide before
+creating `Lazurio/lazurio-chat` from a verified
 stable upstream release with upstream history. Carry over individual changes only for a
 specific consumer and record their origin. Alpha's tags and permission to rewrite history
 stay here. The existing desktop Lazurio App (Alpha) is intended to open either web chat
@@ -66,8 +68,16 @@ nemění.
 ## Kanál aktualizací
 
 Install and update Alpha from [its GitHub releases](https://github.com/Lazurio/t3code/releases).
-The [upstream installer guide](../user/install.md) and [upstream release procedure](03_release.md)
-describe T3 Code. Each Alpha release includes the following assets.
+The [T3 Code index](../README.md), [user guide](../user/README.md),
+[installation](../user/install.md), [service setup](../user/background-service.md),
+[updates](../user/updating.md) and [release procedure](03_release.md) describe upstream
+unless they explicitly cover Lazurio. Alpha offers stable in the web client and preview
+by explicit selection only. Verify the publisher and signing workflow before choosing
+a version. Check the [artifact digests and attestations](#ověření-publikovaného-vydání)
+before installing. If a package is missing, stop. Do not substitute npm or Beta.
+The PowerShell script does not imply a Windows archive.
+
+Each Alpha release includes the following assets.
 
 | Asset                            | K čemu                                                  |
 | -------------------------------- | ------------------------------------------------------- |
@@ -88,7 +98,7 @@ The launcher downloads `<base>/v<version>/SHA256SUMS` and
 `t3 update`, `t3 service install` and this fork's install scripts default to `Lazurio/t3code`
 (`https://github.com/Lazurio/t3code/releases/download`). Check the effective source before
 installing. `T3CODE_RELEASE_REPOSITORY` overrides the repository and `T3CODE_RELEASE_BASE_URL`
-sets a download mirror. Some consumers may still apply the old rename rule at
+takes precedence for downloads when set. Some consumers may still apply the old rename rule at
 `0.1.15-lazurio.1` and look for a newer Alpha release under `Lazurio/lazurio-chat`.
 Stop if the resolved publisher or signing workflow differs from Alpha's, even at the same
 version. Never use a version threshold to switch distributions.
@@ -270,12 +280,13 @@ přestavbě, řekne, kde jeho commit na `main` je.
 
 - Soubory distribuce (`.dockerignore`, `Dockerfile.lazurio`,
   `.github/workflows/lazurio-*.yml`, `.github/ISSUE_TEMPLATE/1-lazurio-chat.yml`,
-  `.github/README.md`, `.github/SECURITY.md`, `README.md`, `docs/operations/lazurio-*.md`,
+  `.github/README.md`, `README.md`, `docs/operations/lazurio-*.md`,
   `.agents/skills/lazurio-upstream-rebuild/`, `scripts/apply-lazurio-brand-assets.mjs`,
   `scripts/lazurio-release-contract.test.mjs` a kontrola verze vydání
   `scripts/lazurio-release-version.mjs` s testem) patří celé řádku 5. Jejich konečný
   stav (allowlist, švy v kontraktním testu, tento runbook) popisuje všechny
-  řádky, proto řádek 5 jde poslední.
+  řádky, proto řádek 5 jde poslední. U dokumentů upstreamu při přestavbě
+  zachovejte nový text upstreamu a přeneste jen změny forku včetně odkazů.
 - Commit, který mění jen soubory distribuce, patří řádku 5. Commit, který mění i
   jiné soubory, patří řádku těch souborů a jeho změny souborů distribuce
   přejdou do řádku 5. Pozdější commity se řadí stejně, podle souborů.
@@ -939,6 +950,13 @@ Nad čistými HTTP zdroji kvót (`kind: "http"`) z `#379` (nezávislé síťové
 
 ### Párování prohlížeče
 
+Po přijetí bránou se web v prohlížeči i ve stávající Lazurio App otevře bez
+ručního párování T3. Interní výměna na vlastním originu neposkytuje přístup
+[jinému klientovi](#desktop-a-mobil-proti-serveru-z-forku). Odkaz na vlákno
+slouží k navigaci. Neuděluje oprávnění ani nezakládá vazbu mezi Environmenty.
+Před změnou originu ověřte odkazy v1 i v2, správný cíl, neplatný odkaz,
+odmítnutí bez přístupu a obnovení relace.
+
 **Rozhodnutí Admina 2026-10-17 (řádek 19): Environment páruje svůj prohlížeč
 sám.** Nahrazuje pravidlo z 2026-09-21, že přímá návštěva ukáže párovací stránku
 T3 a fork zůstává beze změny. Stránka bez platného sezení T3 si řekne vlastnímu
@@ -1217,18 +1235,16 @@ v `TimelineUserMessageRow.tsx` a značku u žádosti v `TimelineWorkEntryRow.tsx
   preview `.N+1`.
 - Nevydávejte nightly a nevydávejte z jiné branche než `main`.
 - PR do `main` se mergují jen rebase, bez merge commitu. Release i CI odmítnou
-  merge commit nad upstream tagem. Main ruleset 21717536 to vynucuje:
-  povoluje jen `rebase` a vyžaduje lineární historii. Readback:
-  `gh api repos/Lazurio/t3code/rulesets/21717536 --jq '[.rules[] | select(.type == "pull_request") | .parameters.allowed_merge_methods], [.rules[].type]'`
-  vrátí `[["rebase"]]` a mezi typy `required_linear_history`.
+  merge commit nad upstream tagem. Pravidlo forku o rebase platí i tehdy,
+  když GitHub umožňuje také squash. Ověřte aktuální metody a požadavek
+  lineární historie přes `gh api repos/Lazurio/t3code/rules/branches/main`.
 
 ## Ring 0: LazurioExampleOrganization
 
 Canary Environmenty tohoto runbooku jsou Environmenty referenční Organizace
 `LazurioExampleOrganization` (GitHub id 325048785, fiktivní data). Každé
-preview i stable na ně jde jako první. Určuje to root rozhodnutí 0204 bod 7
-([HumanAndMachines/Lazurio `manual/decision-register.md`](https://github.com/HumanAndMachines/Lazurio/blob/main/manual/decision-register.md),
-řádek 0204). Od 2026-11-14 je Organizace zpátky ve svém tailnetu: její
+preview i stable na ně jde jako první. Určuje to [rozhodnutí 0204, bod 7](https://github.com/Lazurio/LazurioPlatform/blob/e0145ef8e836011c7a9253d922a75a4867b949ed/docs/decision-register.md#L926-L934).
+Od 2026-11-14 je Organizace zpátky ve svém tailnetu: její
 Environmenty nemají veřejné DNS a vstupuje se do nich přes Tailscale ze
 schváleného zařízení, jako v každé Organizaci.
 
@@ -1248,6 +1264,10 @@ schváleného zařízení, jako v každé Organizaci.
   Environmentech této Organizace jde přes její tailnet.
 
 ## Nové stabilní vydání upstreamu
+
+Tento postup včetně výměny historie platí výhradně pro Alphu v `Lazurio/t3code`.
+Před přestavbou ověřte aktuální stabilní tag a SHA jeho commitu (etapa 2).
+[Pravidla pro Betu](#distribution-boundaries) nepřebírají mandát k výměně `main`.
 
 Když `pingdotgg/t3code` vydá nové stabilní vydání `vX.Y.Z`, overlay se na
 něm přestaví a vyjde `X.Y.Z-lazurio.1`. `main` je rolling patch-stack: starý
@@ -1476,11 +1496,15 @@ upstream soubory:
 
 ```bash
 git checkout origin/main -- .dockerignore Dockerfile.lazurio '.github/workflows/lazurio-*.yml' \
-  .github/ISSUE_TEMPLATE/1-lazurio-t3-code.yml .github/README.md 'docs/operations/lazurio-*.md' \
+  .github/ISSUE_TEMPLATE/1-lazurio-chat.yml .github/README.md 'docs/operations/lazurio-*.md' \
   '.agents/skills/lazurio-*' scripts/lazurio-release-contract.test.mjs \
   scripts/lazurio-release-version.mjs scripts/lazurio-release-version.test.mjs
 git diff --binary --full-index "$OLD_SHA" origin/main -- .github/SECURITY.md | git apply --3way --index
 ```
+
+V `AGENTS.md`, obou README, rozcestnících a návodech upstreamu znovu ověřte hranice Alphy
+a odkazy oběma směry na [aktualizace](#kanál-aktualizací), [klienty](#desktop-a-mobil-proti-serveru-z-forku)
+a [obnovu](#rollback). V obou README zachovejte značku, licenci a přiznání původu.
 
 Pak je upravte na novou bázi:
 
@@ -1914,11 +1938,10 @@ ověřené. Rozdíl mezi bázemi ukáže
   stránky bez sezení. Sezení jen se starými rozsahy
   (`sessionHasLegacyPermissions`) dostane upstream oznámení „Permissions have
   changed“ (`apps/web/src/components/PermissionUpdateNotice.ts`); rozdělení nebo
-  nový rozsah, které tato funkce nepozná, oznámení nedostane. Nový grant dá
-  jedno otevření Chatu odkazem s párováním (`/pair#token=…` od v0.1.0 nahradí
-  uložený grant).
-  Desktop a mobilní aplikaci je potřeba spárovat znovu. Lidem změnu oznamte
-  předem (etapa 8). Hlídejte i výchozí udělení `t3 auth pairing create`, kterým
+  nový rozsah, které tato funkce nepozná, oznámení nedostane. Od v0.1.0
+  `/pair#token=…` nahrazuje uložený grant. U spravovaného webu ověřte
+  [párování prohlížeče](#párování-prohlížeče) a rozsahy starého i nového sezení.
+  Změny oznamte předem (etapa 8). Hlídejte i výchozí udělení `t3 auth pairing create`, kterým
   Launchpad páruje návštěvníky veřejných Environmentů a T3 bez párování
   operátora: v0.1.1 ho rozšířila z 13 na 16 rozsahů o `access:read`,
   `access:write` a `relay:write` (#20432). Žádný rozsah přitom nerozdělila ani
@@ -1938,10 +1961,9 @@ ověřené. Rozdíl mezi bázemi ukáže
   `relay:write` ani `relay:configure` a rozsahy Launchpadu se nerozšiřují.
   Klienti spárovaní dříve mimo Launchpad s `relay:read` a `relay:write` (bez
   `relay:configure`) si ponechají čtení a `unlink`/preference, ale přijdou
-  o nastavení nového propojení T3 Connect; oprávněná obnova pro takového klienta
-  je `t3 connect` přímo na hostu nebo nové párování z CLI hostu s výslovným
-  `--scope relay:configure` (a ověření přes `GET /api/connect/link-state`
-  s `linkableHere: true`).
+  o nastavení nového propojení T3 Connect. Obnova přes `t3 connect` nebo
+  explicitní `--scope relay:configure` patří k samostatným instalacím upstreamu.
+  Ve spravovaném Chatu kvůli tomu rozsahy nerozšiřujte.
 - **Databáze.** Migrace jsou jednosměrné, starší server nemá down migrace.
   Před aktualizací trvalého canary Environmentu zálohujte databázi
   (Testování před vydáním, krok 3). Soubory
@@ -1957,11 +1979,12 @@ ověřené. Rozdíl mezi bázemi ukáže
   zmigrovanou databází jde podle kódu i bez obnovy, ověřený je ale jen čtením.
   Nový `t3 doctor` s pozastavenou službou databázi zkompaktuje (smaže překonané
   události) a na výslovnou volbu smaže `state.sqlite` z doby před v0.1.0.
-- **Desktop a mobil.** Oficiální aplikace jsou upstream a se serverem se
-  domlouvají na orchestračním protokolu (`ORCHESTRATION_PROTOCOL_VERSION`
-  v `packages/contracts/src/environment.ts`). Když se liší, aplikace a server různých protokolů se nespojí (viz
-  [Desktop a mobil](#desktop-a-mobil-proti-serveru-z-forku)). Na canary
-  připojte aplikaci verze nové báze.
+- **Kompatibilita původních klientů T3.** Porovnejte `ORCHESTRATION_PROTOCOL_VERSION`
+  v `packages/contracts/src/environment.ts` pro server, Desktop a Mobile.
+  Neshoda brání spojení. Shoda sama nestačí k přístupu. Zapište
+  [výsledek pro každého klienta](#desktop-a-mobil-proti-serveru-z-forku)
+  zvlášť, včetně neověřených cest. Připojení těchto aplikací na canary
+  není součástí ověření webu.
 - **Kontrakt prohlížeče Environmentu (LazurioPlatform F50).** Hub, pohled
   a Launchpad Platformy čtou soubory držitelů a adresy pohledů, které overlay
   píše a čte. Ručně kopírované části kontraktu jsou pomocníci
@@ -2150,7 +2173,8 @@ všechny kontroly kroku 3 a navíc to, čeho se přestavba dotkla v každém
 - `/.well-known/oauth-protected-resource/mcp` přes vnější adresu vrací
   `resource` s `https://` a vnějším hostem: brána posílá `Host`
   a `X-Forwarded-Proto`, ze kterých upstream skládá `issuer` (řádek 2);
-- oficiální desktop aplikace verze nové báze proti serveru;
+- výsledky [kontroly protokolu](#desktop-a-mobil-proti-serveru-z-forku)
+  pro Desktop a Mobile z etapy 5 odděleně od zkoušky webového Chatu;
 - diktování na publikovaných archivech obou platforem (rozhodnutí A12
   v Lazurio/t3code#185): `gh workflow run lazurio-dictation-check.yml --repo
   Lazurio/t3code --ref main -f version=X.Y.Z-preview.YYYYMMDD.N`. Úloha ověří
@@ -2187,10 +2211,8 @@ přechod tlačítkem Update na něm ověříte v etapě 8.
    nasazené dřív, než Machines nebo Platforma na Environment s novou verzí
    příště sáhnou, a stable kvůli nim nečeká. Do issue zapište, která změna je
    které povahy.
-2. **Oznámení lidem**, když přestavba mění, co uvidí nebo musí udělat: nové
-   spárování prohlížeče tam, kde ho Environment neobstará sám (viz brána
-   Párování a rozsahy sezení), aktualizace a nové spárování desktop a mobilní
-   aplikace, cokoli z tabulky rozhodnutí.
+2. **Oznámení lidem.** Popište změny v tabulce rozhodnutí a ověřené kroky pro
+   uživatele webu a stávající Lazurio App. Nevyžadujte ruční párování T3.
 3. **Stable `X.Y.Z-lazurio.1`** ze stejného commitu jako canary preview, když
    prošla testovací procedura: spustí ho bot vlastníka vydání a schválí persona podle
    [Schválení](#schválení). Canary Environment pak vraťte z preview
@@ -2205,12 +2227,10 @@ přechod tlačítkem Update na něm ověříte v etapě 8.
    připravenosti (etapa 5, Kanál aktualizací). Pin T3 v Machines je minimum:
    na stable se Environmenty dostanou tlačítkem i bez něj; zvedněte ho, až má
    nový Environment rovnou začínat na nové bázi.
-5. **Desktop a mobil** až po Update ve webové T3 (viz
-   [Desktop a mobil](#desktop-a-mobil-proti-serveru-z-forku)); u v0.1.1
-   desktop 0.1.1 a mobilní aplikace 2.x, které se stejným protokolem připojí
-   k Environmentům na obou bázích. Mobilní aplikace 1.x se k Environmentu od
-   0.1.0 nepřipojí; verze 2.0 je v App Store a Google Play od 2026-10-15.
-   Řekněte to lidem v oznámení (bod 2).
+5. **Původní klienti T3.** V oznámení nenabízejte instalaci, aktualizaci
+   ani opakované párování neověřeného klienta. Případná
+   [zkouška kompatibility](#desktop-a-mobil-proti-serveru-z-forku)
+   vyžaduje samostatné povolení.
 6. **Plán dalších vln** předložte Organization Adminovi ke schválení; mimo
    Ring 0 se bez něj nic nenasazuje. Plán jmenuje Environmenty a jejich
    pořadí, okna, přepnutí tailnetu, změny Machines a Platformy (bod 1)
@@ -2301,7 +2321,9 @@ zmenšit nebo odebrat; k tomu případně nabídnout upstreamu (s odkazem).
 | CLI a server na jedné verzi                      |                         |                      |
 | Párování a rozsahy sezení                        |                         |                      |
 | Databáze                                         |                         |                      |
-| Desktop a mobil (orchestrační protokol)          |                         |                      |
+| T3 Desktop na macOS (protokol, stav ověření)     |                         |                      |
+| T3 Mobile na iOS (protokol, stav ověření)        |                         |                      |
+| T3 Mobile na Androidu (protokol, stav ověření)   |                         |                      |
 | Kontrakt prohlížeče Environmentu                 |                         |                      |
 | Slot shellu a vzhled design systému              |                         |                      |
 | Machines a Platforma                             |                         |                      |
@@ -2325,6 +2347,9 @@ který vede práci nad tímto runbookem.
 Rebuild Lazurio Chat (Alpha) only in the public Lazurio/t3code repository. Keep its name,
 publisher and release channel. Stop if the configured source or signer belongs to another
 distribution. This assignment grants no authority over Lazurio Chat (Beta).
+Verify the current stable upstream tag and commit. Record protocol compatibility separately
+for T3 Desktop on macOS and T3 Mobile on iOS and Android. Do not pair these clients as part
+of the managed web checks.
 Upstream T3 Code vydal stabilní vX.Y.Z a přestavba overlaye na něj se vede v issue <odkaz na
 issue přestavby>. Postup je v docs/operations/lazurio-fork-release.md, sekce „Nové stabilní
 vydání upstreamu“, a ve skillu .agents/skills/lazurio-upstream-rebuild. Přečti runbook celý
@@ -2564,6 +2589,9 @@ stavem tabulky rozhodnutí a bran.
 
 ## Spuštění vydání
 
+Nejdřív projděte [Schválení](#schválení) včetně kontroly vlastní práce a zápisu
+žádosti s přesnými vstupy. Ukázka níže sama o sobě nedává mandát k vydání.
+
 Vydání se spouští jen z `main` a jen z commitu, který je právě na jeho špičce:
 
 ```bash
@@ -2646,23 +2674,24 @@ rulesetu nepřidávejte jiného aktéra.
 
 ## Schválení
 
-Vydání spouští bot, který vydání vlastní (bot T3 Release v Prostředí
-Organization Admina), účtem Organization Admina `immakermatty`, a schvaluje ho
-persona `agentrozjedemeai` v environmentu `lazurio-t3code-release`, až její
-GitHub příjem ověří zalogované vstupy (rozhodnutí Organization Admina
-z 2026-11-03, které upřesňuje 0218, druhý dodatek z 2026-11-01). Oba účty jsou
-povinnými schvalovateli a environment má `prevent_self_review`: účet, který
-běh spustil, ho neschválí, takže běh spuštěný `immakermatty` schválí jen
-persona. Bot smí vydání spustit bez dalšího pokynu člověka, když prošla
+V běžném postupu vydání spouští bot T3 Release účtem `immakermatty`.
+Schvaluje ho pověřená persona po ověření zalogovaných vstupů. Před spuštěním
+ověřte, komu schválení přísluší. Aktuální ochrany GitHubu zobrazí
+`gh api repos/Lazurio/t3code/environments/lazurio-t3code-release --jq .protection_rules`.
+GitHub uvádí v `required_reviewers` účty `immakermatty`, `agentrozjedemeai`
+a `lazurio-pablo`. Zápis v seznamu sám o sobě nedává mandát ke schválení.
+`prevent_self_review` vylučuje spouštějící účet. Nezávisle na tom nesmí autor
+změny schválit vlastní práci, ani když použije jiný účet.
+
+Bot smí vydání spustit bez dalšího pokynu člověka, když prošla
 testovací procedura: zelená Fork CI na přesném commitu a u stable preview ze
 stejného commitu na Ring 0 (Testování před vydáním,
 [Náhled na canary](#7-náhled-na-canary)).
 
-1. **Vlastní práce persony.** Když mezi předchozím release tagem
-   a `source_sha` přibyl kterýkoli pull request, jehož autorem je
-   `agentrozjedemeai`, vydání nespouštěj: persona vlastní práci neschvaluje
-   (0169 bod 5) a `immakermatty` běh, který spustil, neschválí. Zastav se
-   a zeptej se Organization Admina; o takovém vydání rozhodne on.
+1. **Vlastní práce persony.** Zkontroluj autory všech pull requestů od
+   předchozího release tagu po `source_sha` včetně obou účtů persony.
+   Obsahuje-li vydání její práci nebo nelze-li ověřit nezávislé schválení,
+   vydání nespouštěj. Zastav se a předej rozhodnutí Organization Adminovi.
 2. **Žádost.** Do issue tohoto repozitáře, ke kterému vydání patří (issue
    přestavby nebo vydání), napiš účtem `immakermatty` komentář, který začíná
    `Release dispatch request:` a obsahuje přesně ten příkaz, který vzápětí
@@ -2723,14 +2752,19 @@ přiřadit), nechá ho čekat a napíše to do issue vydání, stejně jako pers
 
 ## Ověření publikovaného vydání
 
+Porovnejte tag, zdrojový commit, otisky archivů a digest image v `release-evidence.json`
+s vydávaným commitem a skutečnými artefakty. Ověřte i původ balíku ze zrcadla.
+Při neshodě nebo chybějícím důkazu nepokračujte na canary.
+
 ```bash
 VERSION=0.1.1-preview.20261021.1
 mkdir -p "/tmp/t3-$VERSION" && cd "/tmp/t3-$VERSION"
+SIGNER=Lazurio/t3code/.github/workflows/lazurio-release.yml
 gh release download "v$VERSION" --repo Lazurio/t3code
 sha256sum --check SHA256SUMS            # macOS: shasum -a 256 --check SHA256SUMS
-gh attestation verify "t3-$VERSION-linux-x64.tar.gz" --repo Lazurio/t3code
-gh attestation verify "t3-$VERSION-darwin-arm64.tar.gz" --repo Lazurio/t3code
-gh attestation verify "oci://ghcr.io/lazurio/t3code:$VERSION" --repo Lazurio/t3code
+gh attestation verify "t3-$VERSION-linux-x64.tar.gz" --repo Lazurio/t3code --signer-workflow "$SIGNER"
+gh attestation verify "t3-$VERSION-darwin-arm64.tar.gz" --repo Lazurio/t3code --signer-workflow "$SIGNER"
+gh attestation verify "oci://ghcr.io/lazurio/t3code:$VERSION" --repo Lazurio/t3code --signer-workflow "$SIGNER"
 gh release view "v$VERSION" --repo Lazurio/t3code --json tagName,isPrerelease
 gh api repos/Lazurio/t3code/releases/latest --jq .tag_name   # preview tu nikdy není
 tar -tzf "t3-$VERSION-linux-x64.tar.gz" | grep -Fx "t3-$VERSION-linux-x64/LICENSE"
@@ -2741,8 +2775,37 @@ Pak proveďte Update na canary Environmentu (viz
 
 ## Desktop a mobil proti serveru z forku
 
-Oficiální desktop a mobilní aplikace jsou neupravený upstream a o našem kanálu
-nevědí:
+Web Chatu otevřete v prohlížeči, na počítači také ve stávající Lazurio App.
+U obou cest zajišťuje [párování prohlížeče](#párování-prohlížeče) cílové
+Prostředí bez ručního párování T3.
+[Postup vzdáleného přístupu upstreamu](../user/remote-access.md) se na ně nevztahuje.
+
+Podpora neupraveného T3 Desktop na macOS ani T3 Mobile na iOS a Androidu
+není ověřená. Nenabízejte jejich instalaci, aktualizaci ani opakované párování
+jako řešení potíží. Samotná shoda protokolu, přístup do sítě ani párovací kód
+neprokazují oprávnění Lazurio Auth. Původní klient už při prvním načtení popisu
+cíle nemá doložený průchod bránou. Nepřebírejte relaci ani připojení Lazurio App.
+
+Před nabídkou konkrétního klienta doložte podle
+[0241](https://github.com/Lazurio/LazurioPlatform/blob/e0145ef8e836011c7a9253d922a75a4867b949ed/docs/decision-register.md#L1351-L1360)
+a [0252](https://github.com/Lazurio/LazurioPlatform/blob/e0145ef8e836011c7a9253d922a75a4867b949ed/docs/decision-register.md#L1710-L1741)
+samostatně povolenou zkoušku na skutečném zařízení a povoleném cíli.
+Zapište zvlášť výsledek pro macOS, iOS a Android včetně verzí a mezer v ověření.
+
+- Ověřte správný cíl, oprávnění účtu a zařízení, navázání i obnovu relace.
+  Při výpadku, probuzení nebo změně sítě nesmí klient zkusit neschválenou
+  cestu ani přenést práci na jiný stroj.
+- Od účinného odebrání práva běží společný limit 300 s pro uzavření otevřených
+  i odvozených spojení, zastavení závislé práce a zamezení dalšího čtení,
+  zápisu, obnovy a převzetí výsledků. Samotné odpojení sítě nestačí.
+- Ověřte ochranu místních kopií. Po opětovném přidělení práv nesmí klient
+  ani zkusit odeslat starou frontu nebo koncept. Server nesmí starou akci
+  přijmout, provést ani vydat její výsledek. Zvlášť ověřte novou práci.
+
+### Historie kompatibility upstreamu
+
+Následující příklady popisují starší verze klientů a serveru. Nedokládají
+dnešní podporu spravovaného Chatu.
 
 - **Desktop** porovnává s verzí serveru jen `X.Y.Z`. Desktop `0.1.1` proti
   serveru `0.1.1-lazurio.N` (nebo preview `0.1.1-preview.…`) nic nenabízí.
@@ -2762,21 +2825,22 @@ od v0.1.0 je 2), aplikace a server různých protokolů se
 nespojí vůbec. Server nového protokolu odmítne WebSocket aplikace se starším
 protokolem (HTTP 426) a aplikace nového protokolu se k serveru se starším
 nepřipojí a hlásí, že T3 Code na serveru potřebuje aktualizaci. Protokolem 2
-mluví desktop od 0.1.0 a mobilní aplikace od 2.0. Oficiální aplikace se na nové
-upstream vydání aktualizují dřív, než vyjde přestavba, a k Environmentům na
-staré bázi se do té doby nepřipojí. Proto přestavbu začínejte hned (etapa 1 v
-[Nové stabilní vydání upstreamu](#nové-stabilní-vydání-upstreamu)), lidem
-změnu oznamte předem a po Update ve webové T3 aktualizujte i aplikace a znovu
-je spárujte.
+mluví desktop od 0.1.0 a mobilní aplikace od 2.0.
 
-Ověřeno 2026-09-30 (DEV-6633): desktop 0.0.44 proti serveru
-`0.0.44-preview.…` nic nenabídl. Podrobnosti a stav v #26.
-
-Pořadí pro operátory proto je: nejdřív Update ve webové T3 v Environmentu
-(tlačítko nabízí jen vydání našeho kanálu), potom aktualizace desktopu.
-Nabídku z desktopu nebo mobilu na upstream verzi ignorujte.
+Při zkoušce 2026-09-30 desktop 0.0.44 proti serveru `0.0.44-preview.…`
+aktualizaci nenabídl. Podrobnosti jsou v #26.
 
 ## Rollback
+
+A failed launcher trial before commit restores the [SQLite snapshot](../internals/07_server-updates.md#commit-boundary-and-database-rollback)
+(database, WAL and SHM). Files outside SQLite, including attachments, are outside that
+boundary. A local `t3 update` does not run this trial. After commit, use a higher corrective
+release as described below.
+
+An old backup loses subsequent writes. [Selective thread recovery](../user/thread-migration.md#selective-offline-thread-recovery-lazurio-chat)
+requires a build with `t3 lazurio history` and matching supported schemas. Neither proves
+a return from Beta. Before switching, verify a return to Alpha in the same Lazurio App
+with new work, attachments and drafts intact and current permissions enforced.
 
 Tlačítkem se na nižší verzi vrátit nedá. Rollback je vždy nové, vyšší vydání:
 opravte chybu (nebo revertujte commit) na `main` a vydejte další

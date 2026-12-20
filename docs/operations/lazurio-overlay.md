@@ -555,9 +555,10 @@ Environmentu skončily na párovací stránce.
   `revoke`. `t3 lazurio capabilities` uvádí `"operatorPairing": true`, `"nativeLeaseBinding": true`
   a `"nativeLeaseExtend": true`; podle nich Launchpad pozná T3, které příkaz, vazbu na lease
   i omezené prodlužování má.
-- **Desktop a mobil.** Na Environmentu v tailnetu si člověk pro desktopovou
-  a mobilní aplikaci vytvoří párovací odkaz v Settings → Connections,
-  s rozsahy nejvýš těmi, které má jeho sezení.
+- **Původní klienti T3.** Odkaz ze Settings → Connections může mít nejvýš
+  rozsahy daného sezení. Sám o sobě nezajišťuje vstup přes bránu ani
+  [podporu Desktopu a Mobile](./lazurio-fork-release.md#desktop-a-mobil-proti-serveru-z-forku).
+  Web a stávající Lazurio App ruční párování T3 nevyžadují.
 - **Šev.** Upstream `apps/web/src/environments/primary/auth.ts` nese jedno volání
   v `bootstrapServerAuth`: `fetchEnvironmentPairingCredential`
   jako třetí zdroj údaje za odkazem a desktopovou aplikací. Kód je
@@ -742,6 +743,10 @@ sad upstream katalogů přímo v `.github/workflows/lazurio-fork-ci.yml`,
 `apps/web/src/i18n/locales.test.ts` a `scripts/lazurio-release-contract.test.mjs`.
 
 ## Selektivní offline obnova historie vlákna (`t3 lazurio history`)
+
+Před obnovou zkontrolujte dostupnost příkazu v daném sestavení a
+[hranice návratu](./lazurio-fork-release.md#rollback). Obnova jednoho vlákna
+neřeší přechod mezi distribucemi.
 
 **Lazurio/t3code#383.** Overlay přidává čistě v adresáři `apps/server/src/lazurio/`
 (`historyArchive.ts`, `historyRecovery.ts`, `cli.ts`, `historyRecovery.test.ts`)

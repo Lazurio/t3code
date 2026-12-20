@@ -5,6 +5,8 @@ slug: index
 
 # T3 Code User Guide
 
+> This guide covers upstream T3 Code. For **Lazurio Chat (Alpha)**, open Chat in your Environment or the existing Lazurio App. See [Alpha installation and updates](../operations/lazurio-fork-release.md#kanál-aktualizací) for the managed service.
+
 Welcome to T3 Code. This guide explains how T3 Code works, what you need before starting, what to expect, and where to find documentation for every feature.
 
 ## How T3 Code works

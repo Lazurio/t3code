@@ -1,5 +1,7 @@
 # Running T3 Code in the background
 
+> These commands manage an upstream T3 Code service. For a managed **Lazurio Chat (Alpha)** server, follow the [Alpha release and update procedure](../operations/lazurio-fork-release.md#kanál-aktualizací). Keep the service on its verified publisher and channel.
+
 Run T3 Code as a background user service on Linux, macOS, or Windows so your host stays reachable without keeping a terminal open.
 
 ## Manage the service

@@ -1,5 +1,7 @@
 # T3 Code docs
 
+> This index covers upstream T3 Code unless a section explicitly names Lazurio. For managed **Lazurio Chat (Alpha)**, use the [Alpha installation and release guide](operations/lazurio-fork-release.md#kanál-aktualizací). Alpha publishes stable and preview releases. Verify the source and signer before selecting a version within Alpha.
+
 ## Using T3 Code
 
 New to T3 Code? Start with the **[User Guide & Index](./user/README.md)** for how T3 Code works, prerequisites, expectations, and the complete directory of feature guides.
