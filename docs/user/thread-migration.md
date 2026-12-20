@@ -1,5 +1,7 @@
 # Threads from older T3 Code versions
 
+> V1 and V2 here refer to upstream database formats. For **Lazurio Chat (Alpha)**, see [recovery limits](../operations/lazurio-fork-release.md#rollback). Neither a backup nor selective recovery of one thread verifies a return from another distribution.
+
 On your first V2 launch, T3 Code automatically copies your V1 database (`state.sqlite`) to `statev2.sqlite` in the same data directory and migrates it. V1 and V2 stay independent afterward (changes in one do not sync to the other), while settings, attachments, and workspace files remain shared.
 
 ## What migrates

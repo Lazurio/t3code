@@ -3,7 +3,11 @@ name: lazurio-upstream-rebuild
 description: Přestaví Lazurio T3 Code na nové stabilní vydání upstream T3 Code end to end podle runbooku forku (inventura, rozhodnutí, candidate, CI, review, zachycení starého main, výměna main, preview, Ring 0 s ověřením v prohlížeči, stable a plán dalších vln). Použij, když upstream vydá stable vX.Y.Z, když se otevře issue „Přestavba na upstream T3 Code“ nebo když Operátor řekne „použij skill“ k nové verzi. Nepoužívej na běžnou opravu overlaye na stejné bázi.
 ---
 
-# Přestavba Lazurio T3 Code na nový upstream
+# Přestavba Lazurio Chat (Alpha) na nový upstream
+
+Postup platí jen pro `Lazurio/t3code`. Před přestavbou ověř aktuální stabilní
+tag upstreamu a SHA jeho commitu. Na plánovanou Betu nepřenášej tagy,
+celý overlay ani oprávnění Alphy k přepisu historie.
 
 Tento skill vede práci. **Kroky, příkazy a overlay drží jen runbook**
 [`docs/operations/lazurio-fork-release.md`](../../../docs/operations/lazurio-fork-release.md)
@@ -19,8 +23,9 @@ Na začátku si od Operátora ujasni rozsah (bez něj platí jen etapy 2–5, vi
 
 - etapy, které smíš udělat sám (typicky 2–9 bez vln mimo Ring 0);
 - že vydání spouštíš jeho účtem podle runbooku (oddíl Schválení), vždy jen na přesném SHA
-  a verzi, které jsi sám ověřil, a schvaluje ho persona; jeho účtem schvaluješ jen při
-  přechodu, a jen běh, který spustil jiný účet;
+  a verzi, které jsi sám ověřil. Před spuštěním ověř pověření schvalovatele
+  i [ochrany vydání](../../../docs/operations/lazurio-fork-release.md#schválení).
+  Účtem Operátora schvaluješ jen při přechodu, u cizí práce a běhu jiného účtu;
 - co chce u řádků overlaye určitě zachovat a co posoudíš sám;
 - komu patří Ring 0 a kdo tam ještě pracuje (domluv se s těmi vlákny dřív, než něco nasadíš).
 
@@ -72,6 +77,9 @@ issue s citací a zdrojem.
    (runbook, etapa 4); žádost o review ten rozsah uvádí. Skutečné vady oprav hned;
    drobnosti a rozšiřování scope odmítni věcnou námitkou v PR (root `AGENTS.md`, rozhodnutí 0163).
 9. **Brány kompatibility** (etapa 5): každou zapiš do issue i s tím, jak je ověřená.
+   U [původních klientů T3](../../../docs/operations/lazurio-fork-release.md#desktop-a-mobil-proti-serveru-z-forku)
+   rozliš kontrolu protokolu od samostatně povolené zkoušky přístupu.
+   Ověření webu nevyžaduje párování Desktopu ani Mobile.
 10. **Výměna `main`** (etapa 6) přesně podle runbooku: přesné SHA, `--force-with-lease`, nikdy
     automatický retry; po výměně vypni nové upstream workflow. Ověř, že Fork CI na `main`
     opravdu začalo, a druhý den, že plánovaný běh `Lazurio upstream watch` po výměně doběhl.

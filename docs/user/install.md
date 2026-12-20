@@ -1,5 +1,7 @@
 # Install T3 Code
 
+> These installers are for upstream T3 Code. To use **Lazurio Chat (Alpha)**, open your Environment's web chat in a browser or the existing Lazurio App. Operators should [verify Alpha's source and signer](../operations/lazurio-fork-release.md#kanál-aktualizací) before choosing a stable or preview version.
+
 T3 Code runs coding agents on your computer (or server) and lets you control them from the desktop app, web app, or mobile app. Install T3 Code on the machine where your agents will run first.
 
 ## Requirements

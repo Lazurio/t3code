@@ -1,5 +1,7 @@
 # Updating T3 Code
 
+> Unless a section names Lazurio, these instructions cover upstream T3 Code. [Lazurio Chat (Alpha) updates](../operations/lazurio-fork-release.md#kanál-aktualizací) stay within Alpha. The web client offers stable releases. Preview requires an explicit choice. Upstream Nightly and the T3 Code (Beta) desktop transition do not apply to managed Chat.
+
 T3 Code clients and servers can run on different machines and must share a compatible orchestration protocol. When a server or provider is behind, the sidebar update button and **Settings → Environments** handle updates.
 
 A server running as a [background service](./background-service.md) also checks

@@ -1,5 +1,7 @@
 # Release Runbook
 
+> This procedure covers upstream T3 Code. For **Lazurio Chat (Alpha)**, use the [Alpha release runbook](lazurio-fork-release.md#kanál-aktualizací). Verify the publisher and signing workflow before selecting a stable or preview version. An update stays within the selected distribution.
+
 Unified release workflow: `.github/workflows/release.yml`. Beta is a product label, not a release channel—channels remain `stable` and `nightly` (plus `preview` for maintainer test builds).
 
 ## Channels and triggers

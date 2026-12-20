@@ -8,20 +8,21 @@
   An unofficial fork based on the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> source code for Lazurio Environments.
 </p>
 
-> **Unofficial fork notice:** Lazurio Chat (web client) and Lazurio App (desktop client packaged in
-> [`Lazurio/lazurio-app-v2`](https://github.com/Lazurio/lazurio-app-v2), planned mobile client in
-> this repository's `apps/mobile-nitro`) are **unofficial**
-> distributions built on the MIT-licensed T3 Code source code. They are **not** affiliated with,
-> endorsed by, or maintained by T3 Tools, Inc. See [`.github/README.md`](./.github/README.md) for
-> the full distribution overview and [Reporting issues](./.github/README.md#reporting-issues).
+> **Unofficial fork notice:** Lazurio Chat is built on the MIT-licensed T3 Code source code.
+> It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
+> See [Reporting issues](./.github/README.md#reporting-issues).
+
+`Lazurio/t3code` remains the maintained web client and server for Lazurio Environments
+(**Lazurio Chat (Alpha)**). It will keep its name. **Lazurio Chat (Beta)** is planned as a separate
+distribution with its own releases. An Alpha update is never a request to migrate to Beta.
 
 ## Documentation
 
 - [Lazurio Chat distribution overview](./.github/README.md)
 - [Lazurio overlay specification](./docs/operations/lazurio-overlay.md)
-- [Lazurio release runbook](./docs/operations/lazurio-fork-release.md)
+- [Alpha installation, updates and releases](./docs/operations/lazurio-fork-release.md)
 - [Let an agent on the host work with your threads through the `t3` command](./docs/user/agent-cli.md)
-- [Upstream technical documentation index](./docs/README.md)
+- [Upstream T3 Code documentation (including upstream installation and release instructions)](./docs/README.md)
 
 ## License and attribution
 
