@@ -119,7 +119,6 @@ import * as McpSignInNotices from "./mcp/McpSignInNotices.ts";
 import * as McpGatewayHttp from "./mcp/McpGatewayHttp.ts";
 import * as PreviewAutomationBroker from "./mcp/PreviewAutomationBroker.ts";
 import { withAgentCliRequestNamespace } from "./lazurio/agentCliRequests.ts";
-import * as LazurioDirectAiPolicy from "./lazurio/directAiPolicy.ts";
 import * as LazurioManagedFolder from "./lazurio/managedFolderGuards.ts";
 import * as LazurioOverlay from "./lazurio/overlay.ts";
 import * as LazurioPeerLinkPolicy from "./lazurio/peerLinkPolicy.ts";
@@ -838,9 +837,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   ),
   // One gate for the server, below hydration so the Claude adapter sees it: layers memoize by
   // reference, so the runtime layer shares it.
-  Layer.provideMerge(
-    Layer.merge(ProviderInstallationGate.layer, LazurioDirectAiPolicy.layerDirectAiGate),
-  ),
+  Layer.provideMerge(ProviderInstallationGate.layer),
   // Provider hydration builds the Claude runner, which reports agents to the same scanner the
   // terminal and preview layers share.
   Layer.provideMerge(layerPortScanner),
