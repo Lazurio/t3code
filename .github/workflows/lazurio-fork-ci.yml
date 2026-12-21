@@ -277,20 +277,16 @@ jobs:
             apps/web/src/hooks/useHandleNewThread.ts
             apps/web/src/routes/welcome.tsx
             packages/contracts/src/server.ts
-            # Sign-in through Lazurio (root decisions 0181, 0201, 0209, 0229; Lazurio/t3code#46):
-            # on a Lazurio Environment Codex and Claude sign in through their CLIs from the
-            # Launchpad's Getting started page, at most one account per AI provider may be active
-            # at a time (one Codex, one Claude, and one Antigravity may be signed in simultaneously;
-            # changing the account for the same provider requires manual sign-out, and built-in
-            # providers keep a single slot), and Codex threads whose custom model provider was
-            # removed recover via thread/fork onto the active default provider. The server refuses
-            # T3's own Codex sign-in and concurrent same-provider AI sign-ins (runtimeLayer.ts,
-            # server.ts, ws.ts, above) and upstream's ChatGPT handoff (ws.ts, above;
-            # Lazurio/t3code#145), and `t3 lazurio providers` turns providers on and reads them
-            # again. Its code lives in apps/*/src/lazurio/; these are the web's hooks.
+            # Sign-in through Lazurio (root decision 0201, Lazurio/t3code#46): on a Lazurio
+            # Environment Codex and Claude sign in through their CLIs from the Launchpad's
+            # Getting started page. The web offers that page where it offered T3's own
+            # "Continue with ChatGPT"; the server refuses T3's own Codex sign-in (runtimeLayer.ts,
+            # above) and upstream's ChatGPT handoff (ws.ts, above; Lazurio/t3code#145), which the
+            # web no longer starts through a Lazurio primary, and `t3 lazurio providers` turns
+            # providers on and reads them again. Its code lives in apps/*/src/lazurio/; these are
+            # the web's hooks.
             apps/web/src/components/settings/AddProviderInstanceDialog.tsx
             apps/web/src/components/settings/CodexSetupSection.tsx
-            apps/web/src/components/settings/ProviderAuthenticationSection.tsx
             # The Environment pairs its own browser (the Admin's decision of 2026-10-17): without
             # a link's or the desktop app's credential the web's auth gate asks its own origin for
             # one, which the Launchpad mints with `t3 lazurio pairing` behind the gateway. Its code

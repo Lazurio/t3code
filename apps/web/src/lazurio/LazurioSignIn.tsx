@@ -1,11 +1,10 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Lazurio overlay maintains its own Czech/English copy */
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, ProviderInstanceId, ServerProvider } from "@t3tools/contracts";
-import { ExternalLinkIcon, InfoIcon } from "lucide-react";
+import { ExternalLinkIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { SettingsRow } from "../components/settings/settingsLayout";
-import { Alert, AlertDescription } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import {
   Dialog,
@@ -17,11 +16,7 @@ import {
 } from "../components/ui/dialog";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
-import {
-  type LazurioSingleAccountStatus,
-  lazurioSignInOf,
-  t3AccountToDisconnect,
-} from "./providerSignIn";
+import { lazurioSignInOf, t3AccountToDisconnect } from "./providerSignIn";
 import { usePrefersCzech } from "./language";
 
 /** The Environment's sign-in page when it is a Lazurio Environment (providerSignIn.ts). */
@@ -47,14 +42,6 @@ const signInWords = (czech: boolean) =>
         disconnect: "Odpojit",
         disconnecting: "Odpojuji…",
         disconnectFailed: "Účet ChatGPT se nepodařilo odpojit",
-        singleAccountActive: (names: string) =>
-          `U jednoho poskytovatele AI může být v tomto Prostředí současně přihlášený jen jeden účet. Nejdřív se odhlaste z ${names} a pak se přihlaste k jinému účtu.`,
-        singleAccountUnknown: (names: string) =>
-          `Stav přihlášení u ${names} se teď nepodařilo ověřit. Před dalším přihlášením k tomuto poskytovateli obnovte stav poskytovatelů.`,
-        singleAccountOverlap: (names: string) =>
-          `U tohoto poskytovatele je teď v tomto Prostředí přihlášeno více účtů (${names}). Ručně odhlaste nadbytečné účty, aby zůstal aktivní jen jeden.`,
-        singleSlotDriver: (driver: string) =>
-          `${driver} už má v tomto Prostředí svou jedinou instanci. Další účet u téhož poskytovatele přidat nejde.`,
       }
     : {
         title: "Sign in through Lazurio",
@@ -67,14 +54,6 @@ const signInWords = (czech: boolean) =>
         disconnect: "Disconnect",
         disconnecting: "Disconnecting…",
         disconnectFailed: "Could not disconnect the ChatGPT account",
-        singleAccountActive: (names: string) =>
-          `Only one account per AI provider can be signed in on this Environment at a time. Sign out of ${names} first, then sign in to another account.`,
-        singleAccountUnknown: (names: string) =>
-          `Could not verify the sign-in status of ${names}. Refresh providers before signing in to this provider again.`,
-        singleAccountOverlap: (names: string) =>
-          `Multiple accounts are currently signed in for this provider on this Environment (${names}). Sign out of the extra accounts manually so only one stays active.`,
-        singleSlotDriver: (driver: string) =>
-          `${driver} already uses its single built-in slot on this Environment. A second account for the same provider cannot be added.`,
       };
 type SignInWords = ReturnType<typeof signInWords>;
 
@@ -194,58 +173,6 @@ export function LazurioSignInChoice({
   return signIn.toolsUrl ? (
     <OpenGettingStarted toolsUrl={signIn.toolsUrl} label={words.open} />
   ) : null;
-}
-
-/**
- * In place of upstream's multi-account note and inside provider authentication on Lazurio
- * Environments: explains single-account limits, unverified status, overlap cleanup, or single-slot
- * drivers without any auto-logout or external hub FAQ link.
- */
-export function LazurioSingleAccountNotice({
-  environmentId,
-  status,
-  signedIn = false,
-  singleSlotDriver,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly status: LazurioSingleAccountStatus | null;
-  readonly signedIn?: boolean;
-  readonly singleSlotDriver?: string | undefined;
-}) {
-  const signIn = useLazurioSignIn(environmentId);
-  const words = signInWords(usePrefersCzech());
-  if (!signIn) return null;
-
-  let text: string | null = null;
-  let showGettingStarted = false;
-  if (signedIn && status?.hasOverlap) {
-    text = words.singleAccountOverlap(status.blockedByActive.join(", "));
-    showGettingStarted = status.activeCliAccount && Boolean(signIn.toolsUrl);
-  } else if (singleSlotDriver) {
-    text = words.singleSlotDriver(singleSlotDriver);
-  } else if (!signedIn && status && status.blockedByActive.length > 0) {
-    text = words.singleAccountActive(status.blockedByActive.join(", "));
-    showGettingStarted = status.activeCliAccount && Boolean(signIn.toolsUrl);
-  } else if (!signedIn && status && status.blockedByUnknown.length > 0) {
-    text = words.singleAccountUnknown(status.blockedByUnknown.join(", "));
-  }
-
-  if (!text) return null;
-  return (
-    <Alert variant="info" role="note">
-      <InfoIcon aria-hidden />
-      <AlertDescription>
-        <div className="min-w-0 space-y-2">
-          <p className="min-w-0 [overflow-wrap:anywhere]">{text}</p>
-          {showGettingStarted && signIn.toolsUrl ? (
-            <div>
-              <OpenGettingStarted toolsUrl={signIn.toolsUrl} label={words.open} />
-            </div>
-          ) : null}
-        </div>
-      </AlertDescription>
-    </Alert>
-  );
 }
 
 /** In place of the dialog that adds another ChatGPT account to T3. */

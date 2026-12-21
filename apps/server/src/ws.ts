@@ -258,7 +258,6 @@ import * as ThreadWorkspaceService from "./project/ThreadWorkspaceService.ts";
 import * as LazurioActingSenders from "./lazurio/actingSenders.ts";
 import * as LazurioMessageClients from "./lazurio/messageClients.ts";
 import { managedFolderClientConfig } from "./lazurio/managedFolder.ts";
-import * as LazurioDirectAiPolicy from "./lazurio/directAiPolicy.ts";
 import * as LazurioProviderSignIn from "./lazurio/providerSignIn.ts";
 import { mutateProjectWithClone } from "./project/ProjectMutation.ts";
 import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
@@ -1692,9 +1691,6 @@ export const layerWsRpc = (
       const storageCleanup = yield* StorageCleanup.StorageCleanup;
       const databaseStorage = yield* DatabaseStorage.DatabaseStorage;
       const serverSettings = yield* ServerSettings.ServerSettingsService;
-      const directAiGate =
-        (yield* LazurioDirectAiPolicy.LazurioDirectAiGate) ??
-        LazurioDirectAiPolicy.makeDirectAiGate();
       const hostEnvironment = yield* HostProcess.Environment;
       const secretResolver = yield* SecretResolver.SecretResolver;
       const peerLinks = yield* PeerLinks.PeerLinks;
@@ -3105,20 +3101,9 @@ export const layerWsRpc = (
                 )
               : undefined;
             const nextPatch = { ...patch, ...(deviceHosts ? { deviceHosts } : {}) };
-            const settings = yield* LazurioDirectAiPolicy.withProviderInstanceSettingsWriteGuard(
-              {
-                config,
-                serverSettings,
-                providerInstances,
-                providerRegistry,
-                patch: nextPatch,
-                mutation: providerInstanceMutation,
-                gate: directAiGate,
-              },
-              providerInstanceMutation === undefined
-                ? serverSettings.updateSettings(nextPatch)
-                : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch),
-            );
+            const settings = yield* providerInstanceMutation === undefined
+              ? serverSettings.updateSettings(nextPatch)
+              : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch);
             return ServerSettings.redactServerSettingsForClient(settings, settingsClient);
           }),
         [WS_METHODS.serverDiscoverSourceControl]: (_input) => sourceControlDiscovery.discover,
