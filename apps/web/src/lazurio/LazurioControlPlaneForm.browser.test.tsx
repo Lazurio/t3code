@@ -95,6 +95,12 @@ function interceptProjectionReads(
   };
 }
 
+// The form uses the snapshots below. Advancing its clock by 30 days would also replay
+// the client's discovery loop against the browser test server.
+vi.mock(import("../localEnvironment"), () => ({
+  isLocalEnvironmentDisabled: () => true,
+}));
+
 // Sending and live projection checks reach no real server here; tests can inspect or fail both.
 vi.mock("~/state/use-orchestration-command", () => ({
   useOrchestrationCommand: () => async (payload: DispatchedTurn) => {
