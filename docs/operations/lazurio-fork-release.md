@@ -2665,6 +2665,30 @@ Code Release → Configure → Repository access: „Only select repositories“
 jediný repozitář `t3code`. App na další repozitáře nepřidávejte a do bypassu
 rulesetu nepřidávejte jiného aktéra.
 
+## Zastoupení při schvalování vydání
+
+Tento postup čeká na samostatné povolení a ověření. Do té doby platí
+dosavadní mandáty. Zastoupení nemění oprávnění ke spuštění vydání.
+
+Před aktivací ověřte v izolovaném testu, že dva pověření zakladatelé mohou
+jeden druhému schválit vydání v obou směrech a že každý vlastní pokus selže.
+V prostředí `lazurio-t3code-release` poté ověřte všechna dosavadní
+schválená konta a přímé účty všech tří zakladatelů podle ID, pouze větev
+`main`, `prevent_self_review: true` a `can_admins_bypass: false`.
+Bez doložené nezávislé technické kontroly stejného commitu vydání zastavte.
+GitHubu stačí jeden schvalovatel, takže samotný zelený běh obě rozhodnutí
+nedokládá.
+
+U každého pokusu ověřte v důvěryhodném záznamu repozitář, verzi, zdrojový
+SHA, ID běhu a číslo pokusu. Zjistěte, kdo vydání zadal, spustil a případně
+opakoval (`actor` a `triggering_actor`), včetně lidí za účty agentů.
+Rozhodnout může jeden nezávislý zakladatel. Nikdo nesmí schválit vlastní
+práci ani vydání, které zadal, spustil nebo opakoval, ani jiným účtem.
+Agent může schválení provést pouze na výslovný doložený pokyn tohoto
+zakladatele ke konkrétnímu vydání. Při nejasné identitě, změně revize nebo
+novém pokusu bez nového ověření neschvalujte. Zachovejte všechny další
+kontroly vydání.
+
 ## Schválení
 
 V běžném postupu vydání spouští bot T3 Release účtem `immakermatty`.
