@@ -97,15 +97,46 @@ function windowLines(window: LazurioPageContext["window"]): string[] {
   return [];
 }
 
+const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** The T3 Code address of an Environment, `https://t3code.<id>.lazurio.io`; null for a bad id. */
+function chatAddressOf(environment: string): string | null {
+  const labels = environment.split(".");
+  if (labels.length < 1 || labels.length > 2 || !labels.every((label) => DNS_LABEL.test(label)))
+    return null;
+  return `https://t3code.${environment}.lazurio.io`;
+}
+
 /**
- * Until Buddy works with a Module's or an Application's tools, the block says so, so that he tells
- * the person instead of guessing. He never drives the person's tab or page (product owner, r130).
+ * Where Buddy works with a Module's development version: here in his Osobní Prostředí, in a Work
+ * Environment only in its thread over the link, never in a Team Environment (he offers its Chat).
+ * Missing anything, he does nothing and says what. Never his person's tab, another version or identity.
  */
-function windowNote(window: LazurioPageContext["window"]): string[] {
-  if (window?.kind !== "staging" && window?.kind !== "production") return [];
-  const what = window.kind === "staging" ? "tohoto modulu" : "této Aplikace";
+function windowNote(context: LazurioPageContext): string[] {
+  const window = context.window;
+  const never = "Jinou verzi ani identitu nepoužívej a kartu ani stránku člověka neovládáš.";
+  if (window?.kind === "production")
+    return [
+      `- Lazurio: nástroje této Aplikace odsud zatím nepoužiješ. Když o ně člověk požádá, řekni mu to. ${never}`,
+    ];
+  if (window?.kind !== "staging") return [];
+  const environment = neutral(window.environment, 128);
+  const address = chatAddressOf(window.environment);
+  const chat = address === null ? "" : ` Nabídni mu Chat toho Prostředí: ${address}/`;
+  if (context.environment.kind === "personal")
+    return [
+      `- Lazurio: modul běží v tvém Osobním Prostředí. S modulem pracuj tady, nástroji jeho vývojové verze (MCP modulu). Nejdřív zavolej \`get_app_context\` modulu a pokračuj, jen když odpoví \`environment\`; jinak nic neměň a řekni člověku, co odpověděl. ${never}`,
+    ];
+  if (context.environment.kind === "team")
+    return [
+      `- Lazurio: modul běží v Týmovém Prostředí ${environment}, kam z Osobního Prostředí nevede žádné propojení. S modulem odsud nepracuj a řekni to člověku.${chat} ${never}`,
+    ];
   return [
-    `- Lazurio: nástroje ${what} odsud zatím nepoužiješ. Když o ně člověk požádá, řekni mu to. Jeho kartu ani stránku neovládáš.`,
+    `- Lazurio: modul běží v Prostředí ${environment}. S modulem pracuj jen tam, ve vlákně toho Prostředí, nástroji jeho vývojové verze (MCP modulu).${
+      address === null
+        ? ""
+        : ` V \`t3_environment_links\` najdi propojení, jehož \`urls\` obsahují ${address}, a když tam je, založ nebo použij vlákno s jeho \`environmentId\`. To vlákno nejdřív zavolá \`get_app_context\` modulu a pokračuje, jen když odpoví \`environment\`; jinak nic nemění a vrátí ti, co odpověděl.`
+    } Když propojení chybí, nedělej nic a řekni člověku, že Prostředí ${environment} zatím není s jeho Osobním Prostředím propojené.${chat} ${never}`,
   ];
 }
 
@@ -123,7 +154,7 @@ export function lazurioPageContextBlock(context: LazurioPageContext): string {
     ...(context.app === null ? [] : [`- Aplikace: ${APP_NAMES[context.app]}`]),
     ...windowLines(context.window),
     `- Stránka: ${pagePath(context.page.path)}`,
-    ...windowNote(context.window),
+    ...windowNote(context),
   ].join("\n");
 }
 

@@ -303,6 +303,8 @@ const make = Effect.gen(function* () {
           access: link.access,
           expiresAt: DateTime.formatIso(link.expiresAt),
           lastError: link.lastError,
+          // Lazurio overlay: Buddy finds a Lazurio Environment's link by its address.
+          urls: link.urls,
         })),
         notListed: NOT_LISTED,
       };
