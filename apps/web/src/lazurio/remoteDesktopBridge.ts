@@ -1,5 +1,6 @@
 // Adapts Lazurio App's narrow window.lazurioDesktopHost onto window.desktopBridge before ./main
 // evaluates isElectron, locking Local environment OFF and leaving preview/local-backend absent.
+import type { HostOpenAnswer } from "./desktopHostOpenRequests";
 import type {
   ClientSettings,
   ContextMenuItem,
@@ -82,9 +83,11 @@ export interface LazurioRemoteDesktopHost {
     callbacks: LazurioHostSocketCallbacks,
   ) => LazurioHostSocketHandle;
   // Active Environment hooks, each optional on its own: the app frames the window by the Environment
-  // of the thread open here and asks this Chat to open one of its hosted Environments.
+  // of the thread open here, and sends numbered orders to open one of its hosted Environments,
+  // which this Chat answers (Lazurio/lazurio-app-v2, docs/architecture/v2-boundary.md §4).
   readonly reportActiveEnvironment?: (environmentId: string | null) => void;
-  readonly onOpenEnvironmentRequest?: (listener: (environmentId: string) => void) => () => void;
+  readonly onOpenEnvironmentRequest?: (listener: (order: unknown) => void) => () => void;
+  readonly answerOpenEnvironmentRequest?: (answer: HostOpenAnswer) => void;
 }
 
 export type LazurioHostedTransportHost = LazurioRemoteDesktopHost &
@@ -183,7 +186,9 @@ function hasValidActiveEnvironmentShape(candidate: Partial<LazurioRemoteDesktopH
     (candidate.reportActiveEnvironment === undefined ||
       typeof candidate.reportActiveEnvironment === "function") &&
     (candidate.onOpenEnvironmentRequest === undefined ||
-      typeof candidate.onOpenEnvironmentRequest === "function")
+      typeof candidate.onOpenEnvironmentRequest === "function") &&
+    (candidate.answerOpenEnvironmentRequest === undefined ||
+      typeof candidate.answerOpenEnvironmentRequest === "function")
   );
 }
 
