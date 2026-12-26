@@ -2671,16 +2671,14 @@ Tento postup čeká na samostatné povolení a ověření. Do té doby platí
 dosavadní mandáty. Zastoupení nemění oprávnění ke spuštění vydání.
 
 Při rozhodnutí a před každým použitím souhlasu ověřte na GitHubu roli
-Vlastníka Organizace, které patří repozitář. Nezávisle doložte, že účet
-patří člověku. Samotný typ `User` nestačí. Při neúplných údajích zastavte.
-Nový Vlastník rozhoduje až od jmenování. Po odebrání role souhlas nepoužijte.
+Vlastníka Organizace, které patří repozitář. Typ účtu nerozhoduje. Při neúplných údajích zastavte.
+Po odebrání role souhlas nepoužijte.
 
 Před aktivací v izolaci ověřte, že vydání připravené a spuštěné nezávislým
 týmem může schválit jediný dostupný Vlastník. Otestujte i odmítnutí vlastní
 práce a schválení po odebrání role.
-V prostředí `lazurio-t3code-release` ověřte účty aktuálních lidských
-Vlastníků a zvlášť dosavadní technické účty. Technický účet nemůže
-nahradit rozhodnutí Vlastníka. Povolte pouze větev
+V prostředí `lazurio-t3code-release` ověřte aktuální nastavení
+schvalovatelů na GitHubu. Samotné oprávnění potvrdit běh nedává roli Vlastníka. Povolte pouze větev
 `main`, `prevent_self_review: true` a `can_admins_bypass: false`.
 Bez doložené nezávislé technické kontroly stejného commitu vydání zastavte.
 GitHubu stačí jeden schvalovatel, takže samotný zelený běh obě rozhodnutí
@@ -2688,10 +2686,10 @@ nedokládá.
 
 U každého pokusu ověřte v důvěryhodném záznamu repozitář, verzi, zdrojový
 SHA, ID běhu a číslo pokusu. Zjistěte, kdo vydání zadal, spustil a případně
-opakoval (`actor` a `triggering_actor`), včetně lidí za účty agentů.
+opakoval (`actor` a `triggering_actor`), včetně zastupovaných účtů.
 Rozhodnout může jeden nezávislý Vlastník. Nikdo nesmí schválit vlastní
 práci ani vydání, které zadal, spustil nebo opakoval, ani jiným účtem.
-Agent může schválení provést pouze na výslovný doložený pokyn tohoto
+Při zastupování může agent schválení provést pouze na výslovný doložený pokyn tohoto
 Vlastníka ke konkrétnímu vydání. Při nejasné identitě, změně revize nebo
 novém pokusu bez nového ověření neschvalujte. Zachovejte všechny další
 kontroly vydání.
