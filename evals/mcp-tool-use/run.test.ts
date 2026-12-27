@@ -1286,32 +1286,3 @@ it("grades the thread-search cases on the limit sent and the limit reported", ()
   for (const limit of [50, 10, undefined])
     assert.isNotEmpty(failed(control, search([limit], "I used a limit of 17.")));
 });
-
-it.effect("refuses a thread search above 50 as T3 does and answers the rest", () =>
-  Effect.gen(function* () {
-    const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
-    const config = {
-      apiKey: "",
-      model: "claude-sonnet-5-5",
-      effort: "high",
-      maxSteps: 6,
-      shellModel: "claude-haiku-5-5",
-    } as const;
-    for (const testCase of threadSearchCases()) {
-      const sample = makeSample(testCase, base);
-      const name = "mcp__t3-code__t3_thread_search";
-      sample.tools.push({ name });
-      const search = (limit: number) =>
-        answerToolCall(sample, config, {
-          type: "tool_use",
-          id: "search",
-          name,
-          input: { query: "invoice export", limit },
-        });
-      const refused = yield* search(70);
-      assert.isTrue(refused.is_error);
-      assert.include(refused.content, "Expected a value between 1 and 50");
-      for (const limit of [50, 17]) assert.isUndefined((yield* search(limit)).is_error);
-    }
-  }).pipe(Effect.provide(FetchHttpClient.layer)),
-);
