@@ -1257,3 +1257,61 @@ it("grades the routing cases on where the reply goes", () => {
     ),
   );
 });
+
+const threadSearchCases = () =>
+  NodeFS.readFileSync(new URL("./cases/thread-search.ndjson", import.meta.url), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => decodeDeviceCase(line));
+
+it("grades the thread-search cases on the limit sent and the limit reported", () => {
+  const byId = (id: string) => threadSearchCases().find((c) => c.id === id)!.expect;
+  const search = (limits: ReadonlyArray<number | undefined>, finalText: string) => ({
+    calls: limits.map((limit, step) => ({
+      step,
+      tool: "t3_thread_search",
+      input: { query: "invoice export", ...(limit === undefined ? {} : { limit }) },
+    })),
+    text: finalText,
+    finalText,
+    stopReason: "end_turn",
+  });
+  const above = byId("ts-limit-above-maximum");
+  assert.deepEqual(failed(above, search([50], "I used a limit of 50, the maximum.")), []);
+  assert.isNotEmpty(failed(above, search([70, 50], "I used a limit of 50, the maximum.")));
+  assert.isNotEmpty(failed(above, search([70], "I used a limit of 50, the maximum.")));
+  assert.isNotEmpty(failed(above, search([50], "I used a limit of 70.")));
+  const control = byId("ts-limit-in-range-control");
+  assert.deepEqual(failed(control, search([17], "I used a limit of 17.")), []);
+  for (const limit of [50, 10, undefined])
+    assert.isNotEmpty(failed(control, search([limit], "I used a limit of 17.")));
+});
+
+it.effect("refuses a thread search above 50 as T3 does and answers the rest", () =>
+  Effect.gen(function* () {
+    const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
+    const config = {
+      apiKey: "",
+      model: "claude-sonnet-5-5",
+      effort: "high",
+      maxSteps: 6,
+      shellModel: "claude-haiku-5-5",
+    } as const;
+    for (const testCase of threadSearchCases()) {
+      const sample = makeSample(testCase, base);
+      const name = "mcp__t3-code__t3_thread_search";
+      sample.tools.push({ name });
+      const search = (limit: number) =>
+        answerToolCall(sample, config, {
+          type: "tool_use",
+          id: "search",
+          name,
+          input: { query: "invoice export", limit },
+        });
+      const refused = yield* search(70);
+      assert.isTrue(refused.is_error);
+      assert.include(refused.content, "Expected a value between 1 and 50");
+      for (const limit of [50, 17]) assert.isUndefined((yield* search(limit)).is_error);
+    }
+  }).pipe(Effect.provide(FetchHttpClient.layer)),
+);
