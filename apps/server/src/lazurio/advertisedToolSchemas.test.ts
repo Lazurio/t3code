@@ -83,3 +83,15 @@ it("advertises every T3 Code tool with a schema Gemini accepts", () => {
   );
   expect(problems).toEqual([]);
 });
+
+// Some clients never show the model a schema's bounds, so the description carries them.
+it("says t3_thread_search's limit range as its schema enforces it, and that it has no pagination", () => {
+  const search = everyTool.find((tool) => tool.name === "t3_thread_search")!;
+  const { limit } = (
+    advertisedJsonSchema(search) as { properties: Record<string, Record<string, unknown>> }
+  ).properties;
+  expect(limit).toMatchObject({ minimum: 1, maximum: 50 });
+  expect(search.description).toContain(
+    `\`limit\`: ${limit!.minimum}-${limit!.maximum} per call, no pagination. Not exhaustive.`,
+  );
+});
