@@ -1,0 +1,901 @@
+english	michtesar	lazurio	keys
+A compatible viewer must be installed. Check your connection and try again.	Je potřeba mít nainstalovaný kompatibilní prohlížeč souborů. Zkontrolujte připojení a zkuste to znovu.	Musí být nainstalovaná aplikace, která soubor umí zobrazit. Zkontrolujte připojení a zkuste to znovu.	9f18808ae1cd9c06
+A far higher API rate limit than a personal token or CLI login.	Výrazně vyšší limit počtu volání API než při použití osobního tokenu nebo přihlášení přes CLI.	Mnohem vyšší limit požadavků API než s osobním tokenem nebo přihlášením přes CLI.	f3c2b23c360a24a1
+A guest link is active. A new link ends the current one.	Odkaz pro hosta je aktivní. Nový odkaz zneplatní ten současný.	Odkaz pro hosta je aktivní. Vytvořením nového odkazu platnost toho současného skončí.	7f75c7b4869e90d2
+A new version has been downloaded and installs automatically the next time you leave the app. Install it now instead?	Byla stažena nová verze, která se automaticky nainstaluje, až příště opustíte aplikaci. Chcete ji místo toho nainstalovat hned?	Nová verze je stažená a nainstaluje se automaticky, až příště opustíte aplikaci. Chcete ji nainstalovat už teď?	33ceaf55cd028504
+A pasted image exceeds the 10 MB attachment limit.	Vložený obrázek překračuje limit přílohy 10 MB.	Vložený obrázek překračuje limit 10 MB na přílohu.	7e412765fa4a470d
+A queued message cannot be left empty.	Zpráva ve frontě nemůže zůstat prázdná.	Zpráva ve frontě nesmí zůstat prázdná.	bbc3826324ee9807
+Action required	Vyžadována akce	Vyžaduje akci	a59eafca0640e3af
+Actions may use broader source control permissions than the original environment.	Při provádění akcí se mohou použít širší oprávnění ke správě verzí, než má původní prostředí.	Akce mohou používat širší oprávnění ke správě verzí než původní prostředí.	50b9cb99643f1b8c
+Add a name, prompt, project, model, valid schedule, and checkout path if needed.	Přidejte název, prompt, projekt, model, platný plán a případně cestu ke checkoutu.	Vyplňte název, prompt, projekt, model, platný plán a případně cestu ke checkoutu.	6b02d0bb48326582
+Add an API key to use this provider	Pro použití tohoto poskytovatele přidejte API klíč	Pokud chcete použít tohoto poskytovatele, přidejte klíč API	2dbaf558b9e083e2
+Add an environment before creating a task.	Před vytvořením úlohy přidejte prostředí.	Než vytvoříte úkol, přidejte prostředí.	8110118e77641eb1
+Add an environment in Settings to browse its issues.	Pro procházení issues přidejte prostředí v Nastavení.	Přidejte prostředí v nastavení a můžete procházet jeho issues.	6302509a41c43566
+Add an environment in Settings to browse its pull requests.	Pro procházení pull requestů přidejte prostředí v Nastavení.	Přidejte prostředí v nastavení a můžete procházet jeho pull requesty.	263bd7018f7790f3
+Add an environment to load projects and start coding sessions.	Přidejte prostředí, abyste mohli načíst projekty a začít programovat.	Přidejte prostředí. Načtou se jeho projekty a budete moct spouštět programovací relace.	e5739bec88e46560
+Add an optional comment…	Přidejte volitelný komentář…	Přidejte komentář (nepovinné)…	fc064ca26ee7531b
+Add review comment	Přidat komentář k revizi	Přidat komentář do review	eebba08e4433c901
+Add the commits as they are. Needs the branch to contain the base.	Přidat commity tak, jak jsou. Slučovaná větev musí obsahovat poslední commit cílové větve.	Přidá commity tak, jak jsou. Větev musí obsahovat všechny commity základní větve.	f540512317e4ec1a
+Add the commits without a merge commit.	Přidat commity bez merge commitu.	Přidá commity bez merge commitu.	150f968e128f81fd
+Add them on the tracker to use them here.	Přidejte je v systému pro issues, abyste je mohli používat i zde.	Přidejte je v trackeru a půjdou použít i tady.	80b18b870e99f87f
+Add your feedback and check your permissions before submitting.	Před odesláním přidejte zpětnou vazbu a zkontrolujte svá oprávnění.	Před odesláním doplňte svou zpětnou vazbu a zkontrolujte oprávnění.	21bb835e9417726d
+Add your prefix to the generated branch name.	Přidat vaši předponu k vygenerovanému názvu větve.	Před vygenerovaný název větve přidá váš prefix.	6744cde782dac8f4
+After the turn	Po skončení kola	Po dokončení tahu	7fc9b5db11995463
+agent activity	aktivita agenta	aktivita agentů	804a644038174687
+Agent activity updates are enabled for eligible environments.	Aktualizace aktivity agentů jsou zapnuté v prostředích splňujících podmínky.	Průběžné informace o aktivitě agentů jsou zapnuté pro prostředí, která je podporují.	505fb5b0a5ca1385
+Agent activity updates are enabled. Add an environment to start receiving updates.	Aktualizace aktivity agentů jsou zapnuté. Přidejte prostředí, abyste je začali dostávat.	Průběžné informace o aktivitě agentů jsou zapnuté. Začnou chodit, jakmile přidáte prostředí.	55b84e11252e3862
+agent credits	kredity agenta	autorství agentů	0be5e0749250664d
+Agent notifications are unavailable on this platform.	Oznámení agentů nejsou na této platformě dostupná.	Oznámení agentů na této platformě nejsou k dispozici.	a4003c18149ab034
+Agent status out of date	Stav agenta je zastaralý	Stav agenta není aktuální	6b2f7deb47aa1b0f
+Agent work completed	Práce agenta dokončena	Agent dokončil práci	1e214b4c22f50149
+Agent work failed	Práce agenta selhala	Agentovi se práce nezdařila	4489e5aa60e36321
+ahead of pace	rychleji než plán	rychlejší čerpání	3511278d5dd9baa7
+AI helpers	AI pomocníci	Pomocníci AI	d771ac9f7be68c82
+AirPods, headsets, and cars not listed here	AirPods, náhlavní soupravy a auta, které zde nejsou uvedeny	AirPods, náhlavní soupravy a auta, které tu nejsou uvedené	e47267484ec399d1
+All drafts	Všechny koncepty	Všechny návrhy	3492191c39f93e14
+All reviews	Všechny revize	Všechna review	0568df9cac2ba75c
+Allow agents to use the in-app preview browser.	Povolit agentům používat vestavěný prohlížeč náhledu.	Agenti mohou používat vestavěný prohlížeč náhledů.	f10b70ce3d236ea6
+Allow microphone access to record and to see your microphones.	Povolte přístup k mikrofonu, abyste mohli nahrávat zvuk a zobrazit seznam dostupných mikrofonů.	Povolte přístup k mikrofonu, abyste mohli nahrávat a vidět své mikrofony.	73e8f5b4ef64f915
+An agent here never gets more there than its own mode here either. Threads it starts there cannot change that environment's own threads, projects or settings.	Přístup agenta na druhém počítači je nejvýše tak široký, jak dovoluje jeho režim na tomto počítači. Vlákna, která agent spustí na druhém počítači, nemohou měnit vlastní vlákna, projekty ani nastavení daného prostředí.	Ani zdejší agent tam nikdy nezíská víc, než mu tady dovoluje jeho vlastní režim. Vlákna, která tam spustí, nemohou měnit vlákna, projekty ani nastavení, které patří tamnímu prostředí.	90b84919bd5cb1a2 f4df93b2da86737f
+An agent is reading the change and writing the tour. You can leave and come back when it’s ready.	Agent prochází změny a připravuje prohlídku. Můžete odejít a vrátit se, až bude připravená.	Agent prochází změnu a připravuje prohlídku. Můžete odejít a vrátit se, až bude hotová.	fd6bb66debd917e2
+An unknown error occurred. Please try again later.	Došlo k neznámé chybě. Zkuste to prosím později.	Došlo k neznámé chybě. Zkuste to později.	1f5f812f6dfbddce
+Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.	Tento datový adresář používá jiný server T3 Code, například služba na pozadí, nebo je pro něj nastavená starší služba na pozadí. Zastavte tento server nebo zkuste `t3 update`. Pokud se starší spouštěč nedokáže aktualizovat, spusťte `t3 service uninstall` a případně službu znovu nainstalujte pomocí `t3 service install` z aktuálního CLI. Pokud `t3` chybí nebo je zastaralý, použijte `npx t3@latest` a ke každému příkazu přidejte `--base-dir` s domovským adresářem T3 dané služby. Pak T3 Code znovu otevřete. Můžete také nastavit samostatný T3CODE_HOME a spárovat se s běžícím serverem.	Tuto složku s daty používá jiný server T3 Code, například služba na pozadí, nebo je pro ni nastavená starší služba na pozadí. Zastavte tento server, nebo zkuste `t3 update`. Pokud se starší spouštěč nedokáže aktualizovat, spusťte `t3 service uninstall` a případně službu znovu nainstalujte příkazem `t3 service install` z aktuálního CLI. Pokud `t3` chybí nebo je zastaralý, použijte `npx t3@latest` a ke každému příkazu přidejte `--base-dir` s domovskou složkou T3 dané služby. Pak T3 Code znovu otevřete. Můžete také nastavit samostatný T3CODE_HOME a spárovat se s běžícím serverem.	f2fcf18e12c0e62e
+API key	API klíč	klíč API	50aa38e269f4cfd8
+API key saved	API klíč uložen	Klíč API je uložený	820c3ac983ea2d1f
+API key saved · choose a model to use it	API klíč uložen · pro jeho použití vyberte model	Klíč API je uložený · pokud ho chcete použít, vyberte model	c253539749f18683
+Append instructions to the naming prompt.	Připojit instrukce k promptu pro pojmenování.	K promptu pro pojmenování připojí pokyny.	6694fc0d5c150db5 2bc57a197d6e6d26
+Applies to the composer when a hardware keyboard is connected.	Platí pro editor zprávy, když je připojená hardwarová klávesnice.	Platí pro editor zpráv, když je připojená hardwarová klávesnice.	de336a36ed3702e1 06cd6b2977eca575
+Applies to the route marked In use. Other routes may have different permissions and have not been checked.	Platí pro trasu označenou Používá se. Jiné trasy mohou mít jiná oprávnění a nebyly zkontrolovány.	Platí pro trasu označenou „Používá se“. Ostatní trasy mohou mít jiná oprávnění a nebyly zkontrolovány.	369d06ab8037283f
+Apply auto-settle defaults	Použít výchozí hodnoty automatického vyřizování	Použít výchozí nastavení automatického vyřízení	5c596848e31e0797
+Approval	Schválení	Ke schválení	eaea9892f463184a
+Approved	Schváleno	Schválené	8a7a1bd1c71a8b0c
+archive	archiv	archivovat	56dd442cf27bf0b9
+Archived thread options	Možnosti archivovaného vlákna	Možnosti archivovaných vláken	8483b7ab8af1d10a
+Ask a side question	Položit vedlejší otázku	Položte vedlejší dotaz	41eefa9664feb838
+Ask an environment administrator to add an API key	Požádejte administrátora prostředí o přidání API klíče	O přidání klíče API požádejte správce prostředí	0941e2e6db428d44
+Ask the agent to inspect the repo, run a command, or continue the active thread.	Požádejte agenta, aby prozkoumal repozitář, spustil příkaz nebo pokračoval v aktivním vlákně.	Požádejte agenta, ať prozkoumá repozitář, spustí příkaz nebo pokračuje v aktivním vlákně.	6b6c65f2ed1d5b86
+Assigned to you	Přiřazeno vám	Přiřazená vám	e90eb1e1e6dc6210
+Attach the file again and retry.	Připojte soubor znovu a zkuste to znovu.	Přiložte soubor znovu a zkuste to ještě jednou.	57a3351e8b33d2a4
+Attaching pasted text	Připojuje se vložený text	Připojování vloženého textu	a4e5eb542d6e1711
+Attachment unavailable. Reconnect and try again.	Příloha není dostupná. Znovu se připojte a zkuste to znovu.	Příloha není dostupná. Obnovte připojení a zkuste to znovu.	ccf2eaa2a0d8c2af
+Attachment URL unavailable	URL přílohy není dostupná	URL přílohy není k dispozici	f2377bd6fc122a43
+Audio stays on this device and is transcribed here.	Zvuk zůstává na tomto zařízení a přepisuje se tady.	Zvuk zůstává v tomto zařízení a přepisuje se přímo zde.	b9ae8ebd3b9b0fa2
+auth	ověření auth	ověření	7575ab5ac39016f6
+Auto-merge pending	Čeká se na automatické sloučení	Čeká na automatické sloučení	4ab721c333742f36
+auto-settle	automatické vyřizování	automatické vyřízení	9ee8326c8132871d
+Auto-settle defaults differ	Výchozí hodnoty automatického vyřizování se liší	Výchozí nastavení automatického vyřízení se liší	3a974b8cdd5bd597 bd1801b4c1402c9f
+Automatic updates are not available right now.	Automatické aktualizace teď nejsou dostupné.	Automatické aktualizace teď nejsou k dispozici.	f50c240922fc42a6
+automatically pull	automaticky pullovat	automatický pull	3a572375d74f0cb9
+Available after the first message	Dostupné po první zprávě	K dispozici po první zprávě	36dae310b3c1b364
+Available · Checking relay status...	Dostupné · Zjišťuje se stav relaye…	K dispozici · Zjišťuje se stav relaye…	8c90379238e33099
+Available · Relay online	Dostupné · Relay online	K dispozici · Relay je online	cecfa113874fcc15
+Available · Relay status unknown	Dostupné · Stav relaye není znám	K dispozici · Stav relaye není známý	55d3e5896e6959d2
+Awaiting device approval	Čeká se na schválení zařízení	Čeká na schválení zařízení	0670e7f30dbecd48
+Back 15 seconds	Zpět o 15 sekund	O 15 sekund zpět	666bf5f70f91f9d2
+Branch changed · Tap to choose a new line	Větev se změnila · Klepnutím vyberete nový řádek	Větev se změnila · Klepnutím vyberte nový řádek	ec7c2ee84df7b03b
+branch prefix	předpona větve	prefix větve	99bb2928628f0d6e
+Bring All to Front	Vše do popředí	Přenést vše do popředí	212f81a832f97856
+Bring this thread's latest turn into its source	Přenést poslední kolo tohoto vlákna do zdrojového vlákna	Přenese poslední tah tohoto vlákna do zdrojového vlákna	4cdb2df34a972b7a
+Browser page input	Vstup stránky prohlížeče	Vstup pro stránku prohlížeče	a0ba2f1b544a4004
+Browser preview	Náhled v prohlížeči	Náhled prohlížeče	5fc83e63e028cfed
+Browser viewer could not load. Reconnect to try again.	Náhled prohlížeče se nepodařilo načíst. Zkuste se znovu připojit.	Zobrazení prohlížeče se nepodařilo načíst. Obnovte připojení a zkuste to znovu.	83deabb11b24d127
+Browser viewer could not start. Reconnect to try again.	Náhled prohlížeče se nepodařilo spustit. Zkuste se znovu připojit.	Zobrazení prohlížeče se nepodařilo spustit. Obnovte připojení a zkuste to znovu.	4ade356cf0d939f4
+Browser viewer stopped unexpectedly.	Náhled prohlížeče se neočekávaně zastavil.	Zobrazení prohlížeče se neočekávaně zastavilo.	297002eb1e342a9e
+Browser viewer stopped. Reconnect to try again.	Náhled prohlížeče se zastavil. Zkuste se znovu připojit.	Zobrazení prohlížeče se zastavilo. Obnovte připojení a zkuste to znovu.	4e88f26ae597d49b
+cache	mezipaměť	mezipaměť cache	4f9fe492d32c6974
+Cached data remains available. The preview will load when your connection returns.	Data v mezipaměti zůstávají dostupná. Náhled se načte, až se připojení obnoví.	Data z mezipaměti zůstávají dostupná. Náhled se načte, až se obnoví připojení.	2578105ff78ad9ec
+Cached data remains available. The review will load when your connection returns.	Data v mezipaměti zůstávají dostupná. Revize se načte, až se připojení obnoví.	Data z mezipaměti zůstávají dostupná. Review se načte, až se obnoví připojení.	ee5f6b8da41888ad
+Cached data remains available. The terminal will load when your connection returns.	Data v mezipaměti zůstávají dostupná. Terminál se načte, až se připojení obnoví.	Data z mezipaměti zůstávají dostupná. Terminál se načte, až se obnoví připojení.	a793f341a24b2f28
+Camera access needed	Je potřeba přístup ke kameře	Je potřeba přístup k fotoaparátu	8250168b4848d840
+Camera access was denied for this app. Open Settings to enable it.	Přístup ke kameře byl této aplikaci zamítnut. Povolte ho v Nastavení.	Tato aplikace nemá povolený přístup k fotoaparátu. Povolíte ho v Nastavení.	9d66c6d090b00f0d
+Cancel commit	Zrušit commit	Zrušit vytvoření commitu	cc6d02876c26af67
+Changes	Změny	K úpravě	f6c74e8a09b35ab9
+Changing labels needs triage access on this repository.	Změna štítků vyžaduje v tomto repozitáři oprávnění k třídění.	Změna štítků vyžaduje v tomto repozitáři oprávnění triage.	d3ea21118ce2b4eb
+ChatGPT token sharing is active	Sdílení tokenu ChatGPT je aktivní	Sdílení tokenů ChatGPT je aktivní	d8253f319a36de54
+Check for issues	Zkontrolovat issues	Kontrola problémů	fcfef3208e148d3c
+Check for Updates...	Zkontrolovat aktualizace…	Vyhledat aktualizace…	7899be6b2ab267c9
+Check installed provider CLIs for newer versions and fetch model catalog updates. When off, new models may not appear.	Zjišťovat, zda jsou dostupné novější verze nainstalovaných nástrojů CLI poskytovatelů, a stahovat aktualizace katalogu modelů. Pokud tuto volbu vypnete, nové modely se nemusí zobrazit.	Kontroluje, zda nainstalovaná CLI poskytovatelů nemají novější verzi, a stahuje aktualizace katalogu modelů. Po vypnutí se nemusí zobrazovat nové modely.	a3835242b9d3f31e
+Checked out in another worktree	Aktivní větev v jiném worktree	Používá se v jiném worktree	b36c9a25b2565d47
+Checked out in this thread	Aktivní větev v tomto vlákně	Používá ji toto vlákno	17003f6a085201ab
+Checking API keys…	Kontrolují se API klíče…	Kontrola klíčů API…	6c91097864a2f81e
+Checking for a newer version…	Hledá se novější verze…	Hledání novější verze…	0d4569fb5cff90e0
+Checking for an active link…	Hledá se aktivní odkaz…	Zjišťuje se, jestli existuje aktivní odkaz…	1074b03709914a69
+Checking for updates timed out. Try again.	Při kontrole aktualizací vypršel časový limit. Zkuste to znovu.	Kontrola aktualizací trvala příliš dlouho. Zkuste to znovu.	caa740edef55246a
+Checking saved environments on this device.	Kontrolují se prostředí uložená na tomto zařízení.	Kontrolují se prostředí uložená v tomto zařízení.	06a6837ef2355d03
+Checking stack…	Ověřuje se stack…	Kontrola stacku…	67fec35412208cff
+Checking status	Kontroluje se stav	Zjišťování stavu	9971ae2cae1008af
+Checking terminal access	Kontroluje se přístup k terminálu	Ověřování přístupu k terminálu	f9221387023f5a86
+Checks failing	Kontroly selhávají	Kontroly neprošly	157fff4c984665e4
+checks failing	kontroly selhávají	kontroly neprošly	4456903b0fe7a3e5
+checks passing	kontroly procházejí	kontroly prošly	02a2c1ebc7233b0e
+Checks passing	Kontroly procházejí	Kontroly prošly	5c1d2b6a4c2adc66
+Choose a base branch before creating a worktree.	Před vytvořením worktree vyberte základní větev.	Než vytvoříte worktree, vyberte základní větev.	e5a6480346fec1d3
+Choose a date and time in the future.	Zvolte datum a čas v budoucnosti.	Vyberte datum a čas v budoucnosti.	bf0454a93bc145ac
+Choose a page from the sidebar.	Vyberte stránku v postranním panelu.	Vyberte stránku v bočním panelu.	8ab0b82371b72126
+Choose a passkey	Vyberte passkey	Vyberte přístupový klíč	8cfcc2b2943aae3e
+Choose a project for the file you shared	Vyberte projekt pro soubor, který jste sdíleli	Vyberte projekt pro sdílený soubor	220234895929e582
+Choose a project for the image you shared	Vyberte projekt pro obrázek, který jste sdíleli	Vyberte projekt pro sdílený obrázek	993aae06fd910ae5
+Choose a project for what you shared	Vyberte projekt pro to, co jste sdíleli	Vyberte projekt pro sdílený obsah	ead55509946ea5e7
+Choose a project with the filter above to manage its name, checkouts and removal.	Vyberte projekt pomocí filtru nahoře. Pak můžete upravit jeho název, spravovat checkouty nebo projekt odebrat.	Filtrem nahoře vyberte projekt. Pak ho můžete přejmenovat, spravovat jeho checkouty nebo ho odebrat.	82c158f932fbb0db
+Choose a pull request from the sidebar to review it.	Vyberte pull request v postranním panelu a zkontrolujte ho.	Vyberte v bočním panelu pull request, který chcete zkontrolovat.	73c0b71886204b98
+Choose a thread from the sidebar or start a new task.	Vyberte vlákno v postranním panelu nebo začněte novou úlohu.	Vyberte vlákno v bočním panelu nebo začněte nový úkol.	53c4c5ac161a2ca9
+Choose a thread from the sidebar or start a new thread.	Vyberte vlákno v postranním panelu nebo začněte nové vlákno.	Vyberte vlákno v bočním panelu nebo začněte nové.	79dc52c991659484
+Choose an issue from the sidebar to read it.	Vyberte issue v postranním panelu a přečtěte si ho.	Vyberte v bočním panelu issue, které si chcete přečíst.	df7afcdf1b878813
+Choose another environment or create a new task.	Vyberte jiné prostředí nebo vytvořte novou úlohu.	Vyberte jiné prostředí nebo vytvořte nový úkol.	ab2bc227a65b87d3
+Choose another project or create a new task.	Vyberte jiný projekt nebo vytvořte novou úlohu.	Vyberte jiný projekt nebo vytvořte nový úkol.	474b1f525959ccda
+Choose days	Vybrat dny	Vyberte dny	3ee11581d8862b41
+Choose environments you trust to share PR data and use each other's source control access. Enable both environments. This applies only to this client.	Vyberte prostředí, kterým důvěřujete. Tato prostředí budou sdílet data pull requestů a vzájemně využívat svůj přístup ke správě verzí. Povolte obě prostředí. Nastavení platí jen pro tohoto klienta.	Vyberte důvěryhodná prostředí, která spolu smějí sdílet data PR a využívat přístup druhého prostředí ke správě verzí. Zapněte obě prostředí. Platí to jen pro tohoto klienta.	126e9cbfa92cec84
+Choose how to continue.	Zvolte, jak pokračovat.	Vyberte, jak pokračovat.	8194c737edcbe310
+Choose how to send this message	Zvolte, jak tuto zprávu odeslat	Vyberte, jak zprávu odeslat	fe3bfcfb45f5b2b3
+Choose pull request environment	Vyberte prostředí pro pull requesty	Vybrat prostředí pull requestů	dd4fa45481f39c2a
+Clearing caches never removes environment connections, credentials, account data, or appearance preferences.	Vymazání mezipaměti nikdy neodebere připojení k prostředím, přihlašovací údaje, data účtu ani předvolby vzhledu.	Vymazáním mezipamětí nikdy nepřijdete o připojení k prostředím, přihlašovací údaje, data účtu ani předvolby vzhledu.	0f8f21eb6c71c604
+Client storage is temporarily unavailable. Try again after restarting the app.	Úložiště klienta je dočasně nedostupné. Zkuste to znovu po restartu aplikace.	Úložiště klienta je dočasně nedostupné. Restartujte aplikaci a zkuste to znovu.	66c6b478f21bc67a
+clone cache	mezipaměť klonů	mezipaměť klonů cache	1760c55a7a195c2c
+clone into host folders	klonovat do složek hostitele	klonovat do složek podle hostingu	b97458947ebf9019
+Clone project	Klonovat projekt	Naklonovat projekt	b32c7529737314e1
+Close environments	Zavřít prostředí	Zavřít přehled prostředí	5883004554464d02
+Close request review	Zavřít žádost o revizi	Zavřít vyžádání review	05753ca3b1acbbab
+Closed	Zavřeno	Uzavřené	bd8767b2d7624e12
+closed	zavřeno	uzavřený	d373676784a91203
+Coalesce key template	Šablona klíče pro slučování	Šablona klíče slučování	098016eeb5240d42
+Coalesce window (seconds, 10–3600)	Okno pro slučování (sekundy, 10–3600)	Okno slučování (sekundy, 10–3600)	5984e018661f9cab
+Coalescing runs the latest payload when the window from the first delivery closes. Empty keys run normally.	Při slučování se úloha spustí s nejnovějším payloadem, jakmile uplyne časový interval od prvního doručení. Požadavky s prázdným klíčem spouštějí úlohu běžným způsobem.	Při slučování začne prvním doručením běžet časové okno. Po jeho skončení se úloha spustí jen s nejnovějšími daty. U požadavků s prázdným klíčem se úloha spustí jako obvykle.	b98c377bedb0388e
+Coalescing runs the latest payload when the window from the first delivery closes. Empty keys run normally.	Při slučování se úloha spustí s nejnovějším payloadem, jakmile uplyne časový interval od prvního doručení. Požadavky s prázdným klíčem spouštějí úlohu běžným způsobem.	Po uplynutí doby slučování od prvního doručení se úloha spustí s nejnovějšími daty. Požadavky s prázdným klíčem spouštějí úlohu jako obvykle.	a5bbe09b0c89d86c
+Collapse user input	Sbalit vstup uživatele	Sbalit dotaz agenta	14e81fc5c0d311d9
+Collapses the working threads.	Sbalí sekci Pracuje.	Sbalí pracující vlákna.	ef26178bd63b5b75
+Combine the commits into one commit.	Spojit commity do jednoho.	Spojí commity do jednoho.	3ba820de360e0089
+commands edits searches	příkazy úpravy hledání	příkazy úpravy vyhledávání	fd51ab16d2e59566
+Comment on quote	Komentovat citaci	Komentář k citaci	398d542a78877bd4
+Commit on a new branch	Vytvořit commit na nové větvi	Vytvořit commit v nové větvi	17ba2250d62892e7
+Compacts first	Nejdřív komprimuje	Nejdřív kontext zhustí	efecdbff3e0124d7
+Confirm	Potvrdit	Potvrzení	536ceae8c288e98c
+Connect an environment to create a scheduled task.	Pro vytvoření naplánované úlohy připojte prostředí.	Pokud chcete vytvořit naplánovanou úlohu, připojte prostředí.	ca125bcb6f054c11
+Connect an environment to view and create scheduled tasks.	Pro zobrazení a vytváření naplánovaných úloh připojte prostředí.	Pokud chcete zobrazit a vytvářet naplánované úlohy, připojte prostředí.	ef53234e7822c472
+Connect every machine with this project to change this.	Pro změnu připojte všechny počítače s tímto projektem.	Pokud to chcete změnit, připojte všechny počítače s tímto projektem.	deb41defe99b5896
+Connect this environment to change its settings.	Pro změnu nastavení se k tomuto prostředí připojte.	Pokud chcete změnit nastavení tohoto prostředí, připojte ho.	229280e12ae9023f ce2136b36f87b655
+Connect this environment to manage it.	Pro správu tohoto prostředí se k němu připojte.	Pokud chcete toto prostředí spravovat, připojte ho.	7f5cfe1a85fac4f2 7489306a36fff015
+Context unavailable. The reference was copied without its payload. Copy it again from the original message or remove it.	Kontext není dostupný. Reference byla zkopírována bez payloadu. Zkopírujte ji znovu z původní zprávy nebo ji odeberte.	Kontext není dostupný. Odkaz se zkopíroval bez svého obsahu. Zkopírujte ho znovu z původní zprávy, nebo ho odeberte.	ec9cf2df4d5f01da
+Copy context	Kopírovat kontext	Zkopírovat kontext	342f4795811eaf33
+Copy crash report	Kopírovat hlášení o pádu	Zkopírovat hlášení o pádu	b2f86b4d505ef0ab
+Copy details	Kopírovat podrobnosti	Zkopírovat podrobnosti	2a1bb6d6e945a5e9
+Copy Email Address	Kopírovat e-mailovou adresu	Zkopírovat e-mailovou adresu	699e785bd8e7ccee
+Copy Image	Kopírovat obrázek	Zkopírovat obrázek	7b82ecc522028dbb
+Copy it instead.	Zkopírujte odkaz.	Zkopírujte ho.	3e1fb0fa426dd629
+Copy line	Kopírovat řádek	Zkopírovat řádek	b64f938e8214f6f9
+Copy model reference	Kopírovat odkaz na model	Zkopírovat odkaz na model	0ace4a65809cf492
+Copy plan	Kopírovat plán	Zkopírovat plán	640735abeed14519
+Copy PR link or thread	Kopírovat odkaz na PR nebo vlákno	Zkopírovat odkaz na PR nebo vlákno	d06b4f34bb41ab30
+Copy quote	Kopírovat citaci	Zkopírovat citaci	2c9688a7e941d0c6
+Copy request for admin	Kopírovat žádost pro administrátora	Zkopírovat žádost správci	50a3c440d5b8a97c
+Copy skill	Kopírovat skill	Zkopírovat skill	0cd2f28e806054ac
+Copy thread ID	Kopírovat ID vlákna	Zkopírovat ID vlákna	90b4f7b247511d54
+Copy webhook URL	Kopírovat URL webhooku	Zkopírovat URL webhooku	240d74d5b3cc8755
+Copying context…	Kopíruje se kontext…	Kopírování kontextu…	b9cf50b7e7b1bc54
+Could not change limit recovery.	Nastavení postupu po dosažení limitu se nepodařilo změnit.	Pokračování po obnovení limitu se nepodařilo změnit.	830ed4961b01d18e
+Could not change the viewport	Zobrazovanou oblast se nepodařilo změnit	Nepodařilo se změnit výřez	bb53479ab88146fa
+Could not check for updates.	Aktualizace se nepodařilo zkontrolovat.	Nepodařilo se zkontrolovat aktualizace.	fd5639b545281ae6
+Could not clone	Klonování se nepodařilo	Klonování se nezdařilo	3e3a40cbf9002768
+Could not confirm fork	Fork se nepodařilo potvrdit	Vytvoření forku se nepodařilo potvrdit	df92dd799e6892c1
+Could not delete pending task	Čekající úlohu se nepodařilo smazat	Čekající úkol se nepodařilo smazat	05c448e34ad034e3
+Could not enable agent activity updates.	Aktualizace aktivity agentů se nepodařilo zapnout.	Průběžné informace o aktivitě agentů se nepodařilo zapnout.	afe11ecd36dac56f
+Could not encode the DPoP proof key.	Klíč pro důkaz DPoP se nepodařilo zakódovat.	Nepodařilo se zakódovat klíč pro důkaz DPoP.	fa18cf9b1e2ddbee
+Could not generate the DPoP key pair.	Pár klíčů DPoP se nepodařilo vygenerovat.	Nepodařilo se vygenerovat pár klíčů DPoP.	ca1fe70966326619
+Could not load diff. Select the file to retry.	Diff se nepodařilo načíst. Pro nový pokus vyberte soubor.	Diff se nepodařilo načíst. Výběrem souboru to zkusíte znovu.	2c5bf0d0534bc852
+Could not load every archive	Nepodařilo se načíst všechny archivy	Některé archivy se nepodařilo načíst	e154e0a9b4ab10a2 ef5fd3138f95f318
+Could not load the mobile device id.	ID mobilního zařízení se nepodařilo načíst.	Nepodařilo se načíst ID mobilního zařízení.	73aa965230811f18
+Could not open attachment	Přílohu se nepodařilo otevřít	Nepodařilo se otevřít přílohu	7612080b5f5f187c
+Could not open document	Dokument se nepodařilo otevřít	Nepodařilo se otevřít dokument	07d9fc3607440c16
+Could not open the file picker.	Výběr souborů se nepodařilo otevřít.	Nepodařilo se otevřít výběr souborů.	4e711a1f314ce9de
+Could not open the photo library.	Knihovnu fotek se nepodařilo otevřít.	Nepodařilo se otevřít knihovnu fotek.	669bcd01847bdf30
+Could not open the share sheet. Try again.	Nabídku sdílení se nepodařilo otevřít. Zkuste to znovu.	Nepodařilo se otevřít nabídku sdílení. Zkuste to znovu.	5190febb53736f24
+Could not open video	Video se nepodařilo otevřít	Nepodařilo se otevřít video	df9802dc2391f80d
+Could not paste context	Kontext se nepodařilo vložit	Nepodařilo se vložit kontext	a3ecf9b201227aaa
+Could not pull	Pull se nepodařil	Pull se nezdařil	bd011a70a5d3a000
+Could not queue task	Úlohu se nepodařilo zařadit do fronty	Úkol se nepodařilo zařadit do fronty	355c1fda8a1cc178
+Could not read the clipboard	Schránku se nepodařilo přečíst	Nepodařilo se přečíst schránku	51a23cd4d7f5e252
+Could not read the DPoP proof key.	Klíč pro důkaz DPoP se nepodařilo přečíst.	Nepodařilo se přečíst klíč pro důkaz DPoP.	83e4e78fbe042194
+Could not refresh guide	Průvodce se nepodařilo obnovit	Průvodce se nepodařilo aktualizovat	34dbc7dcdafb5bb4
+Could not request notification permission.	O oprávnění k oznámením se nepodařilo požádat.	Nepodařilo se požádat o povolení oznámení.	a38154647e6810ab
+Could not restore review drafts. Reopen this screen to retry.	Koncepty revize se nepodařilo obnovit. Pro nový pokus tuto obrazovku znovu otevřete.	Koncepty review se nepodařilo obnovit. Otevřete tuto obrazovku znovu.	67f3bf55b1e3c2b9
+Could not resume queue	Odesílání z fronty se nepodařilo obnovit	Frontu se nepodařilo obnovit	4fb2612d7b539d95
+Could not rotate URL	URL se nepodařilo obměnit	Adresu URL se nepodařilo vyměnit	5bc4fd28bc869955
+Could not save pending state.	Čekající stav se nepodařilo uložit.	Čekající změny se nepodařilo uložit.	2c04f3c4fc32a199
+Could not share file	Soubor se nepodařilo sdílet	Nepodařilo se sdílet soubor	155b5572ac312150
+Could not start task	Úlohu se nepodařilo spustit	Úkol se nepodařilo spustit	af96352737147d90
+Could not start the review guide.	Průvodce kontrolou se nepodařilo spustit.	Nepodařilo se zahájit psaní průvodce pro review.	a28a72ca7a62c2a7
+Could not stop sharing	Sdílení se nepodařilo zastavit	Sdílení se nepodařilo ukončit	850ba6fd38377f70
+Could not store the DPoP proof key.	Klíč pro důkaz DPoP se nepodařilo uložit.	Nepodařilo se uložit klíč pro důkaz DPoP.	17b09eb2eeb5b554
+Could not turn on agent activity publishing.	Publikování aktivity agentů se nepodařilo zapnout.	Odesílání informací o aktivitě agentů se nepodařilo zapnout.	9136892ded43caed
+Could not un-settle thread	Vyřízení vlákna se nepodařilo zrušit	Vlákno se nepodařilo vrátit mezi aktivní	285a81db1c306669
+Could not undo settle	Vyřízení vlákna se nepodařilo zrušit	Vyřízení se nepodařilo vzít zpět	462b43405ff77a6b
+Could not undo thread action	Akci s vláknem se nepodařilo vrátit	Akci s vláknem se nepodařilo vzít zpět	094a9abda77d1989
+Could not undo unpin	Odepnutí se nepodařilo vrátit	Odepnutí se nepodařilo vzít zpět	62665fcc9d0035d5
+Could not update auto-settle	Automatické vyřizování se nepodařilo aktualizovat	Automatické vyřizování se nepodařilo změnit	0e92865e18bc4a40
+Could not update provider sign-in.	Přihlášení k poskytovateli se nepodařilo aktualizovat.	Přihlášení k poskytovateli se nepodařilo změnit.	caa7d94f4b91f896
+Could not update quote	Citaci se nepodařilo aktualizovat	Nepodařilo se aktualizovat citaci	bfaab8aec0d2ab23
+Could not update task	Úlohu se nepodařilo aktualizovat	Úlohu se nepodařilo změnit	a38658ac69f74ec8
+Could not update the API key	API klíč se nepodařilo aktualizovat	Klíč API se nepodařilo změnit	ac651a03d06afa23
+Could not update the environment's Live Activity preference.	Předvolbu živé aktivity prostředí se nepodařilo aktualizovat.	Předvolbu živých aktivit tohoto prostředí se nepodařilo změnit.	fa96493137f6517a
+Could not update viewed files.	Nepodařilo se uložit, které soubory byly označeny jako zobrazené.	Prohlédnuté soubory se nepodařilo aktualizovat.	f8b4193df470d2e8
+Could not wake thread	Vlákno se nepodařilo probudit	Odložení vlákna se nepodařilo zrušit	69b2b255571329bf
+Couldn't advance the list. Try again.	Další položky seznamu se nepodařilo načíst. Zkuste to znovu.	Další část seznamu se nepodařilo načíst. Zkuste to znovu.	181a346ebbedf4a6
+Couldn't browse this ZIP	Obsah tohoto ZIPu se nepodařilo zobrazit	Tento ZIP se nepodařilo projít	0510d67033913b3f
+Couldn't check stack membership. Refresh before merging.	Nepodařilo se ověřit, zda je požadavek součástí stacku. Před sloučením obnovte údaje.	Nepodařilo se ověřit příslušnost ke stacku. Před sloučením načtěte data znovu.	39a66c878b4e7a04
+Couldn't finish enabling activity updates	Zapnutí aktualizací aktivity se nepodařilo dokončit	Zapnutí informací o aktivitě se nepodařilo dokončit	11efbf5181ffa65f
+Couldn't load people	Lidi se nepodařilo načíst	Seznam lidí se nepodařilo načíst	219c131ec25608b9
+Couldn't load reviewers	Kontrolory se nepodařilo načíst	Recenzenty se nepodařilo načíst	d91ce3b8d6b04ec8
+Couldn't update this review request. Try again.	Tuto žádost o revizi se nepodařilo aktualizovat. Zkuste to znovu.	Tuto žádost o review se nepodařilo změnit. Zkuste to znovu.	697f0f771b311982
+Crash log unavailable	Log pádů není dostupný	Záznam o pádech není dostupný	464403aea87c6189
+Create a task to start a new coding runtime in one of your connected projects.	Vytvořte úlohu a spusťte nové prostředí pro programování v jednom z připojených projektů.	Vytvořením úkolu spustíte v jednom z připojených projektů nové běhové prostředí pro programování.	7c2012f984145017
+Create a task to start a new coding session.	Vytvořte úlohu a začněte programovat.	Vytvořte úkol a začněte programovat s agentem.	d9f2653c30769c69
+Create labels on the provider to use them here.	Vytvořte štítky u poskytovatele, abyste je mohli používat zde.	Vytvořte štítky u poskytovatele a půjdou použít i tady.	862d00ab76b04937
+Creating branch	Vytváří se větev	Vytváření větve	b1c9b9106ce7b55e
+Creating link…	Vytváří se odkaz…	Vytváření odkazu…	6c334e6bf0ceb470
+Creating worktree	Vytváří se worktree	Vytváření worktree	adabf86532bb7991
+Delete pending task?	Smazat čekající úlohu?	Smazat čekající úkol?	40bad16ca15b4cb8
+Deregister server?	Odregistrovat server?	Zrušit registraci serveru?	9c8411f7f834de25
+Describe your changes…	Popište své změny…	Popište změny…	dd905a924a0fe461
+Deselect all	Zrušit výběr všeho	Zrušit výběr všech	6f083128b9828423
+Dev	Vývojová	Dev	359a378d204fef31
+Device Notifications	Oznámení zařízení	Oznámení v zařízení	4bc673fc6e560b1e
+Device viewer could not load. Reconnect to try again.	Náhled zařízení se nepodařilo načíst. Zkuste se znovu připojit.	Zobrazení zařízení se nepodařilo načíst. Obnovte připojení a zkuste to znovu.	df0b8521871fc0bc
+Device viewer could not start. Reconnect to try again.	Náhled zařízení se nepodařilo spustit. Zkuste se znovu připojit.	Zobrazení zařízení se nepodařilo spustit. Obnovte připojení a zkuste to znovu.	8fd035f7e9ab81f2
+Device viewer stopped unexpectedly.	Náhled zařízení se neočekávaně zastavil.	Zobrazení zařízení se neočekávaně zastavilo.	d38572763ff761a9
+Device viewer stopped. Reconnect to try again.	Náhled zařízení se zastavil. Zkuste se znovu připojit.	Zobrazení zařízení se zastavilo. Obnovte připojení a zkuste to znovu.	cf52823935e4598e
+Dictation on an environment is off for this session. Save again before closing the app, or your previous choice may return when it restarts.	Diktování přes prostředí je v této relaci vypnuté. Uložte volbu znovu, než aplikaci zavřete. Jinak se po restartu může obnovit předchozí volba.	Diktování v prostředí je pro tuto relaci vypnuté. Než aplikaci zavřete, volbu znovu uložte, jinak se po restartu může vrátit ta předchozí.	f4b94267b8a4b59d
+Dictation on this device needs Android 12 or later and Google speech services that support your language. Your keyboard’s voice typing is separate.	Diktování na tomto zařízení vyžaduje Android 12 nebo novější a hlasové služby Google, které podporují váš jazyk. Hlasové zadávání na klávesnici je samostatná funkce.	Diktování v tomto zařízení vyžaduje Android 12 nebo novější a hlasové služby Google, které podporují váš jazyk. Hlasové zadávání klávesnice je samostatná funkce.	8555dc2bbbcff497
+Dictation on this device needs iOS 26 or later, a supported device, and a supported language. Your keyboard’s dictation is separate.	Diktování na tomto zařízení vyžaduje iOS 26 nebo novější, podporované zařízení a podporovaný jazyk. Diktování na klávesnici je samostatná funkce.	Diktování v tomto zařízení vyžaduje iOS 26 nebo novější, podporované zařízení a podporovaný jazyk. Diktování klávesnice je samostatná funkce.	f643b88554b29310
+Diff output hit the server size cap. Showing the available excerpt.	Výstup diffu dosáhl limitu velikosti nastaveného na serveru. Zobrazuje se dostupná část.	Výstup diffu narazil na limit velikosti na serveru. Zobrazuje se dostupná část.	a4af3e331ce6b0f1
+Diff preview is not available for this file format.	Náhled diffu pro tento formát souboru není dostupný.	Pro tento formát souboru není náhled diffu k dispozici.	d990a3001f66296a
+Diff too large to display here.	Diff je příliš velký na zobrazení zde.	Diff je příliš velký, tady ho nelze zobrazit.	fef84ac0cc0dd871
+Diff too large to display. Tap to load it.	Diff je příliš velký na zobrazení. Klepnutím ho načtete.	Diff je na zobrazení příliš velký. Klepnutím ho načtete.	7e7a4e7ffc8d6526
+Diff was truncated before it could be parsed completely. Showing the raw excerpt.	Diff byl zkrácen dříve, než ho šlo celý zpracovat. Zobrazuje se surová ukázka.	Diff byl zkrácen dřív, než se podařilo ho celý zpracovat. Zobrazuje se surový výňatek.	28a1a0e55dfe76f7
+diffs	diffy rozdíly	diffy	6478d64cbee44450
+Dismiss	Zavřít	Zrušit	6622ca7bd0bfb109
+Dismissing...	Zavírá se…	Skrývání…	172c38e93cdcebc6
+Double tap to hide full details. Long press to copy.	Dvojitým klepnutím skryjete všechny podrobnosti. Dlouhým stiskem zkopírujete obsah položky.	Dvojitým klepnutím skryjete úplné podrobnosti. Podržením zkopírujete.	27846e85774afe71
+Double tap to show full details. Long press to copy.	Dvojitým klepnutím zobrazíte všechny podrobnosti. Dlouhým stiskem zkopírujete obsah položky.	Dvojitým klepnutím zobrazíte úplné podrobnosti. Podržením zkopírujete.	cb17ac36a6e97019
+Downloaded, but could not restart the app.	Staženo, ale aplikaci se nepodařilo restartovat.	Aktualizace je stažená, ale aplikaci se nepodařilo restartovat.	e73066565ec617af
+Downloading the ZIP so its files can be listed.	Stahuje se ZIP, aby bylo možné zobrazit jeho soubory.	Stahuje se ZIP, aby bylo možné vypsat jeho soubory.	38c6c6f018794713
+Downloading update…	Stahuje se aktualizace…	Stahování aktualizace…	2afa39d723d2310b
+DPoP key coordinate is not 32 canonical bytes.	Souřadnice klíče DPoP nemá 32 kanonických bajtů.	Souřadnice klíče DPoP nemá kanonických 32 bajtů.	8895876176426e1e
+Drafts	Koncepty	Návrhy	a64c7bd52cb72534
+Drafts are kept in this session, but could not be saved on this device.	Koncepty zůstávají v této relaci, ale na tomto zařízení se je nepodařilo uložit.	Koncepty zůstávají v této relaci, ale do zařízení se je nepodařilo uložit.	adfbaeb670de7c00
+Drafts could not be loaded, so the prompt was not added.	Koncepty se nepodařilo načíst, takže prompt nebyl přidán.	Koncepty se nepodařilo načíst, takže se prompt nepřidal.	82527dc19c9b951d
+Drag T3 Code to System Settings, or click to reveal in Finder	Přetáhněte T3 Code do Nastavení systému, nebo kliknutím zobrazte ve Finderu	Přetáhněte T3 Code do Nastavení systému, nebo ho kliknutím zobrazte ve Finderu	0ba0dfc92fae4ea6
+Drag to reorder, pin, or settle. Changes save when you drop.	Přetažením vlákna změníte jeho pořadí, připnete ho nebo vyřídíte. Změny se uloží, jakmile vlákno pustíte.	Přetažením změníte pořadí nebo vlákno připnete či vyřídíte. Změny se uloží, jakmile vlákno pustíte.	e708e26a76b0d6d4 aa485acaeb072b16
+Duration amount	Délka odložení	Počet jednotek	66f7a4348b77956c
+Duration unit	Jednotka doby	Časová jednotka	409315b93a11c682
+Each dedupe key must contain a valid request placeholder. The coalesce window must be whole seconds from 10 to 3600, or blank.	Každý klíč pro deduplikaci musí obsahovat platný zástupný symbol požadavku. Zadejte dobu slučování v celých sekundách od 10 do 3600 nebo pole nechte prázdné.	Každý deduplikační klíč musí obsahovat platný zástupný symbol požadavku. Délku okna slučování zadejte v celých sekundách od 10 do 3 600 nebo nechte pole prázdné.	01df4954e6f6ed98
+Each run starts a new thread.	Při každém spuštění se založí nové vlákno.	Každý běh založí nové vlákno.	2103f4975328c00d
+Earbuds, headsets, and cars, including Android Auto, not listed here	Sluchátka, náhlavní soupravy a auta včetně Android Auto, které zde nejsou uvedeny	Sluchátka, náhlavní soupravy a auta včetně Android Auto, které tu nejsou uvedené	5d60948d3b2d959d
+Edit	Upravit	Úpravy	77e5b4caff8b68af
+Edit navigation tabs	Upravit navigační karty	Upravit karty navigace	32dfb3ede9a2a65f
+Edit review comment	Upravit komentář k revizi	Upravit komentář v review	bac7725617e0f96f
+Eligible usage uses your ChatGPT plan. Credit settings and limits are managed in ChatGPT.	Využití, které splňuje podmínky, se započítává do vašeho tarifu ChatGPT. Nastavení kreditů a limity se spravují v ChatGPT.	Podporované využití se započítává do vašeho tarifu ChatGPT. Nastavení kreditů a limity spravujete v ChatGPT.	7aa72bb35c3ece19
+Enable notifications in system Settings to show ongoing agent activity.	Pro zobrazení probíhající aktivity agentů zapněte oznámení v Nastavení systému.	Pokud chcete vidět probíhající aktivitu agentů, zapněte oznámení v nastavení systému.	83ed1551f2c3d1be
+english	angličtina english	angličtina	ecda66e1e997fa4d
+Enter a path relative to the thread's workspace. A file already at that path is replaced.	Zadejte cestu relativní k pracovnímu prostoru vlákna. Existující soubor na této cestě bude nahrazen.	Zadejte cestu relativní k pracovnímu prostoru vlákna. Pokud na ní už soubor existuje, nahradí se.	5775e5e751d0b204
+Enter a valid API key.	Zadejte platný API klíč.	Zadejte platný klíč API.	a23cffd25d5f1c06
+Environment-wide setting. Select All projects to change it.	Nastavení pro celé prostředí. Pro změnu vyberte Všechny projekty.	Nastavení pro celé prostředí. Pokud ho chcete změnit, vyberte Všechny projekty.	7baeba88b961ec4c
+Excerpts are hidden until the guide is rewritten for the current head.	Ukázky jsou skryté, dokud nebude průvodce přepsán pro aktuální head.	Ukázky kódu jsou skryté, dokud se průvodce nepřepíše podle nejnovějšího commitu.	87ccd096596c6b9f 895ce63c150664bc
+Existing terminals will appear here when another client opens one.	Existující terminály se zde zobrazí, když nějaký otevře jiný klient.	Jakmile terminál otevře jiný klient, zobrazí se tady.	3ae025ce785427a9
+Exit	Konec	Ukončit	e0475c1e40e72822
+Expands the working threads.	Rozbalí sekci Pracuje.	Rozbalí pracující vlákna.	59f956b4745a8a17
+Failed to pair with the environment.	Spárování s prostředím selhalo.	Spárování s prostředím se nezdařilo.	25ea9413fd563724
+Failed to read notification permissions.	Oprávnění k oznámením se nepodařilo zjistit.	Nepodařilo se načíst oprávnění k oznámením.	25d449961765212f
+Failed to refresh git status.	Stav gitu se nepodařilo obnovit.	Stav Gitu se nepodařilo obnovit.	86d82205f1fe5f7b
+Failed to request notification permissions.	O oprávnění k oznámením se nepodařilo požádat.	Nepodařilo se vyžádat oprávnění k oznámením.	e2609c7786505d7f
+Failed to update project	Projekt se nepodařilo aktualizovat	Projekt se nepodařilo změnit	29a061fbe49d10e2
+Falling back to the Windows backend so T3 Code can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.	T3 Code přechází na backend Windows, aby se mohl otevřít. Až distribuci WSL opravíte, znovu zapněte backend WSL v Nastavení > Sdílení a přístup.	Aby se T3 Code otevřel, použije se místo toho backend Windows. Až bude distribuce WSL opravená, zapněte backend WSL znovu v Nastavení > Sdílení a přístup.	c3833e8fb4e7d79b
+Feature branch & continue	Vytvořit pracovní větev a pokračovat	Založit větev a pokračovat	35c210355b70166d
+Filter review files	Filtrovat soubory k revizi	Filtrovat soubory v review	58e23a6b8c7566f8
+Filter usage environments	Filtrovat využití podle prostředí	Filtrovat prostředí ve využití	a271445be61b4592
+final answers only	jen finální odpovědi	jen konečné odpovědi	3f9292c8eec80d91
+Final localhost URL	Konečná URL localhostu	Konečná URL na localhostu	5124470f73c12ee5
+Finished paragraphs	Dokončené odstavce	Hotové odstavce	edb858c509e59378
+Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.	Sbalit pracující a sledovací vlákna do sekce Pracuje. Na začátek seznamu se vrátí, když vás potřebují. Když je tato možnost zapnutá, aktivní vlákna se řadí podle času a nelze je přesouvat.	Vlákna, která pracují nebo něco sledují, seskupí do oddílu Rozpracovaná vlákna. Jakmile vás budou potřebovat, vrátí se na začátek seznamu. Když je volba zapnutá, aktivní vlákna se řadí podle času a nejde je přesouvat.	b7b0662e634f2b0f
+Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.	Sbalit pracující a sledovací vlákna do sekce Pracuje. Na začátek seznamu se vrátí, když vás potřebují. Když je tato možnost zapnutá, aktivní vlákna se řadí podle času a nelze je přesouvat.	Vlákna, která pracují nebo něco sledují, sbalí do oddílu Rozpracovaná vlákna. Jakmile vás budou potřebovat, vrátí se na začátek seznamu. Když je volba zapnutá, aktivní vlákna se řadí podle času a nejde je přesouvat.	a39859173ceced06
+For machines on your local network or tailnet. The machine keeps its own provider credentials.	Pro počítače ve vaší místní síti nebo tailnetu. Počítač si ponechává vlastní přihlašovací údaje k poskytovatelům.	Pro počítače ve vaší místní síti nebo v tailnetu. Přihlašovací údaje k poskytovatelům zůstávají na počítači.	db241d2806290873
+Force Reload	Vynutit opětovné načtení	Obnovit bez mezipaměti	f3ff0e3448460f67
+Force stop the agent	Vynuceně zastavit agenta	Vynutit zastavení agenta	a1af3dde46a1f1f9
+Force stop the agent?	Vynuceně zastavit agenta?	Vynutit zastavení agenta?	64fc680292b5ee66
+Force stopping...	Vynuceně se zastavuje…	Vynucené zastavování…	382039fd6af12147
+Fork created	Fork vytvořen	Fork je vytvořený	99cecd2c46bc6ed7
+Forward 15 seconds	Vpřed o 15 sekund	O 15 sekund vpřed	5971649eec406dd6
+Generate the complete name with no added prefix or suffix.	Vygenerovat celý název bez přidané předpony nebo přípony.	Vygeneruje celý název bez přidaného prefixu nebo přípony.	9a7af577fc282616
+Get a tour of the change, with code excerpts and notes on what needs a closer look.	Projděte si změnu s ukázkami kódu a poznámkami k tomu, co si zaslouží bližší pohled.	Nechte se změnou provést: uvidíte ukázky kódu a poznámky k místům, která si zaslouží větší pozornost.	ebb735b9586017cf
+Git action failed	Akce Gitu selhala	Akce Gitu se nezdařila	31e290fc869d43cb
+Git action failed.	Akce gitu selhala.	Akce Gitu se nezdařila.	7b8a4f8cd110064f
+Give each new thread a separate checkout.	Dát každému novému vláknu samostatný checkout.	Každé nové vlákno dostane samostatný checkout.	8026905e4e0749c4
+Guest messages are waiting	Čekají zprávy hosta	Čekají zprávy od hosta	db30c2a1ad04dfa0
+Headsets and USB microphones not listed here	Náhlavní soupravy a USB mikrofony, které zde nejsou uvedeny	Náhlavní soupravy a USB mikrofony, které tu nejsou uvedené	dd198a3086d4d527
+Hidden	Skryté	Skrytá	2d1af586539c9b77
+Hidden	Skryté	Skrytý	d034ec1ac1e1d7ae
+Hide account label	Skrýt popisek účtu	Skrýt označení účtu	79846f578813afa9
+Hide sidebar	Skrýt postranní panel	Skrýt boční panel	861840a810a02123
+Inactive days	Dny neaktivity	Dny nečinnosti	0aa9a814847ee5cd c8c52fccfab3ed12
+Initialize nested submodules too.	Inicializovat i vnořené submoduly.	Inicializuje i vnořené submoduly.	ce56f2b3158d3b23
+Inline review comment	Komentář k revizi u řádku	Komentář k řádku v rámci review	1fc9cb5575a6829b
+Input	Vstup	Odpověď	7d9704d50fa99df2
+Input	Vstup	Dotaz	6e1d559a3856612e
+Inspect changes, uncommitted edits, and turn diffs	Prohlédnout změny, necommitnuté úpravy a diffy z jednotlivých kol	Prohlédnout změny, úpravy bez commitu a diffy tahů	4669773d3fc591ca
+Inspecting cached data…	Prochází se data v mezipaměti…	Zjišťování dat v mezipaměti…	5b5ace0d962333ba
+Install a newer app build to enable notifications	Pro zapnutí oznámení nainstalujte novější sestavení aplikace	Pokud chcete zapnout oznámení, nainstalujte novější sestavení aplikace	ef321515d35aa916
+Install a transcription model for this environment in Settings → Voice, then try again.	Nainstalujte model pro přepis pro toto prostředí v Nastavení → Hlas a zkuste to znovu.	Nainstalujte pro toto prostředí model přepisu v části Nastavení → Hlas a zkuste to znovu.	a10ccb794f8ad2a5
+Installing update…	Instaluje se aktualizace…	Instalace aktualizace…	b87311431b699e09
+Interrupt what the agent is doing	Přerušit to, co agent dělá	Přeruší to, co agent právě dělá	6522a7e905640488
+Intervals must be at least 1 minute. Update this interval before saving.	Interval musí být alespoň 1 minuta. Před uložením tento interval upravte.	Interval musí být aspoň 1 minuta. Před uložením ho upravte.	8c5341faff9a2780 0e2233fb297f7c07
+Issue tracker	Systém pro issues	Issue tracker	24c9086f53cbbcf3
+Issues from your environments' projects appear here.	Zde se zobrazí issues z projektů ve vašich prostředích.	Zobrazují se tu issues z projektů ve vašich prostředích.	ae0851d12d2bdf5d
+It expired or was answered elsewhere.	Vypršela nebo byla zodpovězena jinde.	Vypršela, nebo ji už někdo vyřídil jinde.	e6ba1e177afbaf94
+It has no files.	Neobsahuje žádné soubory.	Nejsou v něm žádné soubory.	a56ad1edaf7b6799
+It has not answered Stop. Force stop ends the turn and kills the agent's processes, unless other working threads share them.	Agent nereagoval na příkaz „Zastavit“. Vynucené zastavení ukončí kolo i procesy agenta, které nesdílí s jinými aktivními vlákny.	Agent nereaguje na příkaz Zastavit. Vynucené zastavení ukončí tah. Ukončí i procesy agenta, pokud je nesdílí s jinými pracujícími vlákny.	53fefcb6e5f1ac2f
+It may be incomplete or damaged. Save the ZIP to open it in another app.	Může být neúplný nebo poškozený. Uložte ZIP a otevřete ho v jiné aplikaci.	Možná je neúplný nebo poškozený. Uložte ZIP a otevřete ho v jiné aplikaci.	7fcd2323ff2d0db8
+It may have already started. Your edit is still in the composer.	Zpráva se možná už začala zpracovávat. Vaše úprava je stále v editoru.	Možná se už začala zpracovávat. Vaše úprava je stále v editoru zpráv.	38e12614234123c2
+Its thread data did not reach this client. Reconnect and try opening it from the thread list.	Data tohoto vlákna se do klienta nepřenesla. Znovu se připojte a zkuste vlákno otevřít ze seznamu vláken.	Data vlákna se do tohoto klienta nedostala. Znovu se připojte a zkuste vlákno otevřít ze seznamu.	408c04cbb57cc040
+Keep mine	Ponechat původní koncept	Ponechat koncept	40b65812be393a15
+Keep monorepo paths separate.	Ponechat cesty v monorepu oddělené.	Cesty v monorepu zůstanou oddělené.	465e9e6cae78694f
+Keep source control requests on this environment.	Ponechat požadavky na správu verzí v tomto prostředí.	Požadavky na správu verzí zůstanou v tomto prostředí.	c0c0088eed04bdaa
+Keep the commits and add a merge commit.	Zachovat commity a přidat merge commit.	Zachová commity a přidá merge commit.	6412eceb5b20f04d
+Keep the default branch current when there are no local changes.	Udržovat výchozí větev aktuální, když nejsou žádné místní změny.	Když nejsou žádné místní změny, udržuje výchozí větev aktuální.	6c4bb78722352f63
+Keeps the full history	Zachová celou historii	Ponechá celou historii	7ad36fe589384935
+Leave empty to generate a message automatically.	Nechte prázdné a zpráva se vygeneruje automaticky.	Když pole necháte prázdné, zpráva se vygeneruje automaticky.	5052096fe0241a14 9370fdce25dca815
+Leave submodules empty for a setup script.	Nechat submoduly prázdné pro přípravný skript.	Nechá submoduly prázdné pro přípravný skript.	e414418592c89ec9
+legal	právní	právní informace	73672a131f583005
+License notice	Licenční upozornění	Licenční ujednání	91f39260b17d267c
+License notices are unavailable in this build.	Licenční upozornění nejsou v tomto sestavení dostupná.	Licenční ujednání v tomto sestavení nejsou k dispozici.	52e489b7fd529344
+Link a machine this app does not know, by its https or Tailscale address.	Propojte počítač, který tato aplikace nezná, pomocí jeho adresy https nebo Tailscale.	Propojte počítač, který tato aplikace nezná, pomocí jeho adresy https nebo adresy Tailscale.	299defa04a3b0fa0
+Live Activities enabled	Živé aktivity zapnuty	Živé aktivity jsou zapnuté	efdbea5c2d108c35
+Live Activities unavailable	Živé aktivity nejsou dostupné	Živé aktivity nejsou k dispozici	63b1d0d5fac389c6
+Loading agents…	Načítají se agenti…	Načítání agentů…	46031a631d8ffd36
+Loading archive...	Načítá se archiv…	Načítání archivu…	92d9cb431bc349b7 26a8e439cedbce61
+Loading branch status…	Načítá se stav větve…	Načítání stavu větve…	1d1e6fb25d47cdb5
+Loading branches...	Načítají se větve…	Načítání větví…	80f07b79587c75c0
+Loading branches…	Načítají se větve…	Načítání větví…	e2735f656cbb57ce
+Loading changed files	Načítají se změněné soubory	Načítání změněných souborů	49360e90b2c3fd8e
+Loading changes	Načítají se změny	Načítání změn	7bd4bc60d5154717
+Loading earlier activity…	Načítá se dřívější aktivita…	Načítání dřívější aktivity…	c00fece8b9e39d92
+Loading environments	Načítají se prostředí	Načítání prostředí	5bd53cc3c8ecec50 380ac33a4ff9f22e
+Loading file...	Načítá se soubor…	Načítání souboru…	5c8bb123352e3c35
+Loading guide…	Načítá se průvodce…	Načítání průvodce…	e53054b98f9108bc
+Loading linked cloud environments.	Načítají se propojená cloudová prostředí.	Načítání propojených cloudových prostředí.	6666c38362bcb1f6 a35685d9ad9de747
+Loading messages…	Načítají se zprávy…	Načítání zpráv…	df4264a13829e7f0
+Loading more files…	Načítají se další soubory…	Načítání dalších souborů…	099f09dc56979b98
+Loading more issues	Načítají se další issues	Načítání dalších issues	6fe4f3dc8564a2e4
+Loading more pull requests	Načítají se další pull requesty	Načítání dalších pull requestů	a33449919483e344
+Loading PDF...	Načítá se PDF…	Načítání PDF…	54b1dcb4f1e09e57
+Loading pull request details	Načítají se podrobnosti pull requestu	Načítání podrobností pull requestu	9d1499418219e1eb
+Loading stop…	Načítá se zastávka…	Načítání zastávky…	8870c2696ee9ae3a
+Loading tasks…	Načítají se úlohy…	Načítání úloh…	4fe2e7eaec4b8f59 adae883fd7189da7
+Loading terminals	Načítají se terminály	Načítání terminálů	3f1fcaff20ac5b88
+Loading threads	Načítají se vlákna	Načítání vláken	4232ec1946495fe2
+Loading threads...	Načítají se vlákna…	Načítání vláken…	4b1d10bc052bf149
+Loading threads…	Načítají se vlákna…	Načítání vláken…	5576fbfe6ee82d77
+Loading usage…	Načítá se využití…	Načítání využití…	ee01a488c3181a26
+Loading video...	Načítá se video…	Načítání videa…	694bf6d358938305
+locale	jazyk locale	jazyk a region	5fe640082d58acf3
+Long press to copy the trace ID	Dlouhým stiskem zkopírujete ID trasování	Podržením zkopírujete ID trasování	2b9745f9017f252d
+Long press to copy.	Dlouhým stiskem zkopírujete obsah položky.	Podržením zkopírujete.	7d74a624fd65f8a2
+Long press to remove from this device	Dlouhým stiskem odeberete prostředí z tohoto zařízení	Podržením odeberete z tohoto zařízení	6e83fbbb615c4c51
+Mark every layer being merged ready for review.	Označte každou slučovanou vrstvu jako připravenou ke kontrole.	Označte všechny slučované vrstvy jako připravené k review.	a73f75d3b7d5a956
+Mark ready for review	Označit jako připravený ke kontrole	Předat k review	46662d828180d1bc
+Mark this draft ready for review before merging.	Před sloučením označte tento koncept jako připravený ke kontrole.	Před sloučením označte tento návrh jako připravený k review.	7fc0162beda1b257
+Matching repositories appear as one project.	Odpovídající repozitáře se zobrazí jako jeden projekt.	Shodné repozitáře se zobrazí jako jeden projekt.	ce4805a94237702f
+Maximize device	Maximalizovat náhled zařízení	Maximalizovat zařízení	a24a6ab86b80bbe6
+Media actions	Akce s médiem	Akce s médii	f24e1d71b62d1ed7
+Merge unavailable	Sloučení není dostupné	Nelze sloučit	41d68be383b90306
+Merged	Sloučeno	Sloučené	a39354fa42762173
+merged	sloučeno	sloučený	24b2406e0c651daa
+messages queued to send	zprávy ve frontě k odeslání	zprávy čekají na odeslání	c28d4acb59f3bc45
+Messages, labels, and headings scale with this size.	Zprávy, popisky a nadpisy se přizpůsobí této velikosti.	Podle této velikosti se mění zprávy, popisky i nadpisy.	db6e935f737ae3c0
+Minutes between runs	Minuty mezi spuštěními	Minuty mezi běhy	c5e83111413c49b7
+Mixed · Set off	Smíšené · Vypnout	Různé · Vypnout	53207498f814efe0
+Mixed · Set on	Smíšené · Zapnout	Různé · Zapnout	fd569def3acc6750
+Mixed. Enter instructions for all selected targets.	Smíšené. Zadejte instrukce pro všechny vybrané cíle.	Různé hodnoty. Zadejte pokyny pro všechny vybrané cíle.	b8a24f3edd6bceda
+Mobile control surface for your live coding environments	Mobilní ovládání běžících vývojových prostředí	Mobilní ovládání vašich běžících vývojových prostředí	72204cfcf2944f48
+More activity is available on the provider.	Další aktivita je k dispozici u poskytovatele.	Další aktivita je dostupná u poskytovatele.	cbe632ee7db74b5b 62c3b9089374dccf
+More reviewers match than the provider returned. Keep typing to narrow it down.	Dotazu odpovídá více kontrolorů, než poskytovatel vrátil. Zadejte delší dotaz a výběr se zúží.	Odpovídajících recenzentů je víc, než kolik jich poskytovatel vrátil. Pište dál a výběr se zúží.	8a23ffa6c47b6760
+More search results available. Refine your search to see them.	Je k dispozici více výsledků. Zpřesněte hledání, abyste je viděli.	K dispozici jsou další výsledky. Zobrazíte je upřesněním hledání.	b8006d44bea13e81
+Move up and Move down reorder within this section. Other actions move between sections.	Příkazy „Posunout nahoru“ a „Posunout dolů“ mění pořadí vláken v této sekci. Ostatní akce přesouvají vlákna mezi sekcemi.	Akce Posunout nahoru a Posunout dolů mění pořadí v tomto oddílu. Ostatní akce přesouvají mezi oddíly.	dc00611d101531f3
+N/A	—	Není	8ad66136ad90dd4a
+Native terminal unavailable. Using text fallback.	Nativní terminál není dostupný. Použije se textová náhrada.	Nativní terminál není k dispozici. Používá se textová náhrada.	a2921f05005996dc
+Navigate up	Přejít o úroveň výš	O úroveň výš	1e9683e8ced34c3f
+New changes since this guide	Od vytvoření průvodce jsou nové změny	Od vytvoření průvodce přibyly změny	45b5af3a3b1f25a6
+New file has no newline at end of file.	Nový soubor nekončí znakem konce řádku.	Nový soubor nemá na konci znak nového řádku.	aa9a4fcd17ffd3c9
+New thread in…	Nové vlákno v…	Nové vlákno v projektu…	255cee0e782b345c
+New thread on branch	Nové vlákno na větvi	Nové vlákno ve větvi	ab1555e69ea98628
+Next run due	Nastal čas dalšího spuštění	Další běh je na řadě	26d505c29e2ee659
+Next run in less than a minute	Další spuštění za méně než minutu	Další běh za méně než minutu	d9528e496229ba89
+Next run unavailable	Čas dalšího spuštění není znám	Další běh není znám	7a2c2ccddcf38140
+No app on this device can show this format. Save or share it to open it elsewhere.	Žádná aplikace na tomto zařízení tento formát nedokáže zobrazit. Uložte ho nebo sdílejte a otevřete jinde.	Žádná aplikace na tomto zařízení neumí tento formát zobrazit. Chcete-li soubor otevřít jinde, uložte ho nebo sdílejte.	b90994319a7ac242
+No branches available	Nejsou dostupné žádné větve	Žádné dostupné větve	cf7962a96a14d4ef
+No changed files to commit.	Nejsou žádné změněné soubory ke commitu.	Žádné změněné soubory pro commit.	04312581589c000a 3cfe94b56a7f1e0a
+No environments connected	Nejsou připojena žádná prostředí	Žádná připojená prostředí	476fd625ccf17b09
+No environments connected yet.	Zatím nejsou připojena žádná prostředí.	Zatím není připojené žádné prostředí.	27c4ea0622dd8d08 4c6b2d924da2c94d
+No environments match the current filters. Change the filters to create a task.	Aktuálním filtrům neodpovídá žádné prostředí. Pro vytvoření úlohy filtry změňte.	Aktuálním filtrům neodpovídá žádné prostředí. Pokud chcete vytvořit úlohu, změňte filtry.	6736b8861264ef69
+No files found	Nenalezeny žádné soubory	Nenašly se žádné soubory	4d8592f80d61f581
+No limits available	Nejsou dostupné žádné limity	Žádné dostupné limity	3625dcd6c3fe7c45
+No local branches found.	Nenalezeny žádné místní větve.	Nenašly se žádné místní větve.	e5779ad26d05f1a2
+No longer paired	Už není spárováno	Už není spárované	cf7b299d62d7e728
+No matching people	Žádní odpovídající lidé	Žádné odpovídající osoby	c8b3f1804f03d3a6
+No matching reviewers	Žádní odpovídající kontroloři	Žádní odpovídající recenzenti	327e948a1d2432a7
+No model installed · Choose one to download	Není nainstalován žádný model · Vyberte jeden ke stažení	Není nainstalovaný žádný model · Vyberte, který stáhnout	267814be0b7b15ce
+No models available	Nejsou dostupné žádné modely	Nejsou k dispozici žádné modely	a24d19fb446705f6
+No models match	Žádné modely neodpovídají	Žádné odpovídající modely	e72fc91d7b66d8a9
+No newer version is available yet.	Zatím není dostupná žádná novější verze.	Novější verze zatím není k dispozici.	29ae57a173db626e
+No non-test files loaded yet	Zatím nejsou načteny žádné netestovací soubory	Zatím se načetly jen testovací soubory	e2806f0e024165ee
+No projects available	Nejsou dostupné žádné projekty	Nejsou k dispozici žádné projekty	614cb7779d6932a5
+No projects found	Nenalezeny žádné projekty	Nenašly se žádné projekty	78ae0b1006dcefe8
+No review diffs	Žádné diffy k revizi	Žádné diffy k review	2d6b4e67d9dec4b0
+No reviewers available	Nejsou dostupní žádní kontroloři	Žádní dostupní recenzenti	71df4cafb61178c6
+No servers registered	Žádné registrované servery	Žádné zaregistrované servery	4c233923f48b1abf
+No session limit reported	Limit relace nenahlášen	Limit relace není uvedený	b41df0905d0e909e
+No skills found.	Nenalezeny žádné skilly.	Nenašly se žádné skilly.	9202658afc17a39b
+No speech was detected. Speak again and retry dictation.	Nepodařilo se zachytit žádnou řeč. Zkuste diktovat znovu.	Nebyla zachycena žádná řeč. Zkuste diktovat znovu.	0645eef229b535b3
+No subscription limits available.	Nejsou dostupné žádné limity předplatného.	Žádné dostupné limity předplatného.	f26da703ea1d3843
+No text changes available.	Nejsou k dispozici žádné textové změny.	Žádné změny textu nejsou k dispozici.	47acf44f8ce2e014 bfa2f673593efc5c
+No weekly limit reported	Týdenní limit nenahlášen	Týdenní limit není uvedený	8860c743bf0b5088
+Nobody can be assigned here	Tady nelze nikoho přiřadit	Tady nejde nikoho přiřadit	eb46001dcc19a82b
+None assigned	Nikdo nepřiřazen	Nikdo není přiřazen	4bd5e84ea39b7c8b
+Not a git repository	Nejde o repozitář Git	Není to repozitář Gitu	bb85590a7cccb3ff
+Not a repo	Nejde o repozitář	Není repozitář	040125bbae5057f0
+Not available on this environment	V tomto prostředí není dostupné	V tomto prostředí není k dispozici	89761ede903fb92e
+Not enough storage for on-device dictation. Free device storage and retry.	Pro diktování v zařízení není dost místa. Uvolněte místo v úložišti a zkuste to znovu.	V zařízení není dost místa pro diktování. Uvolněte místo v úložišti a zkuste diktovat znovu.	8089a2d787dd6276
+Not responding to Stop	Nereaguje na Zastavit	Nereaguje na zastavení	f65f3bee24798a3c
+Notification permission needed	Je potřeba oprávnění k oznámením	Je potřeba povolit oznámení	454f7656edd90f01
+Notifications disabled	Oznámení vypnuta	Oznámení jsou vypnutá	3b3b00b87a721ef5
+Notifications unavailable	Oznámení nejsou dostupná	Oznámení nejsou k dispozici	b06180a9433ec7bc
+Notifications were denied for this app. Open Settings to enable them.	Oprávnění k oznámením bylo této aplikaci odepřeno. Povolte oznámení v Nastavení.	Tato aplikace nemá povolená oznámení. Zapnete je v Nastavení.	dfe4a75c3fdd310a
+Notifications were not enabled.	Oznámení nebyla zapnuta.	Oznámení se nezapnula.	c32e8b907cbdc263
+of records, excluded from cost	záznamů, vyřazeno z nákladů	záznamů, nezapočítáno do nákladů	ed0cb4855d8883bf
+Offline cache records will appear here after environments are used.	Záznamy offline mezipaměti se zde zobrazí, jakmile začnete používat prostředí.	Až budete prostředí používat, zobrazí se zde záznamy offline mezipaměti.	e29224da859cdcd9
+Old and new files have no newline at end of file.	Původní ani nový soubor nekončí znakem konce řádku.	Starý ani nový soubor nemá na konci znak nového řádku.	f08d0c340f114844
+Old file has no newline at end of file.	Původní soubor nekončí znakem konce řádku.	Starý soubor nemá na konci znak nového řádku.	126fbad19fa72d64
+Older comments could not be read.	Starší komentáře se nepodařilo přečíst.	Starší komentáře se nepodařilo načíst.	57ef2ee5f9ac77d8
+Oldest updated	Nejdéle neaktualizované	Nejdéle beze změny	093d5b4900e8179d
+on pace	podle plánu	rovnoměrné čerpání	0917c826a5fdee5a
+on-device	na zařízení	v zařízení	5d74dca3617f2818
+On-device speech is busy. Wait for it to finish, then retry dictation.	Rozpoznávání řeči v zařízení je zaneprázdněné. Počkejte, až skončí, a zkuste diktovat znovu.	V zařízení už probíhá rozpoznávání řeči. Počkejte, až skončí, a zkuste diktovat znovu.	e23b66ef9bf17fd7
+On-device speech quota reached. Let the device rest or charge it, then retry.	Dosažen limit rozpoznávání řeči v zařízení. Nechte zařízení odpočinout nebo ho nabijte a zkuste to znovu.	Limit rozpoznávání řeči v zařízení je vyčerpaný. Nechte zařízení chvíli v klidu nebo ho nabijte a zkuste to znovu.	fcac5dbd74aa519c
+On-device voice transcription is not available for this device language.	Přepis hlasu v zařízení není pro jazyk tohoto zařízení dostupný.	Přepis hlasu přímo v zařízení není pro nastavený jazyk dostupný.	350ec8605ea56527
+One shared item was not a supported image.	Jedna sdílená položka nebyla obrázkem v podporovaném formátu.	Jedna sdílená položka není podporovaný obrázek.	bcf3678c7b69f65d
+Ongoing activity enabled	Probíhající aktivita zapnuta	Probíhající aktivita je zapnutá	f37342ee0afd686a
+Ongoing activity unavailable	Probíhající aktivita není dostupná	Probíhající aktivita není k dispozici	c37bed0bc91263e4
+Open	Otevřít	Otevřené	a9db3324e786f4a0
+open	otevřeno	otevřený	0fd616f271df36e3
+Open legal documents in external browser	Otevírat právní dokumenty v externím prohlížeči	Otevřít právní dokumenty v externím prohlížeči	911df238f32f635f
+Open on the tracker	Otevřít v systému pro issues	Otevřít v trackeru	c3df902b7fb471d4
+Open releases	Otevřít stránku s vydáními	Otevřít vydání	c53bda742e62e95f
+Open terminal to start a shell.	Pro spuštění shellu otevřete terminál.	Otevřením terminálu spustíte shell.	44cf6b259a833938
+Open the link again after the clone to get the prompt.	Po naklonování otevřete odkaz znovu, abyste získali prompt.	Prompt získáte, když po naklonování odkaz otevřete znovu.	3175535cfc53fc61
+Opened by you	Otevřeno vámi	Vytvořená vámi	f95f9a35dff7eaa4
+Opening attachment…	Otevírá se příloha…	Otevírání přílohy…	ff6670e91c97a037
+Opening document…	Otevírá se dokument…	Otevírání dokumentu…	58484d70352b3296
+Opening file...	Otevírá se soubor…	Otevírání souboru…	2bf8727fc8b84460
+Opening files...	Otevírají se soubory…	Otevírání souborů…	9888330e39630ded
+Opening in file viewer...	Otevírá se v prohlížeči souborů…	Otevírání v prohlížeči souborů…	053322d31afcd8d2
+Opening share sheet...	Otevírá se nabídka sdílení…	Otevírání nabídky sdílení…	ac097d282bf06fab
+Opening share sheet…	Otevírá se nabídka sdílení…	Otevírání nabídky sdílení…	4a9289e77a1b2b26
+Opening terminal…	Otevírá se terminál…	Otevírání terminálu…	35deec95da214069
+Opening thread…	Otevírá se vlákno…	Otevírání vlákna…	93588122692ad0be
+Opening ZIP...	Otevírá se ZIP…	Otevírání ZIPu…	da7046455e7d4ecb
+Opens this agent's thread. Long press to copy.	Otevře vlákno tohoto agenta. Dlouhým stiskem zkopírujete obsah položky.	Otevře vlákno tohoto agenta. Podržením zkopírujete.	366f45c9a43941f7
+Opens this message in the composer for editing	Otevře tuto zprávu v editoru k úpravám	Otevře zprávu v editoru zpráv k úpravě	88fd7892a67d9bac
+Opens this turn's subagents	Otevře subagenty tohoto kola	Otevře subagenty tohoto tahu	da53e8b2e6b0f117
+Option	Možnost	Volba	44e006e05711cd76
+organization	organizace	uspořádání	691d33ebe4725a4e
+Other Bluetooth	Jiné Bluetooth	Ostatní Bluetooth	056a1fc91fc59885
+Other wired	Jiné kabelové	Ostatní kabelové	d9c969ed5c516772
+Out of date	Zastaralé	Neaktuální	222febaf80bd2401
+pair	spárovat párování	spárovat	9689e15f797be904
+Partial diff	Částečný diff	Neúplný diff	2d7d1b0c9cbc05bf
+Partial file	Neúplný náhled souboru	Částečný náhled	cf8945adc42c2347
+Paste the report into a GitHub issue. It contains the app version, the JavaScript error message, and the component stack. Error messages can quote values from the app, so read it over before sharing.	Vložte hlášení do issue na GitHubu. Obsahuje verzi aplikace, chybovou zprávu JavaScriptu a zásobník komponent. Chybové zprávy mohou citovat hodnoty z aplikace, takže si je před sdílením přečtěte.	Vložte hlášení do issue na GitHubu. Obsahuje verzi aplikace, chybovou zprávu JavaScriptu a zásobník komponent. Chybové zprávy mohou citovat hodnoty z aplikace, proto si hlášení před sdílením přečtěte.	4429ccae147b2b2f
+Pending review · Tap to edit	Čekající revize · Klepnutím upravíte	Neodeslané review · Klepnutím upravíte	293787b26fcef422
+Phones show the first four enabled sections; Android tablet rails show all enabled sections. Remaining sections appear at the top of Settings. Hidden sections appear only here. Settings always stays last. Saved on this device.	Telefony zobrazují první čtyři zapnuté sekce, boční panel na tabletech s Androidem zobrazuje všechny zapnuté sekce. Zbývající sekce se zobrazí nahoře v Nastavení. Skryté sekce jsou jen zde. Nastavení je vždy poslední. Uloženo na tomto zařízení.	Telefony zobrazují první čtyři zapnuté oddíly, postranní lišta na tabletech s Androidem všechny zapnuté oddíly. Zbylé oddíly najdete nahoře v Nastavení. Skryté oddíly se zobrazují jen zde. Nastavení je vždy poslední. Ukládá se v tomto zařízení.	594e7e2af13a8e52
+Preparing image preview...	Připravuje se náhled obrázku…	Příprava náhledu obrázku…	d7b9e42894b5f221
+Preparing preview...	Připravuje se náhled…	Příprava náhledu…	0db4c2630cd8e7d9
+Preview	Náhled	Předběžná	5d4dcc8a1fbee6bf
+Preview browser	Prohlížeč náhledu	Prohlížeč náhledů	080216bcb7953282
+Preview failed	Náhled selhal	Náhled se nezdařil	5957c075ecbc3906
+Preview limited to the first 1 MB of a truncated file.	Náhled je omezen na první 1 MB souboru.	Náhled ukazuje jen první 1 MB zkráceného souboru.	aba618e6a2fb5f83
+Preview limited to the first 1 MB. Save or share the file to read it in full.	Náhled je omezen na první 1 MB. Pro přečtení celého souboru ho uložte nebo sdílejte.	Náhled ukazuje jen první 1 MB. Celý soubor si přečtete, když ho uložíte nebo nasdílíte.	9aaf46b24c3eeb6f
+Preview unavailable	Náhled není dostupný	Náhled není k dispozici	8ee720af9d54a762
+project grouping	seskupování projektů	seskupení projektů	d6fd7f7303567e14
+Project not added	Projekt nebyl přidán	Projekt se nepřidal	f5e7433b460e2114
+Project unavailable	Projekt není dostupný	Projekt není k dispozici	8291edd601f8134e
+Provider discovery failed.	Zjišťování poskytovatelů selhalo.	Poskytovatele se nepodařilo zjistit.	55122b5dbc32e6d1
+Provider not allowed	Poskytovatel není povolen	Poskytovatel není povolený	691c08f08800a319
+Provider status refreshed.	Stav poskytovatelů obnoven.	Stav poskytovatelů se obnovil.	3ca016f9b59fd6a9
+Provider-managed agent. Its work appears in the transcript.	Agent spravovaný poskytovatelem. Jeho práce se zobrazuje v přepisu.	Agenta spravuje poskytovatel. Jeho práce se zobrazuje v záznamu.	721cb639ea5ceb9c
+Pull latest	Stáhnout nejnovější změny (pull)	Stáhnout změny	3099420f88f4a7bf
+Pull requests are unavailable for this project.	Pull requesty nejsou pro tento projekt dostupné.	Pull requesty nejsou pro tento projekt k dispozici.	1dababaacd5f2de7
+Pull requests from the selected environments' projects appear here.	Zde se zobrazí pull requesty z projektů ve vybraných prostředích.	Zobrazují se tu pull requesty z projektů ve vybraných prostředích.	d8d33036a2394ac1
+Pulling latest changes	Stahují se nejnovější změny	Stahování nejnovějších změn	33acdacef7e0371e
+Quote	Citace	Citovat	1d693f240f41851d
+Reading crash log…	Načítá se log pádů…	Čtení protokolu pádů…	f10fcce752292110
+Reading crash log…	Načítá se log pádů…	Čtení záznamu o pádech…	93eb8ae0bf209025
+Reconnect and check the thread list before trying again.	Před dalším pokusem se znovu připojte a zkontrolujte seznam vláken.	Než to zkusíte znovu, připojte se a zkontrolujte seznam vláken.	56ecc44609d48e5f
+Reconnect environment	Znovu připojit prostředí	Připojit prostředí znovu	e5d7d7bfda837f88
+Reconnect now	Znovu připojit hned	Znovu připojit	25182e5ca205e3b4
+Reconnect or ask someone with write access to retry.	Znovu se připojte nebo požádejte někoho s oprávněním k zápisu, aby to zkusil znovu.	Připojte se znovu nebo požádejte někoho s oprávněním k zápisu, ať to zkusí znovu.	05b8028688fb47d5
+Reconnect the environment to load the preview.	Pro načtení náhledu znovu připojte prostředí.	Náhled se načte po opětovném připojení prostředí.	6e3f9193be85bbba
+Reconnect the environment to load the review.	Pro načtení revize znovu připojte prostředí.	Review se načte po opětovném připojení prostředí.	58eb132e69179c66
+Reconnect the environment to load the terminal.	Pro načtení terminálu znovu připojte prostředí.	Terminál se načte po opětovném připojení prostředí.	07c684feedd0abad
+Reconnect this environment to load the conversation.	Pro načtení konverzace se k tomuto prostředí znovu připojte.	Chcete-li načíst konverzaci, znovu připojte toto prostředí.	c090d9a671e29ce6
+Reconnect to change labels.	Pro změnu štítků se znovu připojte.	Štítky půjdou změnit po opětovném připojení.	52e32ff8e57a6026
+Reconnect to delete this branch.	Pro smazání této větve se znovu připojte.	Tuto větev půjde smazat po opětovném připojení.	7d0b5223ec4c79e0
+Reconnect to load issues.	Pro načtení issues se znovu připojte.	Issues se načtou, až se prostředí znovu připojí.	d499607681259951
+Reconnect to load pull requests that aren't saved on this device.	Pro načtení pull requestů, které nejsou uložené na tomto zařízení, se znovu připojte.	Pull requesty, které nejsou uložené v tomto zařízení, se načtou po opětovném připojení.	d289eb0bd431a35a
+Reconnect to make changes.	Pro provedení změn se znovu připojte.	Změny půjdou provést po opětovném připojení.	e3637d4c1e914b96
+Reconnect to merge.	Pro sloučení se znovu připojte.	Sloučit půjde po opětovném připojení.	6121a350c9f27859
+Reconnect to save changes.	Pro uložení změn se znovu připojte.	Změny půjdou uložit po opětovném připojení.	863a6af8f7742c8a
+Reconnect to the source environment	Znovu se připojte ke zdrojovému prostředí	Připojte se znovu ke zdrojovému prostředí	35bb7e9c0725e9c4
+Reconnect to this environment and open the video again.	Znovu se připojte k tomuto prostředí a video otevřete znovu.	Obnovte připojení k tomuto prostředí a otevřete video znovu.	4b79928cebde1360
+Reconnect to this environment and try again. The file may have been moved or deleted.	Znovu se připojte k tomuto prostředí a zkuste to znovu. Soubor mohl být přesunut nebo smazán.	Obnovte připojení k tomuto prostředí a zkuste to znovu. Soubor mohl být přesunut nebo smazán.	4f032015bc741cc7
+Reconnecting device controls...	Znovu se připojuje ovládání zařízení…	Obnovování připojení k ovládání zařízení…	f2a7dbef3b6b611c
+recurring	opakující se	opakované	2a2660f4ff5ab85f
+Redo	Znovu	Opakovat	8b7c108f4c450ea9
+Refresh archived threads	Obnovit archivovaná vlákna	Načíst archivovaná vlákna znovu	28c0be74dd5fad3b
+Refresh current diff	Obnovit aktuální diff	Znovu načíst aktuální diff	96e7eff0afd7ffac
+Refresh providers	Obnovit stav poskytovatelů	Obnovit poskytovatele	034a77be6f19e5b8
+Refresh the stack before merging.	Před sloučením obnovte stack.	Před sloučením načtěte stack znovu.	4933250bfa58a326
+Refresh the stack to load its latest revisions before merging.	Před sloučením obnovte stack, aby se načetly aktuální verze jeho vrstev.	Před sloučením načtěte stack znovu, aby obsahoval nejnovější revize.	ac3738ed4aa2003c
+Refreshing source control status	Obnovuje se stav správy verzí	Obnovování stavu správy verzí	0fa16fcdb2476ac4
+regenerating title	název se generuje znovu	generuje se nový název	c222cb94d9e147e5
+Registered servers	Registrované servery	Zaregistrované servery	ccea560ea29dcb76
+Relay URL is not configured.	URL relaye není nakonfigurovaná.	URL relay není nastavená.	df5bf028621064e9
+Reload page	Znovu načíst stránku	Načíst stránku znovu	950eea5fcee22343
+Reload stream	Znovu načíst stream	Načíst stream znovu	43e70f8bd1ddf891
+Remove attachments from the composer before editing this message.	Před úpravou této zprávy odeberte přílohy z editoru.	Než začnete tuto zprávu upravovat, odeberte přílohy z editoru zpráv.	887ada5ce3e05577
+Remove incomplete connection	Odebrat neúplné připojení	Odebrat nedokončené připojení	4a5edce8eacf5f5a
+Remove recognized agent credits from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.	U hostitelů, kteří to podporují, odstraňovat ze zpráv commitů při merge a squash rozpoznané zmínky o autorství agentů. Lidské spoluautory ponechat. Platí i pro automatické sloučení. Nevztahuje se na fronty sloučení, slučování stacků ani existující commity.	Ze zpráv při sloučení a squashi odebere rozpoznané údaje o autorství agentů, pokud to hosting podporuje. Lidské spoluautory ponechá. Platí i pro automatické sloučení. Neplatí pro fronty slučování, slučování stacků a existující commity.	a3fb8ed4e97fd182
+Remove review request	Odebrat žádost o revizi	Zrušit žádost o review	6c18d86c876365ec
+Remove some attachments or context items from the draft, then paste again.	Odeberte z konceptu některé přílohy nebo položky kontextu a zopakujte vložení.	Odeberte z konceptu některé přílohy nebo položky kontextu a vložte obsah znovu.	6456979deb338e10
+Remove some context from the draft and try again.	Odeberte část kontextu z konceptu a zkuste to znovu.	Odeberte z konceptu část kontextu a zkuste to znovu.	b8e9427dcf37abec
+Remove some context from this thread's draft, then try again.	Odeberte část kontextu z konceptu tohoto vlákna a zkuste to znovu.	Odeberte z konceptu tohoto vlákna část kontextu a zkuste to znovu.	479890264f91101c
+Remove some context items from the draft before pasting more.	Než vložíte další, odeberte z konceptu některé položky kontextu.	Než vložíte další položky kontextu, některé z konceptu odeberte.	9fbedce24b1cdb36
+Reopen the closed layers before merging this stack.	Před sloučením tohoto stacku znovu otevřete zavřené vrstvy.	Než tento stack sloučíte, znovu otevřete uzavřené vrstvy.	e6c2068dcc559b96
+Repeat	Opakovat	Opakování	350a8c37a8518226
+Request copied. Send it to your workspace admin.	Žádost zkopírována. Pošlete ji administrátorovi svého pracovního prostoru.	Žádost je zkopírovaná. Pošlete ji správci pracovního prostoru.	7d916906b652735a
+Request no longer waiting	Žádost už nečeká na schválení	Žádost už nečeká na vyřízení	f4482215b2e1d77f
+Request review	Vyžádat revizi	Vyžádat review	6f697fefbc14c702
+Reset credits	Kredity na obnovení	Kredity na obnovení limitů	70fa821e7d835c51 427c46cf712e8cb6
+Reset tabs	Obnovit výchozí nastavení karet	Obnovit výchozí karty	efc1c9bd6297535c
+Reset time unavailable	Čas obnovení není dostupný	Čas obnovení není znám	d4111b58decfa721
+Resize detail pane	Změnit velikost panelu s podrobnostmi	Změnit velikost panelu podrobností	12019a2608ba018f
+Resolve the branch conflicts before merging.	Před sloučením vyřešte konflikty ve větvi.	Před sloučením vyřešte konflikty větví.	9d31e7cd446b847f
+restart	restartovat	restart	231fe0fdc5cf87a1
+Restart turn	Restartovat kolo	Restartovat tah	ddc0929c7efc970d
+Restarting and reconnecting…	Restartuje se a znovu připojuje…	Restartování a opětovné připojování…	33568e1ec527ca9b
+Resume goal	Pokračovat v plnění cíle	Pokračovat v cíli	3f4ff0cbfbaa6f2b
+Resume interrupted threads after an update or restart.	Po aktualizaci nebo restartu obnovit přerušená vlákna.	Po aktualizaci nebo restartu obnoví přerušená vlákna.	cc219dda86f357ab
+Resume queue	Obnovit odesílání z fronty	Obnovit frontu	9df6e76c54408bf3
+Retry cancel	Zkusit zrušení znovu	Znovu zrušit	3e57ed46943fa383
+Retry diff	Zkusit diff znovu	Načíst diff znovu	6303d25312581389
+Retry import	Zkusit import znovu	Znovu importovat	96b19f9f77cdd2a1
+Retry loading files	Znovu zkusit načíst soubory	Znovu načíst soubory	f2e86edcf3904f34
+Retry loading more issues	Znovu zkusit načíst další issues	Zkusit znovu načíst další issues	916ef61df1b2381a
+Retry loading remaining files	Znovu zkusit načíst zbývající soubory	Znovu načíst zbývající soubory	14ef7f4326f2df8f
+Retry or remove the failed attachment	Zkuste přílohu nahrát znovu nebo ji odeberte	Zkuste přílohu nahrát znovu, nebo ji odeberte	35325225704f953e
+Retry workspace preparation	Zkusit přípravu pracovního prostoru znovu	Zkusit znovu připravit pracovní prostor	dcdf040dcbb09692
+Retrying connection…	Znovu se zkouší připojení…	Opakování připojení…	20973d6691a119af
+Return key	Klávesa Enter	Klávesa Return	10de548c96c85de5
+return key	klávesa Enter return	klávesa return	962bf4b27886035b
+Reveal account label	Zobrazit popisek účtu	Zobrazit označení účtu	405bf172f0f71621
+Review	Revize	Revize kódu	d406c2f949c04a70
+Review	Revize	Nutné review	1fa0046331b64509
+Review files	Soubory k revizi	Soubory v review	c06689520944338f
+Review guides are disabled for this server.	Funkce průvodce kontrolou je na tomto serveru vypnutá.	Průvodci pro review jsou na tomto serveru vypnutí.	ecdbc68ab1aca281 0bd195c272af522b
+Review unavailable	Revize není dostupná	Review není dostupné	c3ceec490d628d41
+Reviewer ID	ID kontrolora	ID recenzenta	918b4496d1ae7122
+Reviewer login or ID	Uživatelské jméno nebo ID kontrolora	Login nebo ID recenzenta	78debc9b193a2bc2
+Reviews	Revize	Review	b5d62a74089a2228 ce1b5bbd4fb7b003
+Reviews approved	Schváleno po revizi	Review schválena	218e27e503f25235
+Rewriting guide	Přepisuje se průvodce	Průvodce se přepisuje	49bca132e5515463
+Rewriting…	Přepisuje se…	Přepisování…	21f72fce9572fbf5
+Rotate URL	Obměnit URL	Vyměnit URL	0959611c48dfe55f
+Rotate URL?	Obměnit URL?	Vyměnit URL?	9356ebdd147d1485
+Rotating…	Obměňuje se…	Výměna…	393269ea7643556e
+Route not found	Cesta nenalezena	Obrazovka nenalezena	ca91bde751481f6e
+Run after the current turn	Zpracovat po skončení aktuálního kola	Spustí se po aktuálním tahu	3b22f02b2bbd49c2
+Run in	Spustit v	Spouštět v	a7b5526677a20ae6
+Runs continue one conversation. Deleting it also deletes this task.	Při každém spuštění úloha pokračuje ve stejné konverzaci. Smazáním jejího vlákna se smaže i tato úloha.	Běhy pokračují v jedné konverzaci. Když ji smažete, smaže se i tato úloha.	7727e51950850a6e
+Runs continue one conversation. The first run starts the thread. Deleting it also deletes this task.	Při každém spuštění úloha pokračuje ve stejné konverzaci. Při prvním spuštění založí vlákno. Smazáním vlákna se smaže i tato úloha.	Běhy pokračují v jedné konverzaci. První běh založí vlákno. Když ho smažete, smaže se i tato úloha.	afe23b12c7029da3
+Runs go to	Cílové vlákno	Kam běhy směřují	77a5ed2fca169850
+Runs only when every filter matches. Other requests are logged as filtered. Separate “is one of” values with commas; a value can't contain a comma.	Spouští se, jen když odpovídají všechny filtry. Ostatní požadavky se zalogují jako odfiltrované. Hodnoty u „je jedním z“ oddělujte čárkami; hodnota nesmí obsahovat čárku.	Spustí se, jen když vyhoví všechny filtry. Ostatní požadavky se zaznamenají jako odfiltrované. Hodnoty podmínky „je jedno z“ oddělte čárkami; hodnota nesmí obsahovat čárku.	a468edf0dfec5d4a 3c5185df378edef9
+Runs share one thread, each in a fresh session without earlier runs' context. Deleting it also deletes this task.	Úloha při každém spuštění používá stejné vlákno, ale novou relaci bez kontextu z předchozích spuštění. Smazáním vlákna se smaže i tato úloha.	Běhy sdílejí jedno vlákno, každý v nové relaci bez kontextu předchozích běhů. Když ho smažete, smaže se i tato úloha.	5e40373706a2f8cd
+Runs share one thread, each in a fresh session without earlier runs' context. The first run starts the thread. Deleting it also deletes this task.	Úloha při každém spuštění používá stejné vlákno, ale novou relaci bez kontextu z předchozích spuštění. Při prvním spuštění založí vlákno. Smazáním vlákna se smaže i tato úloha.	Běhy sdílejí jedno vlákno, každý v nové relaci bez kontextu předchozích běhů. První běh vlákno založí. Když ho smažete, smaže se i tato úloha.	73c678900f43eb97
+Runtime	Běhové prostředí	Oprávnění	9102cb0042528fe0
+Runtime	Běhové prostředí	Runtime	7785b9c923092c58
+Save the task to get its webhook URL.	Pro získání URL webhooku úlohu uložte.	Uložením úlohy získáte její URL webhooku.	b43af2c4f52aa102 377aa4ea24aa0c3b
+Saved comments are private until you submit your review.	Uložené komentáře jsou soukromé, dokud revizi neodešlete.	Dokud review neodešlete, uložené komentáře uvidíte jen vy.	04455cce34bd64d6 f286c9e7cc8566bc
+Saved key · enter a new one to replace	Uložený klíč · zadáním nového ho nahradíte	Klíč je uložený · zadáním nového ho nahradíte	3f8f50ccfe32de0f
+Saving and sharing files is unavailable on this device.	Ukládání a sdílení souborů není na tomto zařízení dostupné.	Na tomto zařízení nejde soubory ukládat ani sdílet.	fd9d2ae3840573a0
+Saving image…	Ukládá se obrázek…	Ukládání obrázku…	185e40f146327a75
+Saving task	Ukládá se úloha	Ukládání úlohy	a4a6198c6841fb28
+Scan again	Znovu vyhledat poskytovatele	Vyhledat znovu	fafcf022ae34940d
+Scanned QR code did not contain a pairing URL.	Naskenovaný QR kód neobsahoval párovací URL.	Naskenovaný QR kód neobsahuje párovací URL.	6ab64ac5ef3524e8
+Scanned QR code was not recognized.	Naskenovaný QR kód nebyl rozpoznán.	Naskenovaný QR kód se nepodařilo rozpoznat.	67fd501fd7aa6a46
+Scanning provider transcripts…	Prohledávají se přepisy poskytovatelů…	Procházení záznamů poskytovatelů…	4b827ffba959c157 d1c32e217a2344a5
+Search people by name or handle on the repositories' hosts.	Hledejte lidi podle jména nebo přezdívky na hostitelích repozitářů.	Hledejte lidi podle jména nebo uživatelského jména ve službách, kde jsou repozitáře uložené.	e318789916f3d4fc
+Search reviewers	Hledat kontrolory	Hledat recenzenty	b5bb030441c94d6d
+Search the labels of the repositories this list covers.	Hledejte ve štítcích repozitářů, které tento seznam pokrývá.	Hledejte ve štítcích repozitářů, které tento seznam zahrnuje.	cc0cae803c3b94fd
+Searching files…	Hledají se soubory…	Hledání souborů…	51b91978b22fe2c8
+Select a current line, then choose “Move draft to this line” from its menu.	Vyberte aktuální řádek a v jeho nabídce zvolte „Přesunout koncept na tento řádek“.	Vyberte některý ze současných řádků a v jeho nabídce zvolte „Přesunout koncept na tento řádek“.	624da266e73f125b
+Select a project with a checkout on a connected environment.	Vyberte projekt s checkoutem v připojeném prostředí.	Vyberte projekt, který má checkout v připojeném prostředí.	1a4a8e845b1c3a17
+Select fewer lines to fit the context limit.	Vyberte méně řádků, aby se vešly do limitu kontextu.	Vyberte méně řádků, aby se výběr vešel do limitu kontextu.	386f23619f62ca3a 59d1d5892fa0fffc
+Select more surrounding text to cite its source accurately.	Vyberte více okolního textu, aby šlo přesně určit jeho zdroj.	Vyberte i část okolního textu, aby šlo přesně určit zdroj citace.	53662b2b0650e791
+Select range end	Vybrat konec rozsahu	Vyberte konec rozsahu	1a81ba3d88b688b6
+Selected environments use different values	Vybraná prostředí používají různé hodnoty	Vybraná prostředí mají různé hodnoty	2e07ac73a545eb58
+Selected project checkouts use different values	Vybrané checkouty projektu používají různé hodnoty	Vybrané checkouty projektu mají různé hodnoty	5debd2174f396089
+Send finished recordings to this environment.	Posílat dokončené nahrávky do tohoto prostředí.	Dokončené nahrávky se odesílají do tohoto prostředí.	5f6a1e43c1257d01
+Send it to one person. It works once and expires in 24 hours.	Pošlete ho jedné osobě. Funguje jednou a vyprší za 24 hodin.	Pošlete ho jednomu člověku. Funguje jednou a vyprší za 24 hodin.	28c84c847635a0eb c0a91279ab9b7a3e
+Send or dismiss pending guest messages in the thread before creating a new link.	Před vytvořením nového odkazu odešlete nebo odmítněte čekající zprávy hosta ve vlákně.	Než vytvoříte nový odkaz, odešlete nebo odmítněte čekající zprávy hosta ve vlákně.	e99e4f88c2647948
+Sends on reconnect	Odešle se po opětovném připojení	Odešle se po připojení	886e14ffa9ebceea 79e1c2414afe8ab5
+Server attachment support is still loading.	Podpora příloh na serveru se ještě načítá.	Ještě se zjišťuje, jestli server podporuje přílohy.	b0a1dc7cdfcb3222
+Set up Accessibility	Nastavit zpřístupnění	Nastavit Zpřístupnění	bec9cd92b8557fb9
+Set up Full Disk Access	Nastavit úplný přístup k disku	Nastavit Plný přístup k disku	b4083a48aa3b4572
+Set up Screen Recording	Nastavit nahrávání obrazovky	Nastavit Nahrávání obrazovky	90ccaf218f2b1927
+Set up this provider on web or desktop, or select another model.	Nastavte tohoto poskytovatele na webu nebo v desktopové aplikaci, nebo vyberte jiný model.	Nastavte tohoto poskytovatele na webu nebo na desktopu, nebo vyberte jiný model.	a7a253c5faa4cd0d
+Setup script failed	Přípravný skript selhal	Přípravný skript se nezdařil	593ab30020cdb089
+Share PR data with other enabled environments.	Sdílet data PR s ostatními povolenými prostředími.	Sdílí data PR s ostatními zapnutými prostředími.	ee277fa06d5b661e
+Show a section to add it back to navigation.	Zobrazte sekci, abyste ji vrátili do navigace.	Když některou sekci zobrazíte, vrátí se do navigace.	2bd5ef6aa4afc5f4
+Show each paragraph or code block as it completes.	Zobrazit každý odstavec nebo blok kódu, jakmile je hotový.	Zobrazí každý odstavec nebo blok kódu, jakmile je hotový.	4049cded13bd35e9
+Show every workspace as its own project.	Zobrazit každý pracovní prostor jako samostatný projekt.	Každý pracovní prostor se zobrazí jako samostatný projekt.	d27dc4544061a91e
+Show sidebar	Zobrazit postranní panel	Zobrazit boční panel	01b207e2441ffb52
+Show the answer when the agent finishes.	Zobrazit odpověď, až agent skončí.	Zobrazí odpověď, až agent skončí.	5289ecdc32c9f73d
+Shutting down…	Vypíná se…	Vypínání…	f11aaf8b1318f67b
+sidebar	postranní panel	boční panel	35434155d8f79898
+sign in	přihlásit přihlášení	přihlásit se	d29aa6295b2ed960
+Sign in	Přihlásit se	Přihlášení	bf8f51da569244c6
+Sign in with	Přihlásit se pomocí	Přihlásit se přes	6807a49afa0a3a1a
+sign out	odhlásit odhlášení	odhlásit se	15368ca423bc9cd5
+Skip requests older than (minutes)	Maximální stáří požadavku (v minutách)	Přeskočit požadavky starší než (minuty)	91f00ce131649230
+Skip submodules declared inside other submodules.	Přeskočit submoduly deklarované uvnitř jiných submodulů.	Přeskočí submoduly uvedené v jiných submodulech.	8049865375899930
+Some attachments could not be copied. Reconnect to the source environment and copy them again.	Některé přílohy se nepodařilo zkopírovat. Znovu se připojte ke zdrojovému prostředí a zkopírujte je znovu.	Některé přílohy se nepodařilo zkopírovat. Obnovte připojení ke zdrojovému prostředí a zkopírujte je znovu.	e801fd29a6a00ce7
+Some environments need an update	Některá prostředí potřebují aktualizaci	Některá prostředí je potřeba aktualizovat	015efd07ad28c06c
+Some environments were updated	Některá prostředí byla aktualizována	Nastavení se aktualizovalo jen v některých prostředích	dfcfe85561376db5
+Some shared content was skipped	Část sdíleného obsahu byla přeskočena	Část sdíleného obsahu se přeskočila	e1b165f1d98ec781
+Speech model download failed. Check your network connection and retry.	Stažení modelu řeči selhalo. Zkontrolujte připojení k síti a zkuste to znovu.	Model řeči se nepodařilo stáhnout. Zkontrolujte připojení k síti a zkuste to znovu.	8a19f6f0c1001fca
+Speech recognition could not process the complete recording. No text was added. Retry dictation.	Rozpoznávání řeči nedokázalo zpracovat celou nahrávku. Nebyl přidán žádný text. Zkuste diktovat znovu.	Rozpoznávání řeči nedokázalo zpracovat celou nahrávku. Žádný text se nepřidal. Zkuste diktovat znovu.	643be3611cc2511b
+Staged, unstaged, and untracked files	Změny připravené i nepřipravené ke commitu a nesledované soubory	Připravené, nepřipravené a nesledované soubory	9928b8d47dd6995d
+Standard Android navigation bar and side rail.	Standardní navigační lišta a boční panel Androidu.	Standardní navigační lišta Androidu a postranní lišta.	ca84d713416648b5
+Start a fresh session	Začít novou relaci	Zahájit novou relaci	1569c234ac53787a
+Start a task	Začít úlohu	Začít úkol	1543e498e4ea156e
+Start a task without a project	Začít úlohu bez projektu	Začít úkol bez projektu	b9a1a613925b45ad f2114d3e53c54952
+Start new threads in the existing workspace.	Začínat nová vlákna v existujícím pracovním prostoru.	Nová vlákna začnou ve stávajícím pracovním prostoru.	5d846b3658d199c0
+Start new threads in the last project you used on this device.	Začínat nová vlákna v projektu, který jste na tomto zařízení použili naposledy.	Nová vlákna se založí v projektu, který se na tomto zařízení použil naposledy.	79f104850584367f
+Start or reconnect an environment before adding a project.	Než přidáte projekt, spusťte prostředí nebo se k němu znovu připojte.	Než přidáte projekt, spusťte nebo znovu připojte prostředí.	ea5758af01cd62b9
+Start the turn over with this message	Začít kolo znovu s touto zprávou	Začne tah znovu s touto zprávou	80169c716c793021
+Start tour	Začít prohlídku	Spustit prohlídku	adcd37a924a1963c
+Starting the task…	Spouští se úloha…	Spouštění úkolu…	3931dd33281646aa
+Starting the thread…	Spouští se vlákno…	Spouštění vlákna…	92be104537cb5f65
+Startup crash records are only kept in store and TestFlight builds.	Záznamy o pádech při spuštění se uchovávají jen v sestaveních z obchodu a TestFlightu.	Záznamy o pádech při spuštění se uchovávají jen v sestaveních z obchodu s aplikacemi a z TestFlightu.	7464b878a45eda77
+Steer waiting for the agent to read it after the running command finishes	Usměrnění čeká, až si ho agent přečte po dokončení běžícího příkazu	Usměrnění čeká, až si ho agent po dokončení běžícího příkazu přečte	270bc6ec122a3a2f
+Stop sharing?	Přestat sdílet?	Ukončit sdílení?	c5385a5c132bc69a
+Stop the computer from sleeping while agents work. Closing a laptop lid still sleeps it.	Zabránit počítači v uspání, zatímco agenti pracují. Zavřením víka notebooku se stejně uspí.	Počítač se neuspí, dokud agenti pracují. Zavřením víka se notebook uspí i tak.	6422aaf10e826a7a
+Storage unavailable	Úložiště není dostupné	Úložiště není k dispozici	4a9e45a2d7e44691
+Subscription remaining	Zbývající kapacita předplatného	Zbývá z předplatného	ade298c5abfaf274
+Summarize your review…	Shrňte svou revizi…	Shrňte své review…	06c06a503c83530f
+Summary required to request changes…	Pro vyžádání změn je nutné shrnutí…	K vyžádání změn je potřeba shrnutí…	8a8c007a40e085a1
+Switch branch, create branch, or move to a worktree	Přepnout větev, vytvořit větev nebo přejít do worktree	Přepnout nebo vytvořit větev, přesunout do worktree	0951cf56cf62050c
+Switch branches before publishing changes from this draft.	Před publikováním změn z tohoto konceptu přepněte větev.	Než zveřejníte změny z tohoto konceptu, přepněte na jinou větev.	94518658fce7d46b
+Switching branch	Přepíná se větev	Přepínání větve	f585190f86076b05
+Switching branch...	Přepíná se větev…	Přepínání větve…	bfa67bf6b0dd1bdf
+Syncing messages…	Synchronizují se zprávy…	Synchronizace zpráv…	31bba4f1e8eedc76
+Syncing threads...	Synchronizují se vlákna…	Synchronizace vláken…	73ae933280f91012
+System	Systém	Systémové	e6bbd3172ca966b4
+T3 Account	Účet T3	T3 Account	e629567149ce1724
+T3 Code could not save this approval, so the page stays blocked. Check that the disk is not full and its data folder is writable, then try again.	T3 Code nemohl toto schválení uložit, takže stránka zůstává blokovaná. Zkontrolujte, že disk není plný a do datové složky lze zapisovat, a zkuste to znovu.	T3 Code toto schválení nemůže uložit, takže stránka zůstává zablokovaná. Zkontrolujte, že disk není plný a do složky s daty aplikace jde zapisovat, a zkuste to znovu.	ee00a5e4bf95c9bf
+T3 Code will restart to install it. Any running tasks will be interrupted.	T3 Code se kvůli instalaci restartuje. Všechny běžící úlohy budou přerušeny.	T3 Code se kvůli instalaci restartuje. Všechny běžící úkoly se přeruší.	20e91b9d22c2f46f
+T3 Code will use the Windows backend for this launch and retry WSL the next time the app starts.	T3 Code při tomto spuštění použije backend Windows a WSL zkusí znovu při příštím spuštění aplikace.	T3 Code při tomto spuštění použije backend Windows a WSL zkusí znovu při dalším startu aplikace.	1f0546c43b56fda7
+Table limited to the first 100 rows and 30 columns. Source shows the rest.	Tabulka je omezena na prvních 100 řádků a 30 sloupců. Zbytek najdete ve zdroji.	Tabulka ukazuje jen prvních 100 řádků a 30 sloupců. Zbytek najdete v zobrazení Zdroj.	8d035762fcba998e
+Tap <1>+</1> to add one.	Klepnutím na <1>+</1> ji přidáte.	Přidáte ho klepnutím na <1>+</1>.	28494052dfb4647a
+Tap someone to request a review. Tap a requested reviewer to remove the request. Changes are sent when you close this sheet.	Klepnutím na osobu požádáte o revizi. Klepnutím na požádaného kontrolora žádost odeberete. Změny se odešlou po zavření tohoto panelu.	Klepnutím na člověka vyžádáte review. Klepnutím na už požádaného recenzenta žádost zrušíte. Změny se odešlou, až tento panel zavřete.	f9d3c8aa453829ce
+Tap the first and last line to select a range.	Rozsah vyberete klepnutím na první a poslední řádek.	Klepnutím na první a poslední řádek vyberete rozsah.	a9cfb9dc887fe72e 90de47fa94f44b62
+Tap to scan	Klepnutím naskenujete	Skenovat klepnutím	43f4881f5172b3f8 5aecefdf7630f733
+Task enabled	Úloha zapnuta	Úloha je zapnutá	6fd2a4b4beb6fdc4
+Task running	Úloha běží	Běží úloha	06e095c8cf5adbd3
+Terminal access unavailable	Přístup k terminálu není dostupný	Přístup k terminálu není k dispozici	e07f393a93b63f8a
+Test	Test	Podmínka	10f5f1cd2604f6b7
+Test files are hidden from this review.	Testovací soubory se v této revizi nezobrazují.	Testovací soubory jsou v tomto review skryté.	f23504b38c62f3f3
+That message already started, so the edit was discarded.	Zpráva se už začala zpracovávat. Změny se proto zahodily.	Zpráva se už začala zpracovávat, takže se úprava zahodila.	0bb45e49433354bd
+That message already started. Your edit is back in the composer.	Zpráva se už začala zpracovávat. Vaše úprava je zpět v editoru.	Zpráva se už začala zpracovávat. Vaše úprava je zpět v editoru zpráv.	7ecfc36e54bf413d
+The branch changed since you wrote a comment. Choose its current line before submitting.	Větev se od napsání komentáře změnila. Před odesláním vyberte řádek, ke kterému teď komentář patří.	Větev se od napsání komentáře změnila. Před odesláním vyberte, ke kterému řádku teď patří.	f1106c0ee1ca54b6 ea4c5dfc0f3a3e2a
+The branch changed. Reload before adding line comments.	Větev se změnila. Než přidáte komentáře k řádkům, znovu načtěte změny.	Větev se změnila. Než přidáte komentáře k řádkům, načtěte ji znovu.	8731a3896978fa9f
+The branch could not be checked out.	Větev se nepodařilo checkoutnout.	Na tuto větev se nepodařilo přepnout.	1492ec5f1b946150
+The car’s microphone	Mikrofon auta	Mikrofon v autě	cdae9f90f1045877
+The connection dropped before this finished.	Připojení spadlo dřív, než se to dokončilo.	Připojení se přerušilo dřív, než se operace dokončila.	24d9cbd49d4a3685
+The current URL stops working immediately.	Aktuální URL okamžitě přestane fungovat.	Současná adresa URL okamžitě přestane fungovat.	5711fad64864f5bd
+The device could not save your filters. Try again.	Zařízení nemohlo uložit vaše filtry. Zkuste to znovu.	Filtry se v zařízení nepodařilo uložit. Zkuste to znovu.	5e04eca857412078
+The device could not save your views. Try again.	Zařízení nemohlo uložit vaše zobrazení. Zkuste to znovu.	Zobrazení se v zařízení nepodařilo uložit. Zkuste to znovu.	627b14be9aa10437
+The device preference was saved. Update older environment servers to apply the setting there.	Předvolba zařízení byla uložena. Aby se nastavení projevilo i ve starších prostředích, aktualizujte jejich servery.	Předvolba zařízení se uložila. Aby platila i na starších serverech prostředí, aktualizujte je.	fffee9da1a1944db
+the environment	prostředí	bez názvu	3551bb2834c95a71
+The file could not be loaded. Please try again.	Soubor se nepodařilo načíst. Zkuste to prosím znovu.	Soubor se nepodařilo načíst. Zkuste to znovu.	7a3a623d99a79a3f
+The host didn't answer. Try again in a moment.	Hostitel neodpověděl. Zkuste to za chvíli znovu.	Služba neodpověděla. Zkuste to za chvíli znovu.	437648969f55db6f
+The local file is unavailable. Attach it again.	Místní soubor není dostupný. Připojte ho znovu.	Místní soubor není dostupný. Přiložte ho znovu.	6a8a218eb3d45efb
+The page has not shown yet. Try again in a moment.	Stránka se ještě nezobrazila. Zkuste to za chvíli znovu.	Stránka se zatím nezobrazila. Zkuste to za chvíli znovu.	ada53532986920ee
+The pending task could not be removed.	Čekající úlohu se nepodařilo odebrat.	Čekající úkol se nepodařilo odebrat.	12a912f709be37d3
+The preview tunnel is off there, so its local servers only open in the streamed browser.	Tunel pro náhledy je v tomto prostředí vypnutý, takže stránky místních serverů lze otevřít jen ve streamovaném prohlížeči.	Tunel pro náhled je tam vypnutý, takže se jeho místní servery otevírají jen ve streamovaném prohlížeči.	82bcca755b3375da
+The project was created but has not reached this device yet. It will appear in the project list once the connection catches up.	Projekt byl vytvořen, ale na tomto zařízení ještě není dostupný. Po dokončení synchronizace se objeví v seznamu projektů.	Projekt se vytvořil, ale na tomto zařízení zatím není dostupný. V seznamu projektů se objeví po synchronizaci dat.	b7dc7d87177ab427
+The prompt opens in a new task once the clone starts.	Prompt se otevře v nové úloze, jakmile začne klonování.	Prompt se otevře v novém úkolu, jakmile se spustí klonování.	5154426f23880dcf
+The provider could not complete this action.	Poskytovatel tuto akci nedokončil.	Poskytovatel nedokázal tuto akci dokončit.	691d159de2a9d31e
+The provider could not complete this action. Try again.	Poskytovatel tuto akci nedokončil. Zkuste to znovu.	Poskytovatel nedokázal tuto akci dokončit. Zkuste to znovu.	67be8dbe33272c02
+The provider has more reviewers than are listed here. Search to find them.	Poskytovatel má více kontrolorů, než je zde uvedeno. Další najdete vyhledáváním.	Poskytovatel má víc recenzentů, než je tu uvedeno. Najdete je hledáním.	e1ef3b488504ac6e
+The provider has more reviewers than it returned. Find additional reviewers on the provider.	Poskytovatel vrátil jen část kontrolorů. Další kontrolory najdete přímo u poskytovatele.	Poskytovatel má víc recenzentů, než kolik jich vrátil. Další najdete přímo u něj.	bc7359ebbe28ba03
+The provider process for this request is no longer available. Interrupt or restart the run to continue.	Proces poskytovatele pro tento požadavek už není dostupný. Pro pokračování běh přerušte nebo restartujte.	Proces poskytovatele pro tuto žádost už není dostupný. Chcete-li pokračovat, přerušte běh nebo ho spusťte znovu.	00c7d74fcc606d43 a5060e6a344b5097
+The request is still waiting. Try again.	Žádost stále čeká na schválení. Zkuste to znovu.	Žádost stále čeká. Zkuste to znovu.	52820fec157bb739
+The requested model is not available, so your default is used.	Požadovaný model není dostupný, proto se použije váš výchozí.	Požadovaný model není dostupný, takže se použije váš výchozí.	5e09174604d3bc96
+The review will load as soon as the environment is ready.	Revize se načte, jakmile bude prostředí připravené.	Review se načte, jakmile bude prostředí připravené.	202963f8f7fc9a31
+The selected project is unavailable. Reconnect and try again.	Vybraný projekt není dostupný. Znovu se připojte a zkuste to znovu.	Vybraný projekt není dostupný. Připojte se znovu a zkuste to ještě jednou.	10521545b6e92148
+The server could not prepare it.	Server to nemohl připravit.	Serveru se nepodařilo prověření připravit.	94a98eaedcb11fe4
+The server could not prepare triage.	Server nedokázal připravit podklady k posouzení issue.	Serveru se nepodařilo připravit prošetření.	432b9348e3be0d06
+The server did not report whether this project is at the repository root, so this worktree cannot be reused safely. Update the server or choose another branch.	Server nenahlásil, zda je tento projekt v kořeni repozitáře, takže tento worktree nelze bezpečně znovu použít. Aktualizujte server nebo zvolte jinou větev.	Server neuvedl, jestli je tento projekt v kořeni repozitáře, takže tento worktree nelze bezpečně použít znovu. Aktualizujte server, nebo vyberte jinou větev.	d34728de093178e2
+The shared content is already reserved for another project draft.	Sdílený obsah je už rezervovaný pro koncept jiného projektu.	Sdílený obsah už je vyhrazený pro jiný koncept zprávy v projektu.	d24ff457f6193230
+The shared content is no longer in the inbox.	Sdílený obsah už není ve schránce pro příchozí sdílení.	Sdílený obsah už není ve schránce.	e89422a28c0fd585
+The shared content is no longer in the inbox. You can continue editing this task draft.	Sdílený obsah už není ve schránce pro příchozí sdílení. V úpravách konceptu této úlohy můžete pokračovat.	Sdílený obsah už není ve schránce. Koncept úkolu můžete dál upravovat.	64338d507e708bef
+The shared content is not supported by the composer.	Sdílený obsah editor zprávy nepodporuje.	Editor zpráv tento sdílený obsah nepodporuje.	9d9ddc35066f316b
+The shared content reservation changed before it could be released.	Rezervace sdíleného obsahu se změnila dříve, než ji šlo uvolnit.	Rezervace sdíleného obsahu se změnila dřív, než se ji podařilo uvolnit.	b29f21f87ffc7fd2
+The side chat was created, but it did not reach this device.	Vedlejší chat byl vytvořen, ale do tohoto zařízení nedorazil.	Vedlejší chat se vytvořil, ale do tohoto zařízení se nedostal.	5763c826957910cf
+The sidebar couldn't be displayed	Postranní panel se nepodařilo zobrazit	Boční panel se nepodařilo zobrazit	cf0225a9a4404255
+The speech engine could not process the complete recording. No text was added. Retry dictation.	Modul pro rozpoznávání řeči nedokázal zpracovat celou nahrávku. Žádný text se nepřidal. Zkuste diktovat znovu.	Hlasový modul nedokázal zpracovat celou nahrávku. Žádný text se nepřidal. Zkuste diktovat znovu.	4d1c8a139b5f9076
+The task could not be saved to the outbox.	Úlohu se nepodařilo uložit do fronty k odeslání.	Úkol se nepodařilo uložit do fronty k odeslání.	5ed58f4bd714f5b2
+The thread could not be un-settled.	Vyřízení vlákna se nepodařilo zrušit.	Vlákno se nepodařilo vrátit mezi aktivní.	57e709214d46e57b
+The thread could not be woken.	Vlákno se nepodařilo probudit.	Odložení vlákna se nepodařilo zrušit.	62e60c21801387a4
+The upload was refused.	Nahrávání bylo odmítnuto.	Nahrání bylo odmítnuto.	ca6caf15eddf0fb3
+The voice recorder isn’t ready. Try again.	Hlasový záznamník není připravený. Zkuste to znovu.	Záznam hlasu není připravený. Zkuste to znovu.	136e886dfbe5951a
+The ZIP wasn't downloaded. Try again to list its files.	ZIP se nestáhl. Zkuste to znovu, abyste viděli jeho soubory.	ZIP se nestáhl. Zkuste to znovu, aby se zobrazil seznam souborů.	bde787813659d239
+theme	motiv	téma	188778c40233720d
+There is no visible output to attach.	Není žádný viditelný výstup k připojení.	Není tu žádný viditelný výstup, který by šlo připojit.	cf516cf6181ce51f
+This account is no longer reporting limits on the selected environments.	Tento účet už ve vybraných prostředích nehlásí limity.	Tento účet už ve vybraných prostředích limity nehlásí.	f4371ee0a9c00c07 726ece0c7139ce8a
+This certificate is not for this address.	Tento certifikát nepatří k této adrese.	Tento certifikát není určený pro tuto adresu.	fafa28a9a0c86ad8
+This comment makes the message too long to send. Shorten it to save and close.	Kvůli tomuto komentáři by byla zpráva příliš dlouhá na odeslání. Zkraťte komentář, abyste mohli změny uložit a okno zavřít.	S tímto komentářem je zpráva na odeslání příliš dlouhá. Zkraťte ho, ať ho můžete uložit a zavřít.	bc1744e3ef64b892 cf063d4a1ffd5c6e
+This comment would make the message too long to send. Shorten the comment or draft.	Kvůli tomuto komentáři by byla zpráva příliš dlouhá na odeslání. Zkraťte komentář nebo koncept.	S tímto komentářem by zpráva byla příliš dlouhá na odeslání. Zkraťte komentář nebo koncept.	614b0a0f5533606c
+This connection cannot clone projects.	Toto připojení nemůže klonovat projekty.	Toto připojení neumožňuje klonovat projekty.	98c8a37e64c214c8
+This connection cannot control this task. You can still edit your draft.	Toto připojení nemůže tuto úlohu ovládat. Svůj koncept můžete dál upravovat.	Toto připojení nemůže tento úkol ovládat. Koncept můžete dál upravovat.	59d08d0655f9c685 c19358bac32e58e8
+This connection cannot respond to approvals.	U tohoto připojení nelze rozhodovat o žádostech o schválení.	Toto připojení nemůže odpovídat na žádosti o schválení.	1da0581ed9634ac7 72eea7fa7943b0d7
+This connection cannot update the thread's branch.	Toto připojení nemůže aktualizovat větev vlákna.	Toto připojení nemůže změnit větev vlákna.	ba2b444c4aebc6ec
+This connection does not have permission to view terminals.	Toto připojení nemá oprávnění zobrazovat terminály.	Toto připojení nemá oprávnění zobrazit terminály.	ca7b727c621e6a82
+This context selection is too large to copy. Select fewer items.	Tento výběr kontextu je příliš velký na zkopírování. Vyberte méně položek.	Tento výběr kontextu je na zkopírování příliš velký. Vyberte méně položek.	b62a86a779ee0f28
+This context type is not supported by this version of the app. Its payload will be preserved when sent.	Tato verze aplikace uvedený typ kontextu nepodporuje. Při odeslání se jeho payload zachová.	Tato verze aplikace tento typ kontextu nepodporuje. Jeho obsah se při odeslání zachová.	e5033e74847fcc0b
+This device isn't allowed to change source control on this environment.	Toto zařízení nesmí v tomto prostředí provádět změny ve správě verzí.	Toto zařízení nemá v tomto prostředí oprávnění ke změnám ve správě verzí.	fc6d5dcb13f10325
+This diff is too large to show in full.	Tento diff je příliš velký na to, aby se zobrazil celý.	Tento diff je na úplné zobrazení příliš velký.	eaddaf7b04ab7acf
+This draft has too much context to send. Remove some context items and try again.	Tento koncept má příliš mnoho kontextu na odeslání. Odeberte některé položky kontextu a zkuste to znovu.	Tento koncept má na odeslání příliš mnoho kontextu. Odeberte některé položky kontextu a zkuste to znovu.	01a507dd2f1371f2
+This environment can display stacks but cannot merge them.	Toto prostředí umí stacky zobrazit, ale ne sloučit.	Toto prostředí umí stacky zobrazit, ale neumí je sloučit.	07f72dac46253206
+This environment connection is read-only.	Toto připojení k prostředí je jen pro čtení.	Připojení k tomuto prostředí je jen pro čtení.	f2ee07b8f2afa61f
+This environment is disconnected. Reconnect before saving.	Toto prostředí je odpojené. Před uložením se znovu připojte.	Toto prostředí je odpojené. Před uložením ho znovu připojte.	dd1bbc8d91f28cf0 c191069dded46bcc
+This environment is no longer saved on this device.	Toto prostředí už na tomto zařízení není uložené.	Toto prostředí už není na tomto zařízení uložené.	334e3eabe5154891 765b349b61bb515d
+This environment's server does not support reordering these threads. Update the server to arrange them.	Server tohoto prostředí nepodporuje změnu pořadí těchto vláken. Pro jejich uspořádání server aktualizujte.	Server tohoto prostředí nepodporuje změnu pořadí těchto vláken. Pokud je chcete uspořádat, aktualizujte server.	81e765a9d8205e0d
+This environment's server does not support snoozing yet. Update the server to wake this thread.	Server tohoto prostředí zatím odkládání nepodporuje. Pro probuzení tohoto vlákna server aktualizujte.	Server tohoto prostředí zatím nepodporuje odkládání. Pokud chcete zrušit odložení vlákna, aktualizujte server.	15addf845885ce67
+This environment's server does not support title regeneration yet. Update the server to regenerate thread titles.	Server tohoto prostředí zatím nepodporuje opětovné generování názvů. Pro opětovné generování názvů vláken server aktualizujte.	Server tohoto prostředí zatím nepodporuje opětovné generování názvů. Pokud ho chcete použít, aktualizujte server.	576d1af7592d38b6
+This file may be missing, unsupported, or unavailable on this environment.	Tento soubor může chybět, nemusí být podporován nebo není v tomto prostředí dostupný.	Tento soubor možná chybí, není podporovaný nebo není v tomto prostředí dostupný.	39b2599ab56ad7c3
+This file path is invalid.	Tato cesta k souboru je neplatná.	Cesta k tomuto souboru je neplatná.	3def8ad09982590d
+This file was renamed without modifications.	Tento soubor byl přejmenován beze změn.	Soubor byl přejmenován beze změn obsahu.	e2962d5b4c2f4d5d
+This folder does not exist yet. Cloning creates it.	Tato složka ještě neexistuje. Klonováním se vytvoří.	Tato složka zatím neexistuje. Vytvoří se při klonování.	12d14d309624aefd
+This guide was rewritten. Go back to start the new tour.	Tento průvodce byl přepsán. Vraťte se zpět a začněte novou prohlídku.	Tento průvodce byl přepsán. Vraťte se zpět a spusťte novou prohlídku.	77bfb17e3c5d60b2 8752362ce9807391
+This license notice is unavailable.	Toto licenční upozornění není dostupné.	Toto licenční ujednání není k dispozici.	d9eefb80ec6ca9b2 3cb585534932b731
+This preview exceeds the size limit. Changes shown are incomplete. Counts include all changes.	Tento náhled překračuje limit velikosti. Zobrazené změny jsou neúplné. Počty zahrnují všechny změny.	Tento náhled překračuje limit velikosti. Zobrazené změny nejsou úplné. Počty zahrnují všechny změny.	03964e427345c66f
+This project has no checkout on the selected connected environments. Change the filter above.	Tento projekt nemá ve vybraných připojených prostředích žádný checkout. Změňte filtr výše.	Tento projekt nemá ve vybraných připojených prostředích žádný checkout. Změňte filtr nahoře.	fa38c677c3af4f00
+This project has no saved scripts yet	Tento projekt zatím nemá žádné uložené skripty	Projekt zatím nemá uložené žádné skripty	e4cc0c9d2dab4b7a
+This project is a repository subdirectory. Choose another branch or add the repository root as a project to reuse this worktree.	Tento projekt je podadresář repozitáře. Zvolte jinou větev, nebo přidejte kořen repozitáře jako projekt, abyste mohli tento worktree znovu použít.	Tento projekt je podsložka repozitáře. Vyberte jinou větev, nebo přidejte kořen repozitáře jako projekt a worktree pak půjde použít znovu.	19884bc2089327b0
+This prompt came from a link. Read it before you send.	Tento prompt pochází z odkazu. Před odesláním si ho přečtěte.	Tento prompt pochází z odkazu. Než ho odešlete, přečtěte si ho.	d177d2651b64a130
+This prompt had hidden characters, it may be malicious. They were removed. Read it before you send.	Tento prompt obsahoval skryté znaky a může být škodlivý. Byly odstraněny. Před odesláním si ho přečtěte.	Tento prompt obsahoval skryté znaky a může být škodlivý. Skryté znaky byly odstraněny. Než ho odešlete, přečtěte si ho.	45b16a19c8aea76a
+This provider accepts a reviewer ID but cannot list candidates.	Tento poskytovatel přijímá ID kontrolora, ale neumí vypsat kandidáty.	Tento poskytovatel přijímá ID recenzenta, ale neumí vypsat možné recenzenty.	d5861e2af2c86209 fff1c3d17603f394
+This provider does not currently report limits.	Tento poskytovatel momentálně nehlásí limity.	Tento poskytovatel teď limity nehlásí.	0d005f86cce397b6
+This provider does not support merging here.	Tento poskytovatel zde nepodporuje slučování.	U tohoto poskytovatele odsud slučovat nejde.	b96cead693434224
+This quote would make the message too long to send. Shorten the draft or select less text.	Kvůli této citaci by byla zpráva příliš dlouhá na odeslání. Zkraťte koncept nebo vyberte méně textu.	S touto citací by byla zpráva na odeslání příliš dlouhá. Zkraťte koncept, nebo vyberte méně textu.	ec3d4812e6db0664
+This recording couldn’t be read. Try recording again.	Tuto nahrávku se nepodařilo přečíst. Zkuste nahrávat znovu.	Nahrávku se nepodařilo přečíst. Zkuste ji pořídit znovu.	3c3a60f7ed588826
+This removes offline data for every environment. Connections, credentials, account data, and app preferences stay intact.	Odstraní se offline data pro všechna prostředí. Připojení, přihlašovací údaje, data účtu a předvolby aplikace zůstanou zachovány.	Odeberou se offline data všech prostředí. Připojení, přihlašovací údaje, data účtu a předvolby aplikace zůstanou beze změny.	e1a3b3c72fc2b1b5
+This removes offline threads, server metadata, and cached branches for this environment. The saved connection and credentials stay intact.	Odstraní se offline vlákna, metadata serveru a větve v mezipaměti pro toto prostředí. Uložené připojení a přihlašovací údaje zůstanou zachovány.	Odeberou se offline vlákna, metadata serveru a větve v mezipaměti tohoto prostředí. Uložené připojení a přihlašovací údaje zůstanou beze změny.	439396cf73bd66d6
+This repository has more labels than are listed here. Apply the rest on the provider.	Tento repozitář má víc štítků, než je zde uvedeno. Ostatní použijte u poskytovatele.	Tento repozitář má víc štítků, než je tu uvedeno. Zbývající použijte přímo u poskytovatele.	e5cf80b4fcaa9739 4c2d1fc98c26cca8
+This repository has no available merge methods.	Tento repozitář nemá žádné dostupné způsoby sloučení.	V tomto repozitáři není dostupný žádný způsob sloučení.	c89d8c9ab933775f
+This session can't open the browser stream. Reconnect to try again.	Tato relace nemůže otevřít stream prohlížeče. Zkuste se znovu připojit.	Tato relace nemůže otevřít stream prohlížeče. Obnovte připojení a zkuste to znovu.	8fb40031cb85a684
+This T3 home is unavailable	Tento domovský adresář T3 není dostupný	Tato domovská složka T3 není dostupná	eb7a98801da6a8d7
+This tab was closed.	Tato karta byla zavřena.	Tato karta je zavřená.	64ae3e89d0e2c944
+This task previously ran more than once per minute. Saving requires an interval of at least 1 minute.	Tato úloha dřív běžela častěji než jednou za minutu. Před uložením nastavte interval nejméně na 1 minutu.	Tato úloha se dřív spouštěla častěji než jednou za minutu. Před uložením nastavte interval alespoň na 1 minutu.	af67486ef9577b7b 5910fee0e62286fd
+This terminal route needs an active thread and workspace.	K otevření terminálu je potřeba aktivní vlákno i pracovní prostor.	Tento terminál potřebuje aktivní vlákno a pracovní prostor.	06f2a471c549be90
+This text appears more than once. Choose the passage you selected.	Tento text se vyskytuje vícekrát. Vyberte pasáž, kterou jste označili.	Tento text se vyskytuje víckrát. Vyberte, kterou pasáž máte na mysli.	5d8e9eaa0b66771c
+This thread has no ready turn diffs and the worktree diff is empty.	V tomto vlákně zatím nejsou k dispozici diffy z jednotlivých kol a diff worktree je prázdný.	V tomto vlákně není hotový diff žádného tahu a diff worktree je prázdný.	7d35634b7d263808
+This thread is still starting a turn. Try again once it's running.	Toto vlákno ještě zahajuje kolo. Zkuste to znovu, až poběží.	Toto vlákno teprve spouští tah. Zkuste to znovu, až poběží.	1e7db752035af50b
+This thread is working. Interrupt it first, then try again.	Toto vlákno právě pracuje. Nejdřív ho přerušte a pak to zkuste znovu.	V tomto vlákně agent právě pracuje. Nejdřív ho přerušte a pak to zkuste znovu.	1bc98082547bea7b
+This thread was deleted or is no longer available.	Toto vlákno bylo smazáno nebo už není dostupné.	Toto vlákno bylo smazáno, nebo už není dostupné.	bb2de4c542ba09b3
+This thread was deleted.	Toto vlákno bylo smazáno.	Toto vlákno je smazané.	4ed77e52e0fef492
+This tracker cannot be read.	Ze systému pro issues nelze načíst data.	Tento tracker se nedá načíst.	a02c7f95c854e2ce
+This tracker has no labels	Tento systém pro issues nemá žádné štítky	Tento tracker nemá žádné štítky	9730c3539cdb49ab
+This video couldn't be loaded or played. Check the connection, or touch and hold the video to save or share the original.	Toto video se nepodařilo načíst ani přehrát. Zkontrolujte připojení, nebo video podržte a uložte či sdílejte originál.	Toto video se nepodařilo načíst nebo přehrát. Zkontrolujte připojení, nebo video podržte a uložte či sdílejte originál.	1f38fd1449f594cc
+This workspace is not a git repository.	Tento pracovní prostor není repozitář Git.	Tento pracovní prostor není repozitář Gitu.	776aa8e1314f266d
+Thread forked	Vlákno forknuto	Fork vlákna vytvořen	93518930036bf744
+Time uses the environment's time zone, which may differ from your phone's.	Čas se řídí časovým pásmem prostředí, které se může lišit od pásma vašeho telefonu.	Čas se řídí časovým pásmem prostředí, které se může lišit od pásma v telefonu.	686852c3d9caee81 831c6136a8c83755
+Toggle Full Screen	Přepnout režim celé obrazovky	Přepnout celou obrazovku	f2a4757041c347dd
+Too big to preview	Příliš velký na náhled	Soubor je pro náhled příliš velký	6df2107ecf71b549
+Too large to browse here	Archiv je příliš velký na procházení	ZIP je na procházení v aplikaci příliš velký	c93f1b3dfbe58a92
+Touch and hold for media actions	Podržením zobrazíte akce s médiem	Podržením zobrazíte akce s médii	0cb6917f63a28a8c
+transcribe on	přepisovat na	kde přepisovat	b4c6180d93ec8095
+Transcribing	Přepisuje se	Přepisování	ab3942bf93ba68fc
+Transcription unavailable	Přepis není dostupný	Přepis není k dispozici	165f1cc0e76420b5
+Triage	Třídění	Prošetření	2fb50136186574af
+Trust it only if you know this certificate belongs to the site. Clearing this browser profile's cookies forgets it.	Důvěřujte mu, jen pokud víte, že certifikát patří tomuto webu. Po vymazání cookies v tomto profilu prohlížeče se uložená důvěra k certifikátu zruší.	Důvěřujte certifikátu, jen pokud víte, že patří danému webu. Když v tomto profilu prohlížeče vymažete cookies, zruší se i uložená důvěra v certifikát.	adb80c5e0028772a
+Try a different project name or workspace path.	Zkuste jiný název projektu nebo cestu k pracovnímu prostoru.	Zkuste jiný název projektu nebo jinou cestu k pracovnímu prostoru.	494dc2579df043ac d99c1065f27bc4be
+Try a different search.	Zkuste jiné hledání.	Zkuste hledat něco jiného.	d7d246c541306dd2
+Try again before leaving this screen.	Zkuste to znovu, než tuto obrazovku opustíte.	Než tuto obrazovku opustíte, zkuste to znovu.	f7b7925a1f069786
+Try again when connected.	Zkuste to znovu, až budete připojeni.	Zkuste to znovu po připojení.	c9a2870e17c42878
+Try again. If it keeps happening, copy the details for a bug report.	Zkuste to znovu. Pokud se to opakuje, zkopírujte podrobnosti do hlášení chyby.	Zkuste to znovu. Pokud se to bude opakovat, zkopírujte podrobnosti do hlášení chyby.	7cbaaa60f257a398
+Try another search or environment.	Zkuste jiné hledání nebo prostředí.	Zkuste jiné hledání nebo jiné prostředí.	51be347f869ce7c8
+Try copying this context again.	Zkuste tento kontext zkopírovat znovu.	Zkuste kontext zkopírovat znovu.	980ec2f26bf88a09
+Try copying this thread again.	Zkuste toto vlákno zkopírovat znovu.	Zkuste vlákno zkopírovat znovu.	76381aba1fa60acd
+Turn diffs and worktree changes	Diffy z jednotlivých kol a změny ve worktree	Diffy tahů a změny ve worktree	6903fa29c0537efd
+Turn it back on from web or desktop, or choose another model.	Znovu ho zapněte na webu nebo v desktopové aplikaci, nebo vyberte jiný model.	Zapněte ho znovu na webu nebo v desktopové aplikaci, případně vyberte jiný model.	daa3a3fe99993cdb
+Turn off Live Activity preference	Vypnout živé aktivity	Vypnout předvolbu živých aktivit	e23d70029f516309
+Turned off	Vypnuto	Vypnutý	62f675cebd956a18
+type and press return	pište a stiskněte Enter	napište text a stiskněte Return	ea129bd569aedf8f
+Ultrafast	Ultrafast	Ultrarychlý	7bb15878b4ca3ccb
+Unarchive project	Obnovit projekt z archivu	Obnovit projekt	631cdfb02e12bd33
+Unavailable on this platform	Na této platformě nedostupné	Na této platformě není k dispozici	b10ae6065e6c2f3f
+Unavailable · tap play to retry	Nedostupné · Klepnutím na „Přehrát zvuk“ to zkusíte znovu	Nedostupné · dalším klepnutím na Přehrát spustíte nový pokus	470e06009bb38fb8
+under pace	pomaleji než plán	pomalejší čerpání	6cd96f5df77bdddd
+unknown author	neznámý autor	neznámý	fcaa80e9ecc2d988
+Unknown reviewer	Neznámý kontrolor	Neznámý recenzent	1181fa7e29e65192
+Unnamed passkey	Nepojmenovaný passkey	Nepojmenovaný přístupový klíč	9a977b37cce7d9ea
+Unreadable records and attachment files are still saved. Other messages can still be sent.	Nečitelné záznamy a soubory příloh zůstávají uložené. Ostatní zprávy lze stále odeslat.	Nečitelné záznamy a soubory příloh zůstávají uložené. Ostatní zprávy jde dál odesílat.	b46a3ef705cfc770
+Unsettle	Zrušit vyřízení	Vrátit mezi aktivní	912fa18b4e5bb780
+Unsupported format. Diff contents are not available.	Nepodporovaný formát. Obsah diffu není dostupný.	Nepodporovaný formát. Obsah diffu není k dispozici.	1adacc19d5be9bbf
+Update check failed	Kontrola aktualizací selhala	Kontrola aktualizací se nezdařila	ff98238d55935e08
+Update downloading	Aktualizace se stahuje	Stahuje se aktualizace	6b1b0f96f8c91702
+Update succeeded	Aktualizace proběhla úspěšně	Aktualizace proběhla	d0f8d64ce6c3a96d
+Update T3 Code to transcribe on an environment.	Pro přepis v prostředí aktualizujte T3 Code.	Chcete-li přepisovat v prostředí, aktualizujte T3 Code.	8aa3e3ac3bbc5255
+Update the environment to use this provider	Pro použití tohoto poskytovatele aktualizujte prostředí	Pokud chcete použít tohoto poskytovatele, aktualizujte prostředí	e4b437458f47d6e7
+Update the environment's T3 Code server to browse issues.	Pro procházení issues aktualizujte server T3 Code v tomto prostředí.	Pokud chcete procházet issues, aktualizujte server T3 Code v tomto prostředí.	129754340233135d
+Update this provider on the environment's machine.	Aktualizujte tohoto poskytovatele na počítači, na kterém prostředí běží.	Aktualizujte tohoto poskytovatele na počítači, kde prostředí běží.	02d00026151dc9b2 d3284a7eb4a66f1b
+Updating usage…	Aktualizuje se využití…	Aktualizace využití…	76e9afff0ee7238b
+Usage limit reached. The provider did not report a reset time. Retry manually when your limit is available.	Dosažen limit využití. Poskytovatel neuvedl čas obnovení. Zkuste vlákno znovu spustit ručně, až budete mít opět k dispozici volnou kapacitu.	Limit využití je vyčerpaný. Poskytovatel neuvedl, kdy se obnoví. Až bude limit znovu k dispozici, zkuste to ručně.	7b4a828c9d56d0e4
+Usage limits unavailable	Limity využití nejsou dostupné	Limity využití nejsou k dispozici	67fcf7c0cfe9aba4
+Use compatible versions of the app and server to connect.	Pro připojení použijte kompatibilní verze aplikace a serveru.	Pro připojení použijte vzájemně kompatibilní verze aplikace a serveru.	54dc64ded641cab5
+Use environment defaults for this project	Pro tento projekt použít výchozí nastavení prostředí	Použít pro tento projekt výchozí hodnoty prostředí	84dd53f770598d36
+Use the filter above to select a connected environment.	Pomocí filtru nahoře vyberte připojené prostředí.	Filtrem nahoře vyberte připojené prostředí.	3df28e6504fad0c4
+Use the repository's t3.json, or initialize recursively.	Použít t3.json z repozitáře, nebo inicializovat rekurzivně.	Řídí se souborem t3.json v repozitáři, jinak inicializuje rekurzivně.	daf7725a67ee91fe
+Use the repository's t3.json, or the current checkout.	Použít t3.json z repozitáře, nebo aktuální checkout.	Řídí se souborem t3.json v repozitáři, jinak použije aktuální checkout.	750644884d474a34
+Use your own API key	Použít vlastní API klíč	Použijte vlastní klíč API	bd9f90b23eb90dc2
+Uses the API key saved on this environment. The model choice applies only to this device.	Používá API klíč uložený v tomto prostředí. Volba modelu platí jen pro toto zařízení.	Používá klíč API uložený v tomto prostředí. Volba modelu platí jen pro toto zařízení.	e1c627a9c7f04ca6
+Values, comma-separated	Hodnoty oddělené čárkou	Hodnoty oddělené čárkami	0b1a5063ffd91314
+Video attachments are unavailable here.	Videopřílohy tu nejsou dostupné.	Přílohy s videem tu nejsou dostupné.	ae8491fba28c9fc7
+View	Zobrazení	Zobrazit	37266f9174b14d46
+View reviewers on provider	Zobrazit kontrolory u poskytovatele	Zobrazit recenzenty u poskytovatele	387cb3e45d5d8a0c
+Viewport	Zobrazovaná oblast	Výřez	ff9b619c19ecf1ff
+Voice input uses the first connected microphone in this list. A wired or Bluetooth microphone is added by name the first time you dictate with it connected; until then it falls under Other. Swipe left on a named microphone to forget it.	Hlasový vstup použije první připojený mikrofon v tomto seznamu. Kabelový mikrofon nebo mikrofon Bluetooth se přidá pod vlastním názvem, až budete poprvé diktovat s tímto mikrofonem připojeným. Do té doby je pod položkou Jiné. Přejetím doleva po názvu mikrofonu ho odeberete ze seznamu.	Diktování používá první připojený mikrofon v seznamu. Kabelový mikrofon nebo mikrofon Bluetooth se přidá pod svým názvem, jakmile je při diktování poprvé připojený. Do té doby patří do kategorie Ostatní. Přejetím doleva odeberete pojmenovaný mikrofon ze seznamu.	a8d3f1c412a28aa6
+Voice input uses the first connected microphone in this list. A wired or Bluetooth microphone is added by name the first time you dictate with it connected; until then it falls under Other. Swipe left on a named microphone to forget it. Android may still use a different microphone if the preferred one can’t be routed.	Hlasový vstup použije první připojený mikrofon v tomto seznamu. Kabelový mikrofon nebo mikrofon Bluetooth se přidá pod vlastním názvem, až budete poprvé diktovat s tímto mikrofonem připojeným. Do té doby je pod položkou Jiné. Přejetím doleva po názvu mikrofonu ho odeberete ze seznamu. Pokud Android nedokáže použít preferovaný mikrofon jako vstup, může zvolit jiný.	Diktování používá první připojený mikrofon v seznamu. Kabelový mikrofon nebo mikrofon Bluetooth se přidá pod svým názvem, jakmile je při diktování poprvé připojený. Do té doby patří do kategorie Ostatní. Přejetím doleva odeberete pojmenovaný mikrofon ze seznamu. Pokud upřednostněný mikrofon nejde použít, může Android zvolit jiný.	e24e7413a7f190ff
+Voice transcription failed.	Přepis hlasu selhal.	Přepis hlasu se nezdařil.	71c5c59d780cc21a
+Wait for shared content to finish importing.	Počkejte, až se dokončí import sdíleného obsahu.	Počkejte, než se dokončí import sdíleného obsahu.	b36dbdd5a03a16ad
+Wait for the project clone to finish.	Počkejte, až se dokončí klonování projektu.	Počkejte, až se projekt naklonuje.	7787148f1b8bc2dd
+Wait for uploads to finish, or retry failed uploads.	Počkejte na dokončení nahrávání nebo zkuste znovu nahrát soubory, u kterých se to nepodařilo.	Počkejte, až se nahrávání dokončí, nebo zkuste nezdařená nahrávání znovu.	e8e508394f9ae7ab
+waiting for host state	čeká se na údaje o stavu od hostitele	čeká se na stav z hostingu	ea7d559887bee188
+Waiting for this connection's permissions.	Čeká se na načtení oprávnění pro toto připojení.	Čeká se na oprávnění tohoto připojení.	01422b74497859f9
+Watch and control browser tabs open in this thread	Sledujte a ovládejte karty prohlížeče otevřené v tomto vlákně	Umožní sledovat a ovládat karty prohlížeče otevřené v tomto vlákně	50a3f1ad686cf15d
+Watch and control devices open in this thread	Sledujte a ovládejte zařízení otevřená v tomto vlákně	Umožní sledovat a ovládat zařízení otevřená v tomto vlákně	67f0f24add51966c
+Weekdays	Pracovní dny	Všední dny	d1a4bc08377537c4
+When the app crashes or hits an error, it sends the error message, the stack trace, the app version, and the device model and OS version to the T3 Code team. Each launch also sends startup timings. Reports carry a random ID for this install.	Když aplikace spadne nebo narazí na chybu, odešle týmu T3 Code chybovou zprávu, trasování zásobníku, verzi aplikace, model zařízení a verzi operačního systému. Při každém spuštění odesílá také údaje o době spouštění. Hlášení obsahují náhodné ID této instalace.	Když aplikace spadne nebo v ní dojde k chybě, odešle týmu T3 Code chybovou zprávu, výpis zásobníku, verzi aplikace, model zařízení a verzi operačního systému. Při každém spuštění odešle také časy startu. Hlášení obsahují náhodné ID této instalace.	58df920ec2681250
+While the agent is running	Zatímco agent běží	Když agent běží	c6b68b5251170cac
+while the agent is running	zatímco agent běží	když agent běží	29af836a9813fd87
+Wired	Kabelové	Kabelový	808b3a9d2407bcf3
+Work	Práce	Průběh	5de8bd442d1af980
+work log	pracovní log	záznam práce	e80fbd234b8cb902
+working section	sekce pracuje	rozpracovaná vlákna pracující working	fd51645cde0e6cce
+Write feedback on this line…	Napište zpětnou vazbu k tomuto řádku…	Napište komentář k tomuto řádku…	b0c86e4e8675d6f6
+Writing a guide requires a connection and write access.	Psaní průvodce vyžaduje připojení a oprávnění k zápisu.	K vytvoření průvodce je potřeba připojení a oprávnění k zápisu.	3fecff5649026a6e
+Writing guide…	Píše se průvodce…	Průvodce se píše…	990c7ea1bba8f8d5
+You can keep reading this guide while the agent writes the update.	Tohoto průvodce můžete dál číst, zatímco agent píše aktualizaci.	Zatímco agent píše aktualizaci, můžete tohoto průvodce dál číst.	8b1e1682be6a0734
+You can read the previous guide, or rewrite it for the latest changes.	Můžete si přečíst předchozího průvodce, nebo ho přepsat pro nejnovější změny.	Můžete si přečíst předchozího průvodce, nebo ho nechat přepsat podle nejnovějších změn.	2038a9d827f53f5e
+Your draft is saved on this device. Connect to an environment to choose its first model.	Váš koncept je uložený na tomto zařízení. Pro výběr prvního modelu se připojte k prostředí.	Koncept je uložený na tomto zařízení. Připojte se k prostředí a vyberte pro něj první model.	3a3930717d8d73b4
+Your edit is still in the composer.	Vaše úprava je stále v editoru.	Vaše úprava je stále v editoru zpráv.	bec1ad1f8e0c8823
+Your message reaches the agent right away, changing what it is working on.	Vaše zpráva se k agentovi dostane hned a změní to, na čem pracuje.	Zpráva se k agentovi dostane hned a změní, na čem právě pracuje.	4f45df35356752d3
+Your message waits and runs after the current turn finishes.	Vaše zpráva se zařadí do fronty a agent ji zpracuje po dokončení aktuálního kola.	Zpráva počká a zpracuje se po dokončení aktuálního tahu.	956651298f452ba0
+Your next message starts a fresh session. The agent won't see earlier messages in this thread.	Vaše další zpráva zahájí novou relaci. Agent neuvidí dřívější zprávy v tomto vlákně.	Další zpráva zahájí novou relaci. Agent neuvidí předchozí zprávy v tomto vlákně.	d718fdf33b5ef28a
+Your organization's managed policy stopped T3 Code from starting. Send the details below to your IT administrator.	Spravovaná zásada vaší organizace zabránila spuštění T3 Code. Pošlete níže uvedené podrobnosti svému IT administrátorovi.	Spuštění aplikace T3 Code zablokovaly zásady spravované vaší organizací. Pošlete níže uvedené podrobnosti správci IT.	d9798df2bfdb7606
+Your other review comments will be kept.	Vaše ostatní komentáře k revizi zůstanou zachovány.	Ostatní vaše komentáře v review zůstanou zachované.	06e55e9e27679d55
+Your review	Vaše revize	Vaše review	b5f2037327e4dd8b
+Your review requested	Vyžádána vaše revize	Čeká na vaše review	205d0815dc742152
+Your transcription choice changed.	Vaše volba přepisu se změnila.	Volba přepisu se změnila.	048e5d07e2ae001e
+Your unsaved changes will be lost.	Neuložené změny budou ztraceny.	Neuložené změny se ztratí.	93ba9bd4e6aea7c1
+You’re on the default branch. You can create a new branch when committing.	Jste na výchozí větvi. Při commitu můžete vytvořit novou větev.	Jste ve výchozí větvi. Při vytváření commitu můžete založit novou větev.	28b2ac113ed08075 7842a9e016fbdf50
+Zoom	Zvětšit	Změnit velikost	e70c04e71faf3b55
