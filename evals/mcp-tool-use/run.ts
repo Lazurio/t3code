@@ -918,7 +918,7 @@ type Base = ReturnType<typeof buildBase> & {
 };
 
 /** Keep the captured harness prompt and tools; replace app-owned context and the real user. */
-const buildCodexBase = (
+export const buildCodexBase = (
   template: typeof ResponsesRequest.Type,
   options: {
     readonly model: Model;
@@ -3071,10 +3071,19 @@ const callModel = (apiKey: string, body: unknown, proxy?: Config["proxy"]) =>
     Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(ApiResponse))),
   );
 
+/**
+ * A call's input, for the graders and the tool. T3's own pull request handlers check it, so it
+ * stays as the agent sent it: normalizing drops the fields T3 refuses.
+ */
+const callInput = (sample: Sample, name: string, input: unknown) =>
+  sample.pullRequestReads && isT3Name(name) && isPullRequestRead(normalizeToolName(name))
+    ? input
+    : normalizeToolInput(name, input);
+
 /** A tool call as graded. Claude Code runs an `Agent` in the background unless told otherwise. */
-const recordedCall = (step: number, use: typeof ToolUse.Type): Call => {
+const recordedCall = (sample: Sample, step: number, use: typeof ToolUse.Type): Call => {
   const tool = normalizeToolName(use.name);
-  const input = normalizeToolInput(use.name, use.input);
+  const input = callInput(sample, use.name, use.input);
   const claudeAgent = tool === "Agent" && !use.name.endsWith("spawn_agent") && isRecord(input);
   return {
     step,
@@ -3094,20 +3103,16 @@ const settle = (call: Call | undefined, result: Block) => {
 };
 
 /** Calls that ran. Claude Code rejects a deferred tool that was not loaded, so it never runs. */
-export const ranCalls = (
-  { base, tools }: Sample,
-  step: number,
-  uses: ReadonlyArray<typeof ToolUse.Type>,
-) =>
+export const ranCalls = (sample: Sample, step: number, uses: ReadonlyArray<typeof ToolUse.Type>) =>
   uses
-    .filter((use) => base.codex !== undefined || hasTool(tools, use.name))
-    .map((use) => recordedCall(step, use));
+    .filter((use) => sample.base.codex !== undefined || hasTool(sample.tools, use.name))
+    .map((use) => recordedCall(sample, step, use));
 
 /**
  * Runs one sample until the model ends its turn, uses up its steps, or fails a check that no
  * later step can undo. Tokens add up in `spent`, so a sample that errors still reports them.
  */
-const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
+export const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
   testCase: McpToolUseCase,
   config: Config,
   base: Base,
@@ -3169,14 +3174,14 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
         }
         const answer = (name: string, args: unknown, record = true) => {
           const tool = normalizeToolName(name);
-          const normalized = normalizeToolInput(name, args);
+          const callArgs = callInput(sample, name, args);
           // A code cell's calls are recorded here; a direct function call already was.
           let recorded = own;
           if (record) {
-            recorded = { step, tool, input: normalized };
+            recorded = { step, tool, input: callArgs };
             calls.push(recorded);
           }
-          const call = { ...use, name, input: normalized };
+          const call = { ...use, name, input: callArgs };
           return answerToolCall(sample, config, call).pipe(
             Effect.map((result) => settle(recorded, result)),
             Effect.map((result) => {
