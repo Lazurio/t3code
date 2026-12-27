@@ -481,6 +481,12 @@ jobs:
             # some clients never show the model a schema's bounds, and a larger limit is refused.
             # advertisedToolSchemas.test.ts keeps the text equal to the schema. Upstream candidate.
             apps/server/src/mcp/toolkits/thread/tools.ts
+            # A PR tool never tells the agent to pass a field its own input rejects
+            # (Lazurio/t3code#402). The missing thread is upstream a264ff5e33 and 5af8b66ed9 ported
+            # by hand, which a later rebuild brings itself; the missing host in locate is ours and an
+            # upstream candidate. Tests: apps/server/src/lazurio/pullRequestReadRecovery.test.ts.
+            apps/server/src/mcp/toolkits/pullRequests/handlers.ts
+            apps/server/src/mcp/toolkits/pullRequests/tools.ts
             # A task delegated from a linked environment settles once its latest run completed
             # (Lazurio/t3code#304): upstream fbe50337ea ported by hand, which the rebuild onto
             # upstream v0.1.13 brings itself, plus our one condition that a failed or
