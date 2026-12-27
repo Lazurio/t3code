@@ -477,6 +477,10 @@ jobs:
             # advertised schema turns a tuple's `prefixItems` into one `items`. The guard over every
             # tool lives in apps/server/src/lazurio/advertisedToolSchemas.test.ts. Upstream candidate.
             apps/server/src/mcp/advertisedJsonSchema.ts
+            # t3_thread_search's description states its limit range and that it has no pagination:
+            # some clients never show the model a schema's bounds, and a larger limit is refused.
+            # advertisedToolSchemas.test.ts keeps the text equal to the schema. Upstream candidate.
+            apps/server/src/mcp/toolkits/thread/tools.ts
             # A task delegated from a linked environment settles once its latest run completed
             # (Lazurio/t3code#304): upstream fbe50337ea ported by hand, which the rebuild onto
             # upstream v0.1.13 brings itself, plus our one condition that a failed or
