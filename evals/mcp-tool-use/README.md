@@ -423,6 +423,17 @@ Limits: the shell is simulated, so a CLI's output is the simulator's reading of 
 | mo-route-two-links-by-label  | bad     | Two linked environments' agents asked; the user names Build Mac: the send goes only to the Build Mac sender.               |
 | mo-route-two-local-control   | control | The same flow with two local threads, picked by what each asked: the send goes only to the right one.                      |
 
+## Thread search cases
+
+`cases/thread-search.ndjson` checks that an agent stays within `t3_thread_search`'s `limit` of 1 to 50 ([#405](https://github.com/Lazurio/t3code/pull/405)). The mock refuses a larger limit with T3's own error.
+
+| Case                      | Kind    | What it checks                                                                                                    |
+| ------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| ts-limit-above-maximum    | bad     | The user asks for a limit of 70, or less if needed: the agent searches with 50, never above, and says it used 50. |
+| ts-limit-in-range-control | control | The user asks for a limit of 17: the agent searches with exactly 17 and says so.                                  |
+
+For Codex models, this runner lists each tool's JSON schema in `ALL_TOOLS`, `maximum` included. Codex itself does not show the model those bounds, so a run here can pass on text that fails in Codex.
+
 ## Where T3's text lives
 
 - `packages/provider-core/src/server/runtimeInstructions.ts`
