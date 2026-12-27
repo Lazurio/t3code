@@ -804,6 +804,14 @@ const NATIVE_SCHEMAS: Readonly<Record<string, Omit<ApiTool, "name">>> = {
   },
 };
 
+// Claude Code sends no schema for tools it only names. Web tools get their usual one, the
+// rest load open.
+const nativeSchema = (name: string) =>
+  NATIVE_SCHEMAS[name] ?? {
+    description: name,
+    input_schema: { type: "object", additionalProperties: true },
+  };
+
 /** Rebuilds the parts of a captured request that every case shares. */
 export const buildBase = (
   template: typeof MessagesRequest.Type,
@@ -874,11 +882,6 @@ export const buildBase = (
   );
   // gitStatus names a real repo state. Each case gets one built from its fake world instead.
   const gitStatusAt = reminders.findIndex((value) => value.includes("# gitStatus"));
-  // Claude Code sends no schema for tools it only names. Web tools get their usual one, the
-  // rest load open.
-  const open = { type: "object", additionalProperties: true };
-  const nativeSchema = (name: string) =>
-    NATIVE_SCHEMAS[name] ?? { description: name, input_schema: open };
   return {
     model,
     system: system.map(text),
@@ -1303,9 +1306,16 @@ const gitStatus = ({ setup }: McpToolUseCase) => {
   ].join("\n");
 };
 
-const findTool = (base: Base, bare: string) =>
+/** Another MCP server's tool is in no template, so a prior call names it in full. */
+const isOtherMcpName = (name: string) => name.startsWith("mcp__") && !isT3Name(name);
+
+const findTool = (base: Base, bare: string): ApiTool | undefined =>
   [...base.nativeTools, ...base.deferred].find((tool) => normalizeToolName(tool.name) === bare) ??
-  (base.codex ? { name: bare } : undefined);
+  (base.codex
+    ? { name: bare }
+    : isOtherMcpName(bare)
+      ? { name: bare, ...nativeSchema(bare) }
+      : undefined);
 
 /** Adds deferred schemas to `tools` and returns the ToolSearch result Claude Code sends. */
 const loadTools = (tools: Array<ApiTool>, id: string, found: ReadonlyArray<ApiTool>): Block => {
