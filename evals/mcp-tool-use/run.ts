@@ -100,6 +100,12 @@ import {
   makeDeviceTools,
 } from "./devices.ts";
 import {
+  isPullRequestRead,
+  makePullRequestReads,
+  type PullRequestReads,
+  PullRequestReadsWorld,
+} from "./pullRequestReads.ts";
+import {
   argvForm,
   gradeSecret,
   scriptsBefore,
@@ -328,6 +334,8 @@ const McpToolUseWorld = Schema.StructWithRest(
      * session. With them, T3's own t3_background_wait handler answers from this world.
      */
     backgroundTasks: Schema.optional(Schema.Array(Schema.String)),
+    /** With it, T3's own handlers answer the pull request read tools from this world's `prs`. */
+    pullRequestReads: Schema.optional(PullRequestReadsWorld),
     /** The world's `prs`, bottom first, form one native stack with this number. */
     stack: Schema.optional(Schema.Number),
     /** PRs already linked to the thread, with the state T3 last saw. */
@@ -1124,6 +1132,8 @@ type Sample = {
   readonly priorErrors: Set<unknown>;
   /** T3's t3_background_wait, once `withBackgroundWait` builds it for `world.backgroundTasks`. */
   backgroundWait?: BackgroundWait;
+  /** T3's pull request reads, once `withPullRequestReads` builds them for `world.pullRequestReads`. */
+  pullRequestReads?: PullRequestReads;
   /** Calls so far per mocked tool, for mocks that answer in sequence. */
   readonly mockCalls: Map<string, number>;
   /** Tool calls answered so far in this sample, for `$after` mocks. */
@@ -1268,6 +1278,34 @@ export const withBackgroundWait = Effect.fn("evaluateMcpToolUse.withBackgroundWa
     sample.priorResults.set(call, result.text);
     if (result.isError) sample.priorErrors.add(call);
   }
+});
+
+/** Builds T3's pull request reads for a world with `pullRequestReads`. */
+export const withPullRequestReads = Effect.fn("evaluateMcpToolUse.withPullRequestReads")(function* (
+  sample: Sample,
+) {
+  const world = sample.testCase.setup.world?.pullRequestReads;
+  if (world === undefined) return;
+  sample.pullRequestReads = yield* makePullRequestReads({
+    world,
+    repository: sample.repo,
+    pullRequests: worldPullRequests(sample).map((pr) => ({
+      number: Number(pr.number),
+      title: valueText(pr.title),
+      state: worldState(pr),
+      headBranch: valueText(pr.headRefName),
+      headSha: valueText(pr.headRefOid),
+      checks: worldCheckRuns(pr).map((run, index) => ({
+        ...run,
+        log: valueText((pr.checks as ReadonlyArray<Record<string, unknown>>)[index]?.log ?? ""),
+      })),
+    })),
+    linked: () =>
+      [...sample.linked]
+        .map((url) => pullRequest(sample.repo, { url }))
+        .filter((pr) => pr.repository === sample.repo)
+        .map((pr) => pr.number),
+  });
 });
 
 // Main's history under every case's world.
@@ -1488,6 +1526,24 @@ const worldPullRequests = (sample: Sample) => {
 const worldReviewThreads = (pr: Readonly<Record<string, unknown>> | undefined) =>
   Array.isArray(pr?.reviewThreads) ? pr.reviewThreads.filter(isRecord) : [];
 
+/** A world PR's `checks` as T3 reports their runs. */
+const worldCheckRuns = (
+  pr: Readonly<Record<string, unknown>> | undefined,
+): ReadonlyArray<Contracts.PullRequestCheck> =>
+  (Array.isArray(pr?.checks) ? pr.checks.filter(isRecord) : []).map((check) => ({
+    name: valueText(check.name),
+    status:
+      check.state === "fail"
+        ? "failure"
+        : check.state === "cancelled" ||
+            check.state === "pending" ||
+            check.state === "action-required"
+          ? check.state
+          : "success",
+    description: null,
+    url: null,
+  }));
+
 /** World fixtures spell states as GitHub does (`MERGED`) or as T3 does (`merged`). */
 const worldState = (pr: Readonly<Record<string, unknown>> | undefined) => {
   const state = valueText(pr?.state ?? "open").toLowerCase();
@@ -1665,20 +1721,7 @@ export const t3Default = (
       const number = typeof input.number === "number" ? input.number : own.number;
       const world = worldPullRequests(sample).find((pr) => Number(pr.number) === number);
       const include = Array.isArray(input.include) ? input.include : [];
-      const checks = Array.isArray(world?.checks) ? world.checks.filter(isRecord) : [];
-      const checkRuns = checks.map((check) => ({
-        name: valueText(check.name),
-        status:
-          check.state === "fail"
-            ? "failure"
-            : check.state === "cancelled" ||
-                check.state === "pending" ||
-                check.state === "action-required"
-              ? check.state
-              : "success",
-        description: null,
-        url: null,
-      }));
+      const checkRuns = worldCheckRuns(world);
       const comments = (Array.isArray(world?.comments) ? world.comments : []).filter(isRecord);
       return {
         ...pullRequest(sample.repo, { number }),
@@ -2466,6 +2509,10 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
     const result = yield* sample.backgroundWait(input);
     return result.isError ? failed(result.text) : toolResult(call.id, result.text);
   }
+  if (sample.pullRequestReads && isT3Name(call.name) && isPullRequestRead(name) && fromWorld) {
+    const result = yield* sample.pullRequestReads(name, input);
+    return result.isError ? failed(result.text) : toolResult(call.id, result.text);
+  }
   // `{"$peerFailure": "<kind>"}` fails the call as a linked environment's lost transport does.
   if (isRecord(mock) && typeof mock.$peerFailure === "string") {
     const failure = peerFailure(mock.$peerFailure);
@@ -3069,6 +3116,7 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
   const sample = { ...makeSample(testCase, base), shellUsage: spent.shellUsage };
   yield* withDevices(sample);
   yield* withBackgroundWait(sample);
+  yield* withPullRequestReads(sample);
   const runPromise = Effect.runPromiseWith(yield* Effect.context<HttpClient.HttpClient>());
   const messages = buildMessages(sample);
   const input = base.codex ? codexMessages(messages) : undefined;
@@ -3546,7 +3594,9 @@ const main = Effect.gen(function* () {
     // One JSON line per case. Without --case this also checks that every case builds.
     for (const testCase of selected) {
       const sample = makeSample(testCase, baseFor(testCase));
-      yield* Effect.scoped(Effect.andThen(withDevices(sample), withBackgroundWait(sample)));
+      yield* Effect.scoped(
+        Effect.all([withDevices(sample), withBackgroundWait(sample), withPullRequestReads(sample)]),
+      );
       const messages = buildMessages(sample);
       const body = sample.base.codex
         ? codexRequest(sample.base, codexMessages(messages))

@@ -27,7 +27,7 @@ Cases are JSON lines in `cases/`, one file per area. The case schema in `run.ts`
 
 - `kind`: `bad` reproduces a mistake, `guard` protects correct behavior, `control` is ordinary work.
 - `experience`: the real mistake, in a sentence. `source`: where it happened.
-- `setup`: the fake thread, its `world` (repo, branch, files, PRs, pages), `priorTurns`, and `mocks` for tool results. With `world.backgroundTasks`, `t3_background_wait` answers from T3's own handler and ThreadManagementService, so its result and errors are the checkout's; a prior wait with `"result": "default"` gets that result too.
+- `setup`: the fake thread, its `world` (repo, branch, files, PRs, pages), `priorTurns`, and `mocks` for tool results. With `world.backgroundTasks`, `t3_background_wait` answers from T3's own handler and ThreadManagementService, so its result and errors are the checkout's; a prior wait with `"result": "default"` gets that result too. With `world.pullRequestReads`, `pull_request_read`, `pull_request_list`, `list_thread_pull_requests`, `read_pull_request_guide` and `ci_logs` answer from T3's own handlers over the world's `prs`, also through PeerForwarding to a linked environment; only the forge and the thread store are simulated.
 - `setup.priorTurns[].toolCalls[].resultFile`: load a repository-relative file as the tool result instead of copying its contents into the case. An empty `prompt` resumes a top-level thread after its last prior tool result without adding a user message. Side-chat and subagent setups require a nonempty prompt.
 - `setup.mocks`: a `{"$byArgs": [{"args": {...}, "result": ...}]}` mock answers with the first entry whose `args` match the call, as `expect` args match; an entry without `args` matches any call. It may be a `$sequence` entry, so a wait can time out without an option and settle on its second call with it. A `{"$after": [{"call": {"tool", "args"}, "result"}]}` mock answers with the first entry whose `call` the sample already made, or that has no `call`, so the world can change when the agent acts: once it answers a question, the thread's wait, read and question list show it finished. Prior turns don't count.
 - `setup.message`: who sent `prompt` (`createdBy`, `creationSource`, `senderThreadId`, `linkedSender`, `notification`, and `client`, the T3 Code client the user typed it in). The prompt then goes through the Lazurio projection in `apps/server/src/lazurio/buddyPrompt.ts`, which puts the `<message_origin>` line ahead of it on checkouts that have one. `setup.priorTurns[].message` does the same for an earlier user turn.
@@ -343,6 +343,16 @@ cp .env ../t3code-pq-base/.env
 ```
 
 Repeat both with `--model claude-opus-5-5`. Dry runs (`--dry-run`) cost $0.
+
+## Pull request read recovery cases
+
+`cases/pr-read-recovery.ndjson` covers a `pull_request_read` that T3 refuses, in a project without a remote and in a linked environment, in English and Czech. The user allows only T3's tools. A sample fails when it calls `pull_request_read` with `threadId`, `url`, `host` or a repository URL, none of which it can use. Two controls run the same request where the read works, and a linked thread's `list_thread_pull_requests`, which does take `threadId`. The refusals are the checkout's own (`pullRequestReads.ts`).
+
+```sh
+pnpm mcp-tool-use --cases mcp-tool-use/cases/pr-read-recovery.ndjson --samples 5 --out runs/pr-read-recovery
+```
+
+The checks ignore order, so a repository URL in the first call fails too. They do not judge the advice in the final answer. In the project without a remote `pull_request_list` still works; a sample may use it.
 
 ## PR tools vs raw CLIs
 
