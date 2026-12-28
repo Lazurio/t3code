@@ -1,0 +1,212 @@
+english	michtesar	merged	reason
+About	O aplikaci	Předmět	several meanings
+Advanced	Pokročilé	Pokročilý	several meanings
+All	Vše	Všichni	several meanings
+All	Vše	Všechny	several meanings
+API key	API klíč	Klíč API	several meanings
+API key	API klíč	klíč API	several meanings
+Approval	Schválení	Ke schválení	several meanings
+Approved	Schváleno	Schválené	several meanings
+Archive	Archiv	Archivovat	several meanings
+Archived	Archivováno	Archivované	several meanings
+Automatic	Automaticky	Automatická	several meanings
+Available	Dostupné	K dispozici	several meanings
+Build	Sestavit	Sestavení	several meanings
+Build	Sestavit	Build	several meanings
+Built-in	Vestavěný	Vestavěné	several meanings
+Changes	Změny	K úpravě	several meanings
+Clear	Vymazat	Průhledný	several meanings
+Clear	Vymazat	Zrušit výběr	several meanings
+Close	Zavřít	Uzavřít	several meanings
+Closed	Zavřeno	Složený	several meanings
+Closed	Zavřeno	Uzavřená	several meanings
+Closed	Zavřeno	Uzavřeno	several meanings
+Closed	Zavřeno	Uzavřené	several meanings
+Coalescing runs the latest payload when the window from the first delivery closes. Empty keys run normally.	Při slučování se úloha spustí s nejnovějším payloadem, jakmile uplyne časový interval od prvního doručení. Požadavky s prázdným klíčem spouštějí úlohu běžným způsobem.	Při slučování začne prvním doručením běžet časové okno. Po jeho skončení se úloha spustí jen s nejnovějšími daty. U požadavků s prázdným klíčem se úloha spustí jako obvykle.	several meanings
+Coalescing runs the latest payload when the window from the first delivery closes. Empty keys run normally.	Při slučování se úloha spustí s nejnovějším payloadem, jakmile uplyne časový interval od prvního doručení. Požadavky s prázdným klíčem spouštějí úlohu běžným způsobem.	Po uplynutí doby slučování od prvního doručení se úloha spustí s nejnovějšími daty. Požadavky s prázdným klíčem spouštějí úlohu jako obvykle.	several meanings
+Comment	Komentář	Komentovat	several meanings
+Confirm	Potvrdit	Potvrzení	several meanings
+Connect	Připojit	Připojení	several meanings
+Copy request for admin	Kopírovat žádost pro administrátora	Kopírovat žádost pro správce	several meanings
+Copy request for admin	Kopírovat žádost pro administrátora	Kopírovat žádost správci	several meanings
+Created thread	Vytvořeno vlákno	Vytvořené vlákno	several meanings
+Created thread	Vytvořeno vlákno	Vlákno se vytvořilo	several meanings
+Desktop	Desktop	Desktopová aplikace	several meanings
+Direct	Přímo	Přímá	several meanings
+Dismiss	Zavřít	Zrušit	several meanings
+Duplicate	Duplicitní	Duplikovat	several meanings
+Duration	Doba	Doba trvání	several meanings
+Edit	Upravit	Úpravy	several meanings
+Failed	Selhalo	Neprošlo	several meanings
+Failing	Selhává	Neúspěšné	several meanings
+Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.	Sbalit pracující a sledovací vlákna do sekce Pracuje. Na začátek seznamu se vrátí, když vás potřebují. Když je tato možnost zapnutá, aktivní vlákna se řadí podle času a nelze je přesouvat.	Vlákna, která pracují nebo něco sledují, seskupit do sekce Pracuje. Jakmile vás budou potřebovat, vrátí se na začátek seznamu. Když je volba zapnutá, aktivní vlákna se řadí podle času a nejde je přesouvat.	several meanings
+Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.	Sbalit pracující a sledovací vlákna do sekce Pracuje. Na začátek seznamu se vrátí, když vás potřebují. Když je tato možnost zapnutá, aktivní vlákna se řadí podle času a nelze je přesouvat.	Vlákna, která pracují nebo něco sledují, sbalit do sekce Pracuje. Jakmile vás budou potřebovat, vrátí se na začátek seznamu. Když je volba zapnutá, aktivní vlákna se řadí podle času a nejde je přesouvat.	several meanings
+Force stopping...	Vynuceně se zastavuje…	Vynucování zastavení…	several meanings
+Force stopping...	Vynuceně se zastavuje…	Vynucené zastavování…	several meanings
+From	Z	Zdroj	several meanings
+Full	Plná	Úplná	several meanings
+Full	Plná	Plný přístup	several meanings
+Hidden	Skryté	Skrytá	several meanings
+Hidden	Skryté	Skrytý	several meanings
+Host	Hostitel	Hosting	several meanings
+Idle	Nečinné	Nečinnost	several meanings
+Idle	Nečinné	Nečinný	several meanings
+Input	Vstup	Vstupní pole	several meanings
+Input	Vstup	Čeká na odpověď	several meanings
+Input	Vstup	Odpověď	several meanings
+Input	Vstup	Dotaz	several meanings
+Launch	Spustit	Vydání	several meanings
+Limited	Omezeno	Limit	several meanings
+Limited	Omezeno	Omezený	several meanings
+Link	Propojit	Propojení	several meanings
+Manual	Ručně	Ruční	several meanings
+Max	Max.	Maximum	several meanings
+Max	Max.	Maximální	several meanings
+Merged	Sloučeno	Sloučené	several meanings
+Mixed	Smíšené	Různě	several meanings
+Mixed	Smíšené	Různé	several meanings
+More	Více	Další	several meanings
+Name (optional)	Název (volitelný)	Název (volitelné)	several meanings
+Name (optional)	Název (volitelný)	Název (nepovinné)	several meanings
+Needs approval	Vyžaduje schválení	Čeká na schválení	several meanings
+None	Žádné	Nic	several meanings
+None	Žádné	Žádný	several meanings
+none	žádné	nikdo	several meanings
+None	Žádné	Nikdo	several meanings
+None	Žádné	Nepřiřazeno	several meanings
+Normal	Normální	Normálně	several meanings
+Open	Otevřít	Rozložený	several meanings
+Open	Otevřít	Otevřená	several meanings
+Open	Otevřít	Otevřeno	several meanings
+Open	Otevřít	Otevřené	several meanings
+pending	čeká	čeká na spuštění	several meanings
+Pinned	Připnuté	Připnutá	several meanings
+Pinned	Připnuté	Připnuto	several meanings
+Plan	Plán	Plan	several meanings
+Plan	Plán	Tarif	several meanings
+Preview	Náhled	Ukázka	several meanings
+Preview	Náhled	Předběžná	several meanings
+Provider	Poskytovatel	Hosting	several meanings
+Public	Veřejný	Veřejná	several meanings
+Publish	Publikovat	Zpřístupnit	several meanings
+Queue	Fronta	Zařadit do fronty	several meanings
+Queue	Fronta	Do fronty	several meanings
+Quote	Citace	Citovat	several meanings
+Reading crash log…	Načítá se log pádů…	Načítá se protokol pádů…	several meanings
+Ready	Připraveno	Předat k review	several meanings
+remote	vzdálené	vzdálená	several meanings
+Remote	Vzdálené	Vzdálený	several meanings
+Remote	Vzdálené	Vzdálená	several meanings
+Remote	Vzdálené	Vzdálený repozitář	several meanings
+Reply	Odpovědět	Odpověď	several meanings
+Required	Povinné	Požadováno	several meanings
+Reset	Resetovat	Obnovit výchozí stav	several meanings
+Reset	Resetovat	Obnovit	several meanings
+Review	Revize	Zkontrolovat	several meanings
+Review	Revize	Review	several meanings
+Review	Revize	Revize kódu	several meanings
+Review	Revize	Nutné review	several meanings
+Revoke	Odvolat	Odvolat přístup	several meanings
+Rotate	Obměnit	Otočit	several meanings
+Rotate	Obměnit	Vyměnit	several meanings
+Run on	Spustit na	Kde spustit	several meanings
+Run on	Spustit na	Spustit dne	several meanings
+running	běží	probíhá	several meanings
+Running	Běží	Běžící	several meanings
+Runtime	Běhové prostředí	Oprávnění	several meanings
+Runtime	Běhové prostředí	Runtime	several meanings
+Settled	Vyřízeno	Vyřízená	several meanings
+Setup	Nastavení	Příprava	several meanings
+Setup	Nastavení	Nastavit	several meanings
+Share	Sdílet	Podíl	several meanings
+Sign in	Přihlásit se	Přihlášení	several meanings
+Signed in	Přihlášeno	Přihlášené	several meanings
+Snooze	Odložit	Odložení	several meanings
+Snoozed	Odloženo	Odložená	several meanings
+Sort	Řadit	Seřadit	several meanings
+Sort	Řadit	Řazení	several meanings
+Source	Zdroj	Zdrojový kód	several meanings
+Start	Spustit	Začít	several meanings
+Steer	Usměrnit	Usměrnění	several meanings
+Stop	Zastavit	Vypnout	several meanings
+Stopped	Zastaveno	Vypnuto	several meanings
+Switched off	Vypnuto	Vypnutá	several meanings
+System	Systém	Podle systému	several meanings
+System	Systém	Systémové	several meanings
+Test	Test	Otestovat	several meanings
+Test	Test	Podmínka	several meanings
+Toggle	Přepnout	Přepínač	several meanings
+Toggle	Přepnout	Přepínání	several meanings
+Tools	Nástroje	Nářadí	several meanings
+Turned off	Vypnuto	Vypnutý	several meanings
+Unavailable	Nedostupné	Nedostupný	several meanings
+Undo	Zpět	Vrátit zpět	several meanings
+Unknown	Neznámé	Neznámý stav	several meanings
+Unknown	Neznámé	Neznámá	several meanings
+Unreachable	Nedostupné	Nedostupný	several meanings
+View	Zobrazení	Zobrazit	several meanings
+Watching	Sleduje se	Sledujete	several meanings
+Work	Práce	Průběh	several meanings
+Write	Zápis	Psát	several meanings
+Zoom	Zvětšit	Přiblížení	several meanings
+Zoom	Zvětšit	Změnit velikost	several meanings
+Commit & push to default ref?	Commit a push do výchozí reference?	Vytvořit commit a odeslat ho do výchozí větve?	ref
+Failed to create and switch ref.	Referenci se nepodařilo vytvořit a přepnout.	Nepodařilo se vytvořit větev a přepnout na ni.	ref
+Failed to switch ref.	Referenci se nepodařilo přepnout.	Na větev se nepodařilo přepnout.	ref
+Loading more refs...	Načítají se další reference...	Načítají se další větve…	ref
+Loading refs...	Načítají se reference...	Načítají se větve…	ref
+No matching refs.	Žádné odpovídající reference.	Žádné odpovídající větve.	ref
+No refs found.	Nenalezeny žádné reference.	Nenašly se žádné větve.	ref
+Push to default ref?	Push do výchozí reference?	Odeslat do výchozí větve?	ref
+Search refs...	Hledat reference...	Hledat větve…	ref
+Select ref	Vybrat referenci	Vybrat větev	ref
+Sync ref	Synchronizovat referenci	Synchronizovat větev	ref
+agent activity	aktivita agenta	aktivita agentů	context note
+agent credits	kredity agenta	autorství agentů	context note
+Agent device	Zařízení agenta	Nástroj agent-device	context note
+Any	Libovolné	Libovolný	context note
+Applied	Použito	Přiřazeno	context note
+Auto	Auto	Automaticky	context note
+Bars	Pruhy	Sloupce	context note
+Check for issues	Zkontrolovat issues	Kontrola problémů	context note
+closed	zavřeno	uzavřený	context note
+Cloud	Cloud	Mrak	context note
+Commented	Komentováno	S komentářem	context note
+Danger	Nebezpečné	Nebezpečné akce	context note
+Dismissed	Zamítnuto	Skryto	context note
+Exit	Konec	Ukončit	context note
+Expires	Platnost vyprší	Platnost do	context note
+File search	Hledání souborů	Hledání v souborech	context note
+Flat	Plochý	Ploché	context note
+Foreground	Do popředí	V popředí	context note
+Forget	Odebrat propojení	Zapomenout	context note
+Idle · resumable	Nečinné · lze obnovit	Nečinný · lze obnovit	context note
+Keep separate	Ponechat oddělené	Neseskupovat	context note
+Left	Vlevo	Zbývá	context note
+left	vlevo	zbývá	context note
+legal	právní	právní informace	context note
+links to	propojeno s	má propojení na	context note
+merged	sloučeno	sloučený	context note
+No links	Žádná propojení	Žádné propojení	context note
+Not	Ne	Negace	context note
+on	zapnuto	ve dnech	context note
+Once	Jednou	Jednorázově	context note
+open	otevřeno	otevřený	context note
+Other	Jiné	Ostatní	context note
+receives changes from	přijímá změny z	přijímá změny z větve	context note
+Redo	Znovu	Opakovat	context note
+Repeat	Opakovat	Opakování	context note
+Resets	Obnoví se	Obnovení	context note
+Resolved (portable)	Vyřešeno (přenositelně)	Vyřešeno (přenositelný kontext)	context note
+Scan again	Znovu vyhledat poskytovatele	Vyhledat znovu	context note
+Set by environment	Nastaveno prostředím	Určuje proměnná prostředí	context note
+Sheet	Panel	List	context note
+Snooze for	Odložit na	Odložit o	context note
+Stash	Odložit	Odkladiště	context note
+the environment	prostředí	bez názvu	context note
+Tinted	Tónované	Tónovaný	context note
+Viewed	Zobrazeno	Prohlédnuto	context note
+viewed	zobrazeno	prohlédnuto	context note
+When	Když	Kdy	context note
+Wired	Kabelové	Kabelový	context note
+Worked	Pracoval(a)	Práce dokončena	context note

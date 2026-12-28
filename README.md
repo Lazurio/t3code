@@ -1,38 +1,35 @@
-# Czech for T3 Code: comparing the two versions
+# Czech for T3 Code: the settled wording
 
-This branch only helps to settle the wording. It is not part of any PR.
+This branch only documents the wording. It is not part of any PR. The merged catalogs are in [Lazurio/t3code@feat/i18n-czech](https://github.com/Lazurio/t3code/tree/feat/i18n-czech).
 
-- `lazurio`: [Lazurio/t3code@feat/i18n-czech](https://github.com/Lazurio/t3code/tree/feat/i18n-czech), complete for `main` on December 27, 2026.
-- `michtesar`: [michtesar/t3code@feat/i18n-czech](https://github.com/michtesar/t3code/tree/feat/i18n-czech), last synced on November 20, 2026.
+The default is the wording from [michtesar/t3code@feat/i18n-czech](https://github.com/michtesar/t3code/tree/feat/i18n-czech). The terms below apply to every message, including the ones only one version had.
 
-## 1. Terms to choose
+## Terms
 
-These differ in most places, so one choice settles many messages. The last column is how many messages in the full catalogs contain the English word. It is an upper bound, because some of them use the word in another sense.
+| # | English | Czech | Note |
+| --- | --- | --- | --- |
+| 1 | theme | motiv |  |
+| 2 | sidebar | postranní panel |  |
+| 3 | available / unavailable | k dispozici / není k dispozici | *dostupný* in short labels |
+| 4 | failed | selhalo | "could not …" stays *nepodařilo se* |
+| 5 | review (of a pull request) | review |  |
+| 6 | reviewer | recenzent |  |
+| 7 | turn | kolo |  |
+| 8 | run (noun) | spuštění | *běh* for workflow runs, see below |
+| 9 | logs | protokoly |  |
+| 10 | endpoint | koncový bod |  |
+| 11 | API key | klíč API |  |
+| 12 | voice input | diktování |  |
+| 13 | host (GitHub, GitLab) | hosting | *hostitel* for a machine |
+| 14 | draft (pull request) | koncept |  |
+| 15 | capture | snímání, snímek |  |
 
-| # | English | michtesar | lazurio | Messages |
-| --- | --- | --- | --- | --- |
-| 1 | theme | motiv | téma | 127 |
-| 2 | sidebar | postranní panel | boční panel | 59 |
-| 3 | available / unavailable | dostupný / není dostupný | k dispozici / není k dispozici | 455 |
-| 4 | failed | selhalo | nezdařilo se | 653 |
-| 5 | review (of a pull request) | revize, kontrola | review | 117 |
-| 6 | reviewer | kontrolor | recenzent | 16 |
-| 7 | turn | kolo | tah | 110 |
-| 8 | run (noun) | spuštění | běh | 282 |
-| 9 | logs | logy | protokoly, záznamy | 34 |
-| 10 | endpoint | endpoint | koncový bod | 45 |
-| 11 | API key | API klíč | klíč API | 64 |
-| 12 | voice input | hlasový vstup | diktování | 28 |
-| 13 | host (GitHub, GitLab) | hostitel | hosting | 350 |
-| 14 | draft (pull request) | koncept | návrh | 120 |
-| 15 | capture | zachycení | snímání, snímek | 64 |
+Also settled: Desktop / desktopová aplikace, Zavřít for Dismiss, správce for admin, `…` instead of `...`, and the infinitive in option descriptions.
 
-## 2. Everything else
+## Exceptions
 
-The same English with different Czech, side by side:
+- **Several meanings:** one English label can need different Czech in different places. "Open" is *Otevřít* on a button and *Otevřená* on a list of pull requests. "Left" is *Zbývá* in usage limits, not *Vlevo*. These are listed in [`exceptions.tsv`](./exceptions.tsv).
+- **Workflow runs:** these stay *běh*, because a run waits, goes on and can be resumed. *Běh čeká na vás* works, *spuštění čeká na vás* does not.
+- **ref:** stays *větev*, as in *Vybrat větev*.
 
-- [`differences-mobile-and-desktop-only.tsv`](./differences-mobile-and-desktop-only.tsv): 900 rows
-- [`differences-web-1.tsv`](./differences-web-1.tsv): 1,547 rows
-- [`differences-web-2.tsv`](./differences-web-2.tsv): 2,079 rows
-
-A `{name}` is a variable, `<1>…</1>` is an element such as bold text or a link, and `{count: one: … | few: …}` are plural forms.
+The side-by-side comparison this started from is in [`before/`](./before/README.md).
