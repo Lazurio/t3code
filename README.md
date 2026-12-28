@@ -28,7 +28,7 @@ Also settled: Desktop / desktopová aplikace, Zavřít for Dismiss, správce for
 
 ## Exceptions
 
-- **Several meanings:** one English label can need different Czech in different places. "Open" is *Otevřít* on a button and *Otevřená* on a list of pull requests. "Left" is *Zbývá* in usage limits, not *Vlevo*. These are listed in [`exceptions.tsv`](./exceptions.tsv).
+- **Several meanings:** one English label can need different Czech in different places. "Open" is *Otevřít* on a button and *Otevřená* as a filter for issues. "Left" is *Zbývá* in usage limits, not *Vlevo*. These are listed in [`exceptions.tsv`](./exceptions.tsv).
 - **Workflow runs:** these stay *běh*, because a run waits, goes on and can be resumed. *Běh čeká na vás* works, *spuštění čeká na vás* does not.
 - **ref:** stays *větev*, as in *Vybrat větev*.
 
